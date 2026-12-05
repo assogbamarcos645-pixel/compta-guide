@@ -112,17 +112,24 @@ Le projet a été développé sans framework lourd ni dépendance externe superf
 
 ```text
 Init_Compt_Gen_I/
-├── index.html                  # Structure principale et intégration PWA
-├── styles.css                  # Design moderne (mode sombre/clair, responsive, impression)
-├── data.js                     # Base de données locale (11 chapitres, 102 comptes, 52 QCM, exercices)
-├── app.js                      # Moteur applicatif (routage SPA sans rechargement, exercices, quiz)
-├── manifest.json               # Manifeste PWA pour l'installation sur smartphone/desktop
-├── sw.js                       # Service Worker v2 (mise en cache et support hors ligne)
-├── icon-192.png                # Icône de l'application (192x192 px)
-├── icon-512.png                # Icône haute résolution (512x512 px)
-├── icon-maskable-512.png       # Icône adaptative pour lanceurs Android
-├── .gitignore                  # Exclusion des fichiers temporaires
-└── README.md                   # Documentation du projet
+├── index.html                        # Point d'entrée principal et intégration PWA
+├── manifest.json                     # Manifeste PWA pour l'installation sur smartphone/desktop
+├── sw.js                             # Service Worker (mise en cache et support hors-ligne)
+├── .gitignore                        # Exclusion des fichiers temporaires et PDF sources
+├── README.md                         # Documentation du projet
+├── css/
+│   └── styles.css                    # Design moderne (mode sombre/clair, responsive, zen, impression)
+├── js/
+│   └── app.js                        # Moteur applicatif (routage SPA, 16 outils, quiz, examens)
+├── data/
+│   ├── data-l1.js                    # 1re année — Comptabilité Générale I (11 chapitres)
+│   ├── data-l2.js                    # 2e année — Travaux d'inventaire (8 chapitres)
+│   └── data-l3.js                    # 3e année — Comptabilité des sociétés (6 chapitres)
+└── assets/
+    └── icons/
+        ├── icon-192.png              # Icône de l'application (192x192 px)
+        ├── icon-512.png              # Icône haute résolution (512x512 px)
+        └── icon-maskable-512.png     # Icône adaptative pour lanceurs Android
 ```
 
 ---
