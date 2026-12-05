@@ -89,6 +89,7 @@
   })();
   let C = LEVELS_MAP[currentLevelId];
 
+  let isPullingCloud = false;
   /* ── Stockage local (isolé par niveau, streak global) ────── */
   const store = {
     get(k, d, lvl = currentLevelId) {
@@ -103,6 +104,9 @@
         const key = (k === "streak" ? "cg1-" : levelPrefix(lvl)) + k;
         localStorage.setItem(key, JSON.stringify(v));
       } catch (e) {}
+      if (!isPullingCloud && k !== "last" && k !== "streak" && typeof pushCloudProgress === "function") {
+        pushCloudProgress(lvl);
+      }
     }
   };
 
@@ -148,6 +152,44 @@
   const saveNotes = () => store.set("notes", state.notes);
   const saveExamHistory = () => store.set("examHistory", state.examHistory);
   const saveExamDate = () => store.set("examDate", state.examDate);
+
+  const pushCloudProgress = (lvl = currentLevelId) => {
+    if (!window.AUTH || !window.AUTH.getUser() || lvl !== currentLevelId) return;
+    window.AUTH.syncSave(lvl, {
+      read: Array.from(state.read),
+      best: state.best,
+      attempts: state.attempts,
+      wrongs: state.wrongs,
+      exDone: Array.from(state.exDone),
+      badges: Array.from(state.badges),
+      cardReviews: state.cardReviews,
+      notes: state.notes,
+      examHistory: state.examHistory,
+      examDate: state.examDate
+    });
+  };
+
+  const pullCloudProgress = async (lvl = currentLevelId) => {
+    if (!window.AUTH || !window.AUTH.getUser()) return;
+    const cloud = await window.AUTH.syncLoad(lvl);
+    if (!cloud || typeof cloud !== "object" || lvl !== currentLevelId) return;
+    isPullingCloud = true;
+    try {
+      if (Array.isArray(cloud.read)) { state.read = new Set(cloud.read); store.set("read", cloud.read, lvl); }
+      if (cloud.best !== undefined) { state.best = cloud.best; store.set("best", cloud.best, lvl); }
+      if (typeof cloud.attempts === "number") { state.attempts = cloud.attempts; store.set("attempts", cloud.attempts, lvl); }
+      if (Array.isArray(cloud.wrongs)) { state.wrongs = cloud.wrongs; store.set("wrongs", cloud.wrongs, lvl); }
+      if (Array.isArray(cloud.exDone)) { state.exDone = new Set(cloud.exDone); store.set("exDone", cloud.exDone, lvl); }
+      if (Array.isArray(cloud.badges)) { state.badges = new Set(cloud.badges); store.set("badges", cloud.badges, lvl); }
+      if (cloud.cardReviews && typeof cloud.cardReviews === "object") { state.cardReviews = cloud.cardReviews; store.set("cardReviews", cloud.cardReviews, lvl); }
+      if (cloud.notes && typeof cloud.notes === "object") { state.notes = cloud.notes; store.set("notes", cloud.notes, lvl); }
+      if (Array.isArray(cloud.examHistory)) { state.examHistory = cloud.examHistory; store.set("examHistory", cloud.examHistory, lvl); }
+      if (typeof cloud.examDate === "string") { state.examDate = cloud.examDate; store.set("examDate", cloud.examDate, lvl); }
+    } finally {
+      isPullingCloud = false;
+    }
+    render();
+  };
 
   // Vérifier et incrémenter le streak
   const checkStreak = () => {
@@ -4306,7 +4348,9 @@
 
   // 4. Générateur du Certificat de Réussite Numérique (Format Paysage officiel)
   function generateCertificate() {
-    let studentName = prompt("Entrez vos Nom et Prénom(s) pour la personnalisation du certificat :", "");
+    const authUser = window.AUTH && window.AUTH.getUser();
+    const defaultName = (authUser && authUser.fullName) ? authUser.fullName : "";
+    let studentName = prompt("Entrez vos Nom et Prénom(s) pour la personnalisation du certificat :", defaultName);
     if (!studentName || !studentName.trim()) {
       studentName = "Étudiant(e) émérite";
     }
@@ -4981,9 +5025,19 @@
 
   // Sélecteur de niveau (barre supérieure)
   $$(".level-pill").forEach((btn) => {
-    btn.addEventListener("click", () => switchLevel(btn.dataset.level));
+    btn.addEventListener("click", () => {
+      switchLevel(btn.dataset.level);
+      pullCloudProgress(currentLevelId);
+    });
   });
   syncLevelUI();
+
+  // Synchronisation automatique dès qu'un utilisateur se connecte via Supabase
+  if (window.AUTH && typeof window.AUTH.onAuthChange === "function") {
+    window.AUTH.onAuthChange((user) => {
+      if (user) pullCloudProgress(currentLevelId);
+    });
+  }
 
   // Thème clair / sombre
   $("#themeToggle").addEventListener("click", () => {
