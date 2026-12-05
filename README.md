@@ -1,23 +1,17 @@
-# Comptabilité Générale I — Plateforme PWA de Révision (SYSCOHADA)
+# Comptabilité SYSCOHADA — Plateforme PWA de Révision (1re, 2e & 3e année)
 
-Une application web progressive (PWA) moderne, interactive et complète pour l'apprentissage et la révision de l'**Initiation à la Comptabilité Générale I**, conforme au référentiel **SYSCOHADA révisé (OHADA)** et adaptée aux filières de l'Enseignement Supérieur et de la formation professionnelle.
+Une application web progressive (PWA) moderne, interactive et complète pour l'apprentissage et la révision de la **Comptabilité Générale I (1re année)**, de la **Comptabilité Générale II — Travaux d'inventaire (2e année)** et de la **Comptabilité des sociétés (3e année)**, conforme au référentiel **SYSCOHADA révisé (OHADA)** et à l'**AUSCGIE**.
 
 ---
 
 ## Fonctionnalités Clés
 
-### 1. Cours Complets et Structurés (11 Chapitres)
-- **Chapitre 1 : Généralités sur la comptabilité** (Historique de Luca Pacioli au SYSCOHADA 2017, les 4 états financiers indissociables, les 7 utilisateurs, livres obligatoires, les 3 familles de principes comptables).
-- **Chapitre 2 : Le cadre comptable SYSCOHADA** (Architecture des 9 classes, lecture verticale et horizontale du bilan, constantes de codification décimale : rôle des chiffres 8 et 9, Plan Comptable d'Entreprise).
-- **Chapitre 3 : Comptes de charges et de produits (AO / HAO)** (Distinction activités ordinaires et hors activités ordinaires, fonctionnement des classes 6, 7 et 8, équation du résultat net).
-- **Chapitre 4 : L'entité, les flux et la partie double** (Typologie des flux réels, financiers et internes, analyse Emplois / Ressources, règle absolue d'équilibre Débit = Crédit).
-- **Chapitre 5 : Le bilan** (Structure de l'Actif et du Passif, capitaux propres, situation nette, équilibre financier fondamental, cas pratique AZERD résolu).
-- **Chapitre 6 : Le compte et son fonctionnement** (Terminologie, arrêt et réouverture, tracés schématique en T, à colonnes séparées et à colonnes mariées avec soldes).
-- **Chapitre 7 : La facture, les réductions et les achats / ventes** (Factures de Doit et d'Avoir, cascade des réductions commerciales 3R et financière escompte, comptabilisation au Net commercial, schémas complets client/fournisseur, retours de marchandises et 3R hors facture 6019/7019).
-- **Chapitre 8 : Les frais de transport** (Port forfaitaire 7071/6015, port débours / port payé 612/7072, clause franco de port, assiette de la TVA à 18 % et exclusion de l'escompte).
-- **Chapitre 9 : La Taxe sur la Valeur Ajoutée (TVA)** (Mécanisme de collecte 443 et déduction 445, taux béninois de 18 %, liquidation mensuelle : TVA due 4441 et crédit de TVA 4449).
-- **Chapitre 10 : Les emballages commerciaux** *(Complément au programme)* (Emballages perdus et récupérables, consignation sans TVA 4194/4094, déconsignation, bonis 7074 et malis 6224).
-- **Chapitre 11 : Les effets de commerce** *(Complément au programme)* (Lettre de change et billet à ordre, création 412/402, encaissement, endossement, négociation à l'escompte et agios bancaires 675/631).
+### 1. Parcours Complet sur 3 Niveaux (25 Chapitres au total)
+Un sélecteur de niveau permanent permet de basculer à tout moment entre les 3 années, chacune disposant de ses chapitres, exercices corrigés, quiz, examens blancs, glossaire, pièges d'examen, progression et certificat :
+
+- **1re année — Comptabilité Générale I (11 chapitres)** : Généralités, cadre comptable SYSCOHADA, charges & produits (AO/HAO), entité & partie double, bilan, compte, facturation & réductions, frais de transport, TVA (18 %), emballages commerciaux, effets de commerce.
+- **2e année — Comptabilité Générale II : Travaux d'inventaire (8 chapitres)** : Principes et organisation de l'inventaire, amortissements (linéaire, dégressif fiscal, approche par composants), cessions d'immobilisations, stocks et variations (CMUP, PEPS), dépréciations (créances douteuses, stocks, immobilisations), provisions pour risques et charges, régularisations des charges et produits, passage aux états financiers (SIG et bilan).
+- **3e année — Comptabilité des sociétés (6 chapitres)** : Typologie des sociétés commerciales OHADA (SNC, SCS, SARL, SA, SAS), constitution des sociétés (apports, libération partielle, appels), affectation du résultat (réserve légale, dividendes, report à nouveau, IRVM), augmentation du capital (prime d'émission, DPS, incorporation de réserves), réduction du capital, dissolution et liquidation.
 
 ---
 

@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Comptabilité Générale I — Cours, outils et quiz SYSCOHADA</title>
-  <meta name="description" content="Cours complet d'initiation à la comptabilité générale (SYSCOHADA / OHADA) : 9 chapitres, calculateur de facture, simulateur de compte en T, fiches du plan comptable et quiz interactif." />
+  <title>Comptabilité SYSCOHADA — Cours, outils et quiz (1re, 2e & 3e année)</title>
+  <meta name="description" content="Plateforme complète de comptabilité générale et des sociétés (SYSCOHADA / OHADA) : cours de 1re, 2e et 3e année, exercices interactifs, simulateurs et quiz." />
   <meta name="theme-color" content="#667eea" />
   <meta name="referrer" content="strict-origin-when-cross-origin" />
   <meta http-equiv="X-Content-Type-Options" content="nosniff" />
@@ -59,8 +59,8 @@
           <svg viewBox="0 0 32 32"><path d="M7 10h18M16 10v14" /></svg>
         </span>
         <span class="brand-text">
-          <strong>Comptabilité Générale I</strong>
-          <small>SYSCOHADA · OHADA</small>
+          <strong id="brandTitle">Comptabilité SYSCOHADA</strong>
+          <small id="brandSub">1re année · Compta Générale I</small>
         </span>
       </a>
 
@@ -90,6 +90,14 @@
         </button>
       </div>
     </div>
+    <div class="level-bar" role="tablist" aria-label="Choisir le niveau d'étude">
+      <div class="level-bar-inner">
+        <span class="level-bar-label">Niveau :</span>
+        <button class="level-pill active" type="button" role="tab" aria-selected="true" data-level="l1">1re année · Compta Générale I</button>
+        <button class="level-pill" type="button" role="tab" aria-selected="false" data-level="l2">2e année · Travaux d'inventaire</button>
+        <button class="level-pill" type="button" role="tab" aria-selected="false" data-level="l3">3e année · Compta des sociétés</button>
+      </div>
+    </div>
     <div class="read-progress" id="readProgress" aria-hidden="true"></div>
   </header>
 
@@ -98,8 +106,8 @@
   <footer class="footer">
     <div class="footer-inner">
       <div>
-        <strong class="footer-title">Comptabilité Générale I</strong>
-        <p>Plateforme d'apprentissage « Initiation à la Comptabilité Générale I » — Référentiel SYSCOHADA révisé (OHADA).</p>
+        <strong class="footer-title" id="footerTitle">Comptabilité SYSCOHADA (1re, 2e & 3e année)</strong>
+        <p>Plateforme d'apprentissage de la Comptabilité Générale I, des Travaux d'inventaire (II) et de la Comptabilité des sociétés — Référentiel SYSCOHADA révisé (OHADA).</p>
         <p>Conforme SYSCOHADA / OHADA · Taux de TVA au Bénin : 18 %.</p>
       </div>
       <div class="footer-meta">
@@ -170,6 +178,8 @@
   <canvas id="confetti" aria-hidden="true"></canvas>
 
   <script src="data.js" defer></script>
+  <script src="data-l2.js" defer></script>
+  <script src="data-l3.js" defer></script>
   <script src="app.js" defer></script>
   <script>
     if ('serviceWorker' in navigator) {

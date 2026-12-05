@@ -6,17 +6,107 @@
 (() => {
   "use strict";
 
-  const C = window.COURSE;
+  const BASE = window.COURSE;
   const $ = (s, r = document) => r.querySelector(s);
   const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
   const app = $("#app");
 
-  /* ── Stockage local ──────────────────────────────────────── */
-  const store = {
-    get(k, d) { try { const v = localStorage.getItem("cg1-" + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
-    set(k, v) { try { localStorage.setItem("cg1-" + k, JSON.stringify(v)); } catch (e) {} }
+  /* ── Gestion multi-niveaux (1re, 2e et 3e année) ─────────── */
+  const mergeAccounts = (baseList, extraList) => {
+    const map = new Map();
+    (baseList || []).forEach(a => map.set(a.n, a));
+    (extraList || []).forEach(a => map.set(a.n, a));
+    return Array.from(map.values()).sort((a, b) => a.n.localeCompare(b.n));
   };
-  const state = {
+
+  const DEFAULT_EXAM_CASE_L1 = {
+    statement: `<p>L'entreprise « BENIN-TECH SA » réalise au cours du mois de novembre les opérations suivantes sous le taux de TVA en vigueur au Bénin (18 %) :</p>
+  <p><strong>Opération 1 :</strong> Achat de marchandises pour un montant brut de 1 500 000 F CFA. Remise de 5 %, Escompte de règlement de 2 % accordé pour paiement sous huitaine, Port facturé : 45 000 F CFA HT. Règlement prévu dans 30 jours.</p>
+  <p><strong>Opération 2 :</strong> Vente de marchandises d'une valeur brute de 2 000 000 F CFA, rabais 2 %, TVA 18 %, encaissée par chèque bancaire.</p>
+  <p><strong>Travail à faire :</strong></p>
+  <ol>
+    <li>Présenter la facture n° V-101 complète de l'opération 1 en détaillant toutes les étapes de calcul.</li>
+    <li>Enregistrer les deux opérations au journal de l'entreprise dans le strict respect des comptes SYSCOHADA.</li>
+  </ol>`,
+    solution: `<p><strong>1. Décompte de la facture de l'Opération 1 (4 points) :</strong></p>
+  <ul>
+    <li>Brut HT = 1 500 000 F CFA</li>
+    <li>Remise 5 % = 75 000 F CFA -&gt; Net Commercial = 1 425 000 F CFA</li>
+    <li>Escompte 2 % = 28 500 F CFA -&gt; Net Financier = 1 396 500 F CFA</li>
+    <li>Port forfaitaire = 45 000 F CFA</li>
+    <li>Base HT soumise à TVA = Net Financier (1 396 500) + Port (45 000) = 1 441 500 F CFA</li>
+    <li>TVA 18 % = 1 441 500 × 18 % = 259 470 F CFA</li>
+    <li>Net à payer TTC = 1 441 500 + 259 470 = 1 700 970 F CFA</li>
+  </ul>
+  <p><strong>2. Schéma d'imputation au journal (4 points) :</strong></p>
+  <ul>
+    <li>Débit 601 Achats de marchandises (Net Commercial : 1 425 000)</li>
+    <li>Débit 6015 Frais sur achats (Port : 45 000)</li>
+    <li>Débit 4452 État, TVA récupérable sur achats (259 470)</li>
+    <li>Crédit 773 Escomptes obtenus (28 500)</li>
+    <li>Crédit 401 Fournisseurs (Net à payer TTC : 1 700 970)</li>
+  </ul>`
+  };
+
+  const SHARED_BADGES = (BASE.badges || []).map(b =>
+    b.id === "all_read" ? { ...b, desc: "Lire l'intégralité des chapitres du niveau" } : b
+  );
+
+  const buildLevel = (raw, fallbackId) => {
+    const id = raw.id || fallbackId;
+    return {
+      ...BASE,
+      ...raw,
+      id,
+      badges: SHARED_BADGES,
+      accounts: mergeAccounts(BASE.accounts, raw.extraAccounts),
+      examCase: raw.examCase || DEFAULT_EXAM_CASE_L1
+    };
+  };
+
+  const LEVELS_MAP = {
+    l1: buildLevel({
+      id: "l1",
+      short: "1re année",
+      title: "Comptabilité Générale I",
+      subtitle: "Initiation & opérations courantes",
+      certSummary: "l'Initiation à la Comptabilité Générale I (Principes, Équilibre Bilan/Résultat, Facturation, Frais de port, TVA, Emballages et Effets de commerce)",
+      examCase: DEFAULT_EXAM_CASE_L1
+    }, "l1")
+  };
+  if (window.LEVELS && window.LEVELS.l2) LEVELS_MAP.l2 = buildLevel(window.LEVELS.l2, "l2");
+  if (window.LEVELS && window.LEVELS.l3) LEVELS_MAP.l3 = buildLevel(window.LEVELS.l3, "l3");
+
+  const LEVEL_ORDER = ["l1", "l2", "l3"].filter(id => !!LEVELS_MAP[id]);
+  const levelPrefix = (lvlId) => (lvlId === "l1" ? "cg1-" : lvlId === "l2" ? "cg2-" : "cg3-");
+
+  let currentLevelId = (() => {
+    try {
+      const saved = localStorage.getItem("cg-level");
+      if (saved && LEVELS_MAP[saved]) return saved;
+    } catch (e) {}
+    return "l1";
+  })();
+  let C = LEVELS_MAP[currentLevelId];
+
+  /* ── Stockage local (isolé par niveau, streak global) ────── */
+  const store = {
+    get(k, d, lvl = currentLevelId) {
+      try {
+        const key = (k === "streak" ? "cg1-" : levelPrefix(lvl)) + k;
+        const v = localStorage.getItem(key);
+        return v === null ? d : JSON.parse(v);
+      } catch (e) { return d; }
+    },
+    set(k, v, lvl = currentLevelId) {
+      try {
+        const key = (k === "streak" ? "cg1-" : levelPrefix(lvl)) + k;
+        localStorage.setItem(key, JSON.stringify(v));
+      } catch (e) {}
+    }
+  };
+
+  const loadLevelState = () => ({
     read: new Set(store.get("read", [])),
     best: store.get("best", null),
     attempts: store.get("attempts", 0),
@@ -25,6 +115,27 @@
     badges: new Set(store.get("badges", [])),
     streak: store.get("streak", { count: 1, last: new Date().toISOString().slice(0, 10) }),
     cardReviews: store.get("cardReviews", {}) // compte n -> { level: 0..4, nextReview: timestamp }
+  });
+  let state = loadLevelState();
+
+  const getLevelStats = (lvlId) => {
+    const lvl = LEVELS_MAP[lvlId];
+    const readArr = store.get("read", [], lvlId);
+    const readSet = new Set(Array.isArray(readArr) ? readArr : []);
+    const total = lvl.chapters.length;
+    const read = lvl.chapters.filter(c => readSet.has(c.id)).length;
+    const best = store.get("best", null, lvlId);
+    return { read, total, pct: total ? Math.round((read / total) * 100) : 0, best };
+  };
+
+  const syncLevelUI = () => {
+    const brandSub = $("#brandSub");
+    if (brandSub) brandSub.textContent = `${C.short} · ${C.title}`;
+    $$(".level-pill").forEach((btn) => {
+      const active = btn.dataset.level === currentLevelId;
+      btn.classList.toggle("active", active);
+      btn.setAttribute("aria-selected", active ? "true" : "false");
+    });
   };
   const saveWrongs = () => store.set("wrongs", state.wrongs);
   const saveExDone = () => store.set("exDone", Array.from(state.exDone));
@@ -173,11 +284,27 @@
 
   /* Chapitre lié à un numéro de compte (pour la recherche) */
   const accountChapter = (n) => {
-    if (["443", "445", "4441", "4449", "645"].includes(n)) return "tva";
-    if (["612", "613", "707", "781"].includes(n)) return "transport";
-    if (["673", "773"].includes(n)) return "facture";
-    if (/^[678]/.test(n)) return "charges-produits";
-    return "cadre";
+    const pick = (id) => (C.chapters.some(c => c.id === id) ? id : C.chapters[0].id);
+    if (currentLevelId === "l2") {
+      if (/^(28|681)/.test(n)) return pick("l2-amortissements");
+      if (/^(812|822|485)/.test(n)) return pick("l2-cessions");
+      if (/^(3[1-8]|603|73)/.test(n)) return pick("l2-stocks");
+      if (/^(29|39|416|49|651|659|759)/.test(n)) return pick("l2-depreciations");
+      if (/^(19|69|79|854|864)/.test(n)) return pick("l2-provisions");
+      if (/^(408|418|428|438|448|476|477)/.test(n)) return pick("l2-regularisations");
+      return pick("l2-inventaire");
+    }
+    if (currentLevelId === "l3") {
+      if (/^(101|109|461|467)/.test(n)) return pick("l3-constitution");
+      if (/^(11|12|13|465)/.test(n)) return pick("l3-affectation");
+      if (/^(105)/.test(n)) return pick("l3-augmentation");
+      return pick("l3-societes");
+    }
+    if (["443", "445", "4441", "4449", "645"].includes(n)) return pick("tva");
+    if (["612", "613", "707", "781"].includes(n)) return pick("transport");
+    if (["673", "773"].includes(n)) return pick("facture");
+    if (/^[678]/.test(n)) return pick("charges-produits");
+    return pick("cadre");
   };
 
   /* ── Confettis ───────────────────────────────────────────── */
@@ -235,9 +362,9 @@
       <section class="hero">
         <div class="wrap hero-grid">
           <div class="fade-in">
-            <span class="eyebrow">Enseignement Supérieur & Professionnel · SYSCOHADA révisé</span>
-            <h1>Maîtrisez les bases de la <em>comptabilité générale</em>.</h1>
-            <p class="hero-lead">Un cours clair en ${total} chapitres, des outils pour s'exercer sur de vrais calculs et un quiz pour vérifier ce que vous avez retenu.</p>
+            <span class="eyebrow">${esc(C.short)} · SYSCOHADA révisé</span>
+            <h1>Maîtrisez la <em>${esc(C.title)}</em>.</h1>
+            <p class="hero-lead">${esc(C.subtitle)} : un cours clair en ${total} chapitres, des exercices corrigés, des outils pratiques et un quiz complet.</p>
             <div class="hero-cta">
               <a class="btn btn-primary" href="#/cours/${next.id}">${read ? "Reprendre le cours" : "Commencer le cours"} ${icon("arrowR", "ic-sm")}</a>
               <a class="btn btn-outline" href="#/quiz">Tester mes connaissances</a>
@@ -277,7 +404,7 @@
           <div class="progress-panel fade-in">
             <div class="ring">${ring(pct, 26, pct + "%")}</div>
             <div>
-              <h3>Votre progression</h3>
+              <h3>Votre progression — ${esc(C.short)}</h3>
               <p>${read ? `${read} chapitre${read > 1 ? "s" : ""} sur ${total} lu${read > 1 ? "s" : ""}.` : "Vous n'avez pas encore commencé."} ${read < total ? `Prochain : <a href="#/cours/${next.id}">${esc(next.title)}</a>` : "Cours terminé, place au quiz."}</p>
             </div>
             <div class="progress-stats">
@@ -286,6 +413,24 @@
               <div><b>${state.attempts}</b><span>quiz terminés</span></div>
             </div>
           </div>
+
+          <div class="level-cards-grid fade-in">
+            ${LEVEL_ORDER.map((lvlId) => {
+              const lvl = LEVELS_MAP[lvlId];
+              const st = getLevelStats(lvlId);
+              const isCur = lvlId === currentLevelId;
+              return `
+                <button class="level-card ${isCur ? "active" : ""}" type="button" data-pick-level="${lvlId}">
+                  <div class="level-card-top">
+                    <span class="pill ${isCur ? "brand" : ""}">${esc(lvl.short)}</span>
+                    <span style="font-size:12.5px;font-weight:600;color:var(--muted)">${st.read}/${st.total} chapitres</span>
+                  </div>
+                  <h3>${esc(lvl.title)}</h3>
+                  <p>${esc(lvl.subtitle)}</p>
+                  <div class="level-card-bar"><i style="width:${st.pct}%"></i></div>
+                </button>`;
+            }).join("")}
+          </div>
         </div>
       </section>
 
@@ -293,9 +438,9 @@
         <div class="wrap">
           <div class="section-head">
             <div>
-              <span class="eyebrow">Programme</span>
+              <span class="eyebrow">Programme · ${esc(C.short)}</span>
               <h2>Les ${total} chapitres du cours</h2>
-              <p>Des généralités à la TVA, dans l'ordre du programme de L1.</p>
+              <p>${esc(C.subtitle)}, conforme au référentiel SYSCOHADA révisé.</p>
             </div>
             <a class="btn btn-outline btn-sm" href="#/cours/${C.chapters[0].id}">Voir le cours ${icon("arrowR", "ic-sm")}</a>
           </div>
@@ -332,12 +477,20 @@
           </div>
         </div>
       </section>`;
+
+    $$("[data-pick-level]", app).forEach((btn) => {
+      btn.addEventListener("click", () => switchLevel(btn.dataset.pickLevel));
+    });
   }
 
   /* ============================================================
      COURS
      ============================================================ */
   function viewCourse(id) {
+    if (id && chapterIndex(id) < 0) {
+      const foundLvl = LEVEL_ORDER.find(l => LEVELS_MAP[l].chapters.some(c => c.id === id));
+      if (foundLvl && foundLvl !== currentLevelId) setLevelInternal(foundLvl);
+    }
     let i = chapterIndex(id);
     if (i < 0) i = Math.max(0, chapterIndex(store.get("last", "")));
     const ch = C.chapters[i];
@@ -1538,7 +1691,13 @@
      EXERCICES INTERACTIFS GUIDÉS
      ============================================================ */
   function viewExercises(exId) {
-    if (exId) return renderSingleExercise(exId);
+    if (exId) {
+      if (!(C.exercises || []).some(e => e.id === exId)) {
+        const foundLvl = LEVEL_ORDER.find(l => (LEVELS_MAP[l].exercises || []).some(e => e.id === exId));
+        if (foundLvl && foundLvl !== currentLevelId) setLevelInternal(foundLvl);
+      }
+      return renderSingleExercise(exId);
+    }
 
     const exs = C.exercises || [];
     const doneCount = exs.filter(e => state.exDone.has(e.id)).length;
@@ -1546,9 +1705,9 @@
     app.innerHTML = `
       <div class="wrap">
         <div class="page-head fade-in">
-          <span class="eyebrow">Entraînement</span>
-          <h1>Exercices d'application réels</h1>
-          <p>Mettez en pratique vos acquis sur les cas réels du polycopié (CHIC CHOC, AZERD, BAC, TVA). Vos réponses sont corrigées automatiquement.</p>
+          <span class="eyebrow">Entraînement · ${esc(C.short)}</span>
+          <h1>Exercices d'application — ${esc(C.title)}</h1>
+          <p>Mettez en pratique vos acquis sur des cas pratiques conformes au SYSCOHADA révisé. Vos réponses sont corrigées automatiquement.</p>
           <div style="margin-top:14px;font-size:14px;color:var(--muted)">
             Progression : <strong style="color:var(--brand)">${doneCount} / ${exs.length}</strong> exercices réussis
           </div>
@@ -2366,7 +2525,7 @@
       else if (e.key === "Escape" && !modal.hidden) close();
       else if (e.key === "/" && modal.hidden && !e.target.matches("input, select, textarea")) { e.preventDefault(); open(); }
     });
-    return { open, close };
+    return { open, close, reset: () => { index = null; } };
   })();
 
   
@@ -2377,9 +2536,9 @@
     app.innerHTML = `
       <div class="wrap">
         <div class="page-head fade-in">
-          <span class="eyebrow">Lexique & Conseils</span>
+          <span class="eyebrow">Lexique & Conseils · ${esc(C.short)}</span>
           <h1>Glossaire & Pièges d'examen</h1>
-          <p>Les 15 définitions incontournables du SYSCOHADA et les 6 erreurs classiques à éviter absolument le jour du contrôle.</p>
+          <p>Les ${(C.glossary || []).length} définitions incontournables et les ${(C.traps || []).length} erreurs classiques à éviter absolument le jour du contrôle (${esc(C.title)}).</p>
         </div>
 
         <div class="filter-bar fade-in" style="margin-bottom:24px;display:flex;gap:12px;flex-wrap:wrap;align-items:center">
@@ -2505,8 +2664,9 @@
   // Tirage d'une session d'examen blanc
   let currentExamData = null;
   function getOrCreateExamSession(forceNew = false) {
-    if (!currentExamData || forceNew) {
+    if (!currentExamData || forceNew || currentExamData.levelId !== currentLevelId) {
       currentExamData = {
+        levelId: currentLevelId,
         dateStr: new Date().toLocaleDateString("fr-FR"),
         questionsPool: [...C.questions].sort(() => 0.5 - Math.random()).slice(0, 6),
         tfPool: [...(C.trueFalse || [])].sort(() => 0.5 - Math.random()).slice(0, 4),
@@ -2525,7 +2685,7 @@
 <html lang="fr">
 <head>
   <meta charset="UTF-8">
-  <title>Épreuve d'Examen Blanc — Initiation à la Comptabilité Générale I</title>
+  <title>Épreuve d'Examen Blanc — ${esc(C.title)} (${esc(C.short)})</title>
   <style>
     body { font-family: "Times New Roman", Georgia, serif; margin: 40px; color: #111; line-height: 1.5; font-size: 13pt; background: #fff; }
     .header { text-align: center; border-bottom: 2px solid #000; padding-bottom: 15px; margin-bottom: 25px; }
@@ -2554,9 +2714,9 @@
   </div>
 
   <div class="header">
-    <p><strong>ENSEIGNEMENT SUPÉRIEUR & FORMATION PROFESSIONNELLE</strong></p>
-    <p>Initiation à la Comptabilité Générale I · Référentiel SYSCOHADA Révisé</p>
-    <h1>Épreuve d'Initiation à la Comptabilité Générale I</h1>
+    <p><strong>ENSEIGNEMENT SUPÉRIEUR & FORMATION PROFESSIONNELLE · ${esc(C.short.toUpperCase())}</strong></p>
+    <p>${esc(C.title)} · Référentiel SYSCOHADA Révisé</p>
+    <h1>Épreuve de ${esc(C.title)}</h1>
     <p>Session d'entraînement officiel · Durée conseillée : 2h00 · Calculatrice autorisée</p>
   </div>
 
@@ -2613,15 +2773,8 @@
     </div>`).join("")}
 
   <!-- PARTIE IV : CAS PRATIQUE -->
-  <div class="section-title">Partie IV : Cas Pratique de Synthèse (Facturation & Journalisation - 8 points)</div>
-  <p>L'entreprise « BENIN-TECH SA » réalise au cours du mois de novembre les opérations suivantes sous le taux de TVA en vigueur au Bénin (18 %) :</p>
-  <p><strong>Opération 1 :</strong> Achat de marchandises pour un montant brut de 1 500 000 F CFA. Remise de 5 %, Escompte de règlement de 2 % accordé pour paiement sous huitaine, Port facturé : 45 000 F CFA HT. Règlement prévu dans 30 jours.</p>
-  <p><strong>Opération 2 :</strong> Vente de marchandises d'une valeur brute de 2 000 000 F CFA, rabais 2%, TVA 18%, encaissée par chèque bancaire.</p>
-  <p><strong>Travail à faire :</strong></p>
-  <ol>
-    <li>Présenter la facture n° V-101 complète de l'opération 1 en détaillant toutes les étapes de calcul.</li>
-    <li>Enregistrer les deux opérations au journal de l'entreprise dans le strict respect des comptes SYSCOHADA.</li>
-  </ol>
+  <div class="section-title">Partie IV : Cas Pratique de Synthèse (8 points)</div>
+  ${C.examCase.statement}
 </body>
 </html>`;
 
@@ -2777,7 +2930,7 @@
 <html lang="fr">
 <head>
   <meta charset="UTF-8">
-  <title>Certificat de Réussite — Comptabilité Générale I (SYSCOHADA)</title>
+  <title>Certificat de Réussite — ${esc(C.title)} (${esc(C.short)})</title>
   <style>
     @page { size: A4 landscape; margin: 10mm; }
     body { font-family: "Georgia", serif; margin: 0; padding: 20px; background: #fff; color: #1e293b; text-align: center; }
@@ -2812,7 +2965,7 @@
       <p class="cert-text">Le présent certificat d'excellence académique est solennellement décerné à :</p>
       <div class="student-name">${esc(studentName)}</div>
       <div class="mention-box">
-        Pour avoir validé avec succès l'intégralité du programme d'<strong>Initiation à la Comptabilité Générale I</strong> (Principes, Équilibre Bilan/Résultat, Facturation, Frais de port, TVA, Emballages et Effets de commerce) avec un score remarquable de <strong>${bestPct} %</strong>.
+        Pour avoir validé avec succès l'intégralité du programme de <strong>${esc(C.title)} (${esc(C.short)})</strong> couvrant ${esc(C.certSummary)} avec un score remarquable de <strong>${bestPct} %</strong>.
       </div>
     </div>
 
@@ -2844,7 +2997,7 @@
 <html lang="fr">
 <head>
   <meta charset="UTF-8">
-  <title>Corrigé Officiel & Barème — Initiation à la Comptabilité Générale I</title>
+  <title>Corrigé Officiel & Barème — ${esc(C.title)} (${esc(C.short)})</title>
   <style>
     body { font-family: "Times New Roman", Georgia, serif; margin: 40px; color: #111; line-height: 1.5; font-size: 13pt; background: #fff; }
     .header { text-align: center; border-bottom: 2px solid #000; padding-bottom: 15px; margin-bottom: 25px; }
@@ -2870,8 +3023,8 @@
   </div>
 
   <div class="header">
-    <p><strong>ENSEIGNEMENT SUPÉRIEUR & FORMATION PROFESSIONNELLE</strong></p>
-    <p>Initiation à la Comptabilité Générale I · Référentiel SYSCOHADA Révisé</p>
+    <p><strong>ENSEIGNEMENT SUPÉRIEUR & FORMATION PROFESSIONNELLE · ${esc(C.short.toUpperCase())}</strong></p>
+    <p>${esc(C.title)} · Référentiel SYSCOHADA Révisé</p>
     <h1>Corrigé Officiel & Grille de Notation</h1>
     <p>Session d'examen blanc du ${dateStr} · Barème total sur 20 points</p>
   </div>
@@ -2912,24 +3065,7 @@
 
   <!-- CORRIGÉ PARTIE IV : CAS PRATIQUE -->
   <div class="section-title">Corrigé de la Partie IV : Cas Pratique de Synthèse (8 points)</div>
-  <p><strong>1. Décompte de la facture de l'Opération 1 (4 points) :</strong></p>
-  <ul>
-    <li>Brut HT = 1 500 000 F CFA</li>
-    <li>Remise 5% = 75 000 F CFA -> Net Commercial = 1 425 000 F CFA</li>
-    <li>Escompte 2% = 28 500 F CFA -> Net Financier = 1 396 500 F CFA</li>
-    <li>Port forfaitaire = 45 000 F CFA</li>
-    <li>Base HT soumise à TVA = Net Financier (1 396 500) + Port (45 000) = 1 441 500 F CFA</li>
-    <li>TVA 18% = 1 441 500 × 18% = 259 470 F CFA</li>
-    <li>Net à payer TTC = 1 441 500 + 259 470 = 1 700 970 F CFA</li>
-  </ul>
-  <p><strong>2. Schéma d'imputation au journal (4 points) :</strong></p>
-  <ul>
-    <li>Débit 601 Achats de marchandises (Net Commercial : 1 425 000)</li>
-    <li>Débit 611 Transports sur achats (Port : 45 000)</li>
-    <li>Débit 4452 État, TVA récupérable sur achats (259 470)</li>
-    <li>Crédit 773 Escomptes obtenus (28 500)</li>
-    <li>Crédit 401 Fournisseurs (Net à payer TTC : 1 700 970)</li>
-  </ul>
+  ${C.examCase.solution}
 </body>
 </html>`;
 
@@ -2953,8 +3089,8 @@
         <div class="page-head fade-in">
           <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:16px">
             <div>
-              <span class="eyebrow">Mon Espace de Révision</span>
-              <h1>Tableau de bord & Progression</h1>
+              <span class="eyebrow">Mon Espace de Révision · ${esc(C.short)}</span>
+              <h1>Tableau de bord — ${esc(C.title)}</h1>
               <p>Suivez vos compétences, trophées débloqués, régularité et exportez vos examens blancs d'entraînement.</p>
             </div>
             <div style="display:flex;gap:10px;flex-wrap:wrap">
@@ -3239,10 +3375,39 @@
     else cleanup = viewHome();
     cleanup = typeof cleanup === "function" ? cleanup : null;
 
-    document.title = `${titles[route]} — Comptabilité Générale I`;
+    document.title = `${titles[route]} — ${C.title} (${C.short})`;
     if (!(route === "outils" && prevRoute === "outils")) window.scrollTo({ top: 0, behavior: "instant" });
     prevRoute = route;
   }
+
+  function setLevelInternal(lvlId) {
+    if (!LEVELS_MAP[lvlId]) return;
+    currentLevelId = lvlId;
+    C = LEVELS_MAP[lvlId];
+    state = loadLevelState();
+    currentExamData = null;
+    if (search && search.reset) search.reset();
+    try { localStorage.setItem("cg-level", lvlId); } catch (e) {}
+    syncLevelUI();
+  }
+
+  function switchLevel(lvlId) {
+    if (!LEVELS_MAP[lvlId] || lvlId === currentLevelId) return;
+    setLevelInternal(lvlId);
+    toast(`Niveau sélectionné : ${C.short} — ${C.title}`);
+    const parts = location.hash.replace(/^#\/?/, "").split("/");
+    if ((parts[0] === "cours" || parts[0] === "exercices") && parts[1]) {
+      location.hash = "#/" + parts[0];
+    } else {
+      render();
+    }
+  }
+
+  // Sélecteur de niveau (barre supérieure)
+  $$(".level-pill").forEach((btn) => {
+    btn.addEventListener("click", () => switchLevel(btn.dataset.level));
+  });
+  syncLevelUI();
 
   // Thème clair / sombre
   $("#themeToggle").addEventListener("click", () => {
