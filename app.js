@@ -2661,14 +2661,14 @@
     }
   }
 
-  // Tirage d'une session d'examen blanc
+  // Tirage d'une session d'examen blanc (barème exact sur 20 points : 4 + 4 + 4 + 8)
   let currentExamData = null;
   function getOrCreateExamSession(forceNew = false) {
     if (!currentExamData || forceNew || currentExamData.levelId !== currentLevelId) {
       currentExamData = {
         levelId: currentLevelId,
         dateStr: new Date().toLocaleDateString("fr-FR"),
-        questionsPool: [...C.questions].sort(() => 0.5 - Math.random()).slice(0, 6),
+        questionsPool: [...C.questions].sort(() => 0.5 - Math.random()).slice(0, 4),
         tfPool: [...(C.trueFalse || [])].sort(() => 0.5 - Math.random()).slice(0, 4),
         directPool: [...(C.directQuestions || [])].sort(() => 0.5 - Math.random()).slice(0, 2)
       };
@@ -2676,105 +2676,287 @@
     return currentExamData;
   }
 
-  // 1. Générateur du Sujet d'Examen Blanc (Seul, sans le corrigé)
+  // Feuille de style académique classique noir & blanc (partagée épreuve / corrigé)
+  const EXAM_ACADEMIC_CSS = `
+    @page { size: A4 portrait; margin: 15mm 17mm; }
+    * { box-sizing: border-box; }
+    body {
+      font-family: "Times New Roman", Georgia, "Liberation Serif", serif;
+      margin: 32px auto;
+      max-width: 780px;
+      padding: 0 20px 30px 20px;
+      color: #000;
+      background: #fff;
+      font-size: 11.5pt;
+      line-height: 1.45;
+    }
+    .actions-bar {
+      position: sticky; top: 0; z-index: 100;
+      background: #111; color: #fff;
+      padding: 10px 16px; margin: -32px -20px 22px -20px;
+      display: flex; align-items: center; justify-content: center; gap: 12px; flex-wrap: wrap;
+      font-family: Arial, Helvetica, sans-serif; font-size: 10.5pt;
+      border-bottom: 2px solid #000;
+    }
+    .btn-print {
+      padding: 7px 16px; font-size: 10.5pt; font-weight: bold;
+      background: #fff; color: #000; border: 1px solid #fff; border-radius: 3px; cursor: pointer;
+    }
+    .btn-close {
+      padding: 7px 14px; font-size: 10.5pt;
+      background: transparent; color: #fff; border: 1px solid #aaa; border-radius: 3px; cursor: pointer;
+    }
+    .official-header {
+      border: 3px double #000;
+      padding: 12px 16px;
+      margin-bottom: 16px;
+    }
+    .header-top {
+      display: flex; justify-content: space-between; align-items: flex-start; gap: 12px;
+      font-size: 9.5pt; text-transform: uppercase; letter-spacing: 0.3px;
+      border-bottom: 1px solid #000; padding-bottom: 8px; margin-bottom: 10px;
+    }
+    .header-top-right { text-align: right; }
+    .header-center { text-align: center; }
+    .header-center h1 {
+      margin: 4px 0 6px 0; font-size: 15.5pt; text-transform: uppercase; letter-spacing: 0.8px;
+    }
+    .header-center .sub-meta {
+      font-size: 10.5pt; font-style: italic; margin: 2px 0;
+    }
+    .badge-bw {
+      display: inline-block; background: #000; color: #fff;
+      padding: 2px 10px; font-size: 9pt; font-weight: bold;
+      letter-spacing: 0.8px; text-transform: uppercase; margin-bottom: 4px;
+    }
+    .top-grid {
+      display: flex; gap: 14px; align-items: stretch; margin-bottom: 16px;
+    }
+    .candidate-box {
+      flex: 1; border: 1px solid #000; padding: 10px 14px; font-size: 10.5pt;
+    }
+    .candidate-box .row { margin-bottom: 7px; display: flex; gap: 6px; }
+    .candidate-box .row:last-child { margin-bottom: 0; }
+    .candidate-box .dots { flex: 1; border-bottom: 1px dotted #000; }
+    .grade-box {
+      width: 195px; border: 1.5px solid #000; font-size: 9.5pt;
+      display: flex; flex-direction: column;
+    }
+    .grade-box .grade-head {
+      background: #eee; border-bottom: 1px solid #000;
+      text-align: center; font-weight: bold; padding: 4px 6px; text-transform: uppercase;
+    }
+    .grade-box table { width: 100%; border-collapse: collapse; margin: 0; font-size: 9.5pt; }
+    .grade-box td { border-bottom: 1px solid #000; padding: 3px 7px; }
+    .grade-box tr:last-child td { border-bottom: none; font-weight: bold; background: #f5f5f5; }
+    .grade-box td.pts { text-align: right; font-family: "Courier New", monospace; white-space: nowrap; }
+    .consignes {
+      border: 1px solid #000; background: #f8f8f8;
+      padding: 7px 12px; font-size: 10pt; font-style: italic; margin-bottom: 18px;
+    }
+    .section-bar {
+      display: flex; justify-content: space-between; align-items: baseline;
+      border-top: 2px solid #000; border-bottom: 1px solid #000;
+      background: #f2f2f2; padding: 5px 10px;
+      margin: 20px 0 10px 0;
+      font-size: 11.5pt; font-weight: bold; text-transform: uppercase; letter-spacing: 0.4px;
+      page-break-after: avoid;
+    }
+    .section-bar .sec-pts { font-size: 10.5pt; font-weight: bold; white-space: nowrap; }
+    .sec-note { font-size: 10.5pt; font-style: italic; margin: 0 0 10px 0; }
+    .q-item { margin-bottom: 13px; page-break-inside: avoid; }
+    .q-title { font-weight: bold; margin-bottom: 5px; }
+    .q-choices { list-style: none; padding-left: 14px; margin: 4px 0 0 0; }
+    .q-choices li { margin-bottom: 4px; display: flex; align-items: flex-start; gap: 8px; }
+    .chk {
+      display: inline-block; width: 11px; height: 11px;
+      border: 1px solid #000; margin-top: 3px; flex-shrink: 0; background: #fff;
+    }
+    .opt-let { font-weight: bold; min-width: 18px; }
+    table.exam-table {
+      width: 100%; border-collapse: collapse; margin: 8px 0 14px 0; font-size: 10.5pt;
+    }
+    table.exam-table th, table.exam-table td {
+      border: 1px solid #000; padding: 6px 8px; text-align: left; vertical-align: top;
+    }
+    table.exam-table th {
+      background: #ededed; font-weight: bold; text-transform: uppercase; font-size: 9.5pt;
+    }
+    table.exam-table td.center, table.exam-table th.center { text-align: center; }
+    table.exam-table td.right, table.exam-table th.right { text-align: right; }
+    .write-lines { margin-top: 6px; }
+    .write-lines div { border-bottom: 1px dotted #444; height: 22px; }
+    .case-box {
+      border: 1px solid #000; padding: 12px 14px; margin-top: 6px;
+    }
+    .case-box p { margin: 0 0 8px 0; }
+    .case-box ul, .case-box ol { margin: 6px 0 8px 20px; padding: 0; }
+    .case-box li { margin-bottom: 3px; }
+    .case-box table { width: 100%; border-collapse: collapse; margin: 8px 0; font-size: 10pt; }
+    .case-box th, .case-box td { border: 1px solid #000; padding: 4px 7px; }
+    .case-box th { background: #ededed; }
+    .ans-card {
+      border-left: 3px solid #000; padding: 6px 12px; margin-bottom: 12px;
+      background: #fafafa; page-break-inside: avoid;
+    }
+    .ans-card .ans-head { font-weight: bold; margin-bottom: 4px; }
+    .ans-card .ans-body { margin: 0; white-space: pre-line; font-size: 10.8pt; }
+    .ans-card .ans-kw { margin-top: 6px; font-size: 9.5pt; font-style: italic; border-top: 1px dotted #777; padding-top: 4px; }
+    .verdict {
+      display: inline-block; border: 1px solid #000; padding: 1px 7px;
+      font-weight: bold; font-size: 9.5pt; letter-spacing: 0.4px;
+    }
+    .verdict.vrai { background: #000; color: #fff; }
+    .verdict.faux { background: #fff; color: #000; }
+    .exam-footer {
+      margin-top: 26px; padding-top: 8px; border-top: 2px double #000;
+      text-align: center; font-size: 9.5pt; font-weight: bold;
+      letter-spacing: 1px; text-transform: uppercase;
+    }
+    @media print {
+      .no-print { display: none !important; }
+      body { margin: 0; padding: 0; max-width: none; }
+      .section-bar, table.exam-table th, .grade-box .grade-head, .consignes, .ans-card, .badge-bw, .verdict.vrai {
+        -webkit-print-color-adjust: exact; print-color-adjust: exact;
+      }
+    }
+  `;
+
+  // 1. Générateur du Sujet d'Examen Blanc (Style Académique Classique Noir & Blanc)
   function generateExamPaper(forceNew = false) {
     const exam = getOrCreateExamSession(forceNew);
     const { questionsPool, tfPool, directPool, dateStr } = exam;
+    const p1 = questionsPool.length;
+    const p2 = tfPool.length;
+    const p3 = directPool.length * 2;
+    const p4 = 8;
+    const totalPts = p1 + p2 + p3 + p4;
 
     const paperHtml = `<!DOCTYPE html>
 <html lang="fr">
 <head>
   <meta charset="UTF-8">
   <title>Épreuve d'Examen Blanc — ${esc(C.title)} (${esc(C.short)})</title>
-  <style>
-    body { font-family: "Times New Roman", Georgia, serif; margin: 40px; color: #111; line-height: 1.5; font-size: 13pt; background: #fff; }
-    .header { text-align: center; border-bottom: 2px solid #000; padding-bottom: 15px; margin-bottom: 25px; }
-    .header h1 { margin: 5px 0; font-size: 17pt; text-transform: uppercase; }
-    .header p { margin: 3px 0; font-size: 11pt; }
-    .meta-box { display: flex; justify-content: space-between; margin-bottom: 25px; font-size: 12pt; }
-    .section-title { font-size: 14pt; font-weight: bold; margin-top: 25px; margin-bottom: 12px; border-bottom: 1px solid #444; padding-bottom: 4px; text-transform: uppercase; }
-    .q-item { margin-bottom: 16px; page-break-inside: avoid; }
-    .q-title { font-weight: bold; margin-bottom: 5px; }
-    .q-choices { margin-left: 20px; list-style-type: upper-alpha; }
-    .q-choices li { margin-bottom: 3px; }
-    .actions-bar { position: sticky; top: 0; background: #e0e7ff; padding: 12px; text-align: center; margin: -40px -40px 20px -40px; border-bottom: 2px solid #c7d2fe; font-family: sans-serif; font-size: 13pt; z-index: 100; }
-    .btn-print { padding: 8px 18px; font-size: 14pt; font-weight: bold; background: #4f46e5; color: #fff; border: none; border-radius: 6px; cursor: pointer; }
-    .btn-close { padding: 8px 16px; font-size: 13pt; margin-left: 10px; background: #fff; border: 1px solid #6b7280; border-radius: 6px; cursor: pointer; }
-    @media print {
-      .no-print { display: none !important; }
-      body { margin: 15mm 20mm; }
-    }
-  </style>
+  <style>${EXAM_ACADEMIC_CSS}</style>
 </head>
 <body>
   <div class="no-print actions-bar">
-    <strong>Épreuve d'Examen Blanc (Sujet seul).</strong>
-    <button class="btn-print" onclick="window.print()">Imprimer ou Enregistrer en PDF</button>
+    <span><strong>Épreuve d'Examen Blanc</strong> — Format Académique A4 (Noir &amp; Blanc)</span>
+    <button class="btn-print" onclick="window.print()">Imprimer / Enregistrer en PDF</button>
     <button class="btn-close" onclick="window.close()">Fermer</button>
   </div>
 
-  <div class="header">
-    <p><strong>ENSEIGNEMENT SUPÉRIEUR & FORMATION PROFESSIONNELLE · ${esc(C.short.toUpperCase())}</strong></p>
-    <p>${esc(C.title)} · Référentiel SYSCOHADA Révisé</p>
-    <h1>Épreuve de ${esc(C.title)}</h1>
-    <p>Session d'entraînement officiel · Durée conseillée : 2h00 · Calculatrice autorisée</p>
+  <div class="official-header">
+    <div class="header-top">
+      <div>
+        <strong>République du Bénin</strong><br>
+        Enseignement Supérieur &amp; Formation Professionnelle
+      </div>
+      <div class="header-top-right">
+        <strong>Session d'Examen Blanc</strong><br>
+        Niveau : ${esc(C.short)} · Date : ${dateStr}
+      </div>
+    </div>
+    <div class="header-center">
+      <div class="badge-bw">Sujet d'Épreuve — Référentiel SYSCOHADA Révisé</div>
+      <h1>Épreuve de ${esc(C.title)}</h1>
+      <p class="sub-meta">Durée : 2 heures · Barème : ${totalPts} points · Calculatrice non programmable autorisée</p>
+    </div>
   </div>
 
-  <div class="meta-box">
-    <div>Nom & Prénom(s) : ..........................................................................</div>
-    <div>Date : ${dateStr}</div>
+  <div class="top-grid">
+    <div class="candidate-box">
+      <div class="row"><strong>Nom &amp; Prénom(s) :</strong><span class="dots"></span></div>
+      <div class="row"><strong>N° de table / Matricule :</strong><span class="dots"></span></div>
+      <div class="row"><strong>Filière / Groupe :</strong><span class="dots"></span></div>
+      <div class="row"><strong>Signature du candidat :</strong><span class="dots"></span></div>
+    </div>
+    <div class="grade-box">
+      <div class="grade-head">Cadre réservé au jury</div>
+      <table>
+        <tr><td>Partie I (QCM)</td><td class="pts">...... / ${p1}</td></tr>
+        <tr><td>Partie II (V/F)</td><td class="pts">...... / ${p2}</td></tr>
+        <tr><td>Partie III (Cours)</td><td class="pts">...... / ${p3}</td></tr>
+        <tr><td>Partie IV (Cas)</td><td class="pts">...... / ${p4}</td></tr>
+        <tr><td>NOTE FINALE</td><td class="pts">...... / ${totalPts}</td></tr>
+      </table>
+    </div>
+  </div>
+
+  <div class="consignes">
+    <strong>Consignes :</strong> Lisez attentivement chaque énoncé avant de répondre. Tout calcul doit être justifié. Les écritures au journal doivent respecter strictement la codification du SYSCOHADA révisé (numéros de comptes, intitulés et équilibre Débit = Crédit).
   </div>
 
   <!-- PARTIE I : QCM -->
-  <div class="section-title">Partie I : Questionnaire à Choix Multiple (${questionsPool.length} points)</div>
-  <p><em>Pour chaque question, cochez la seule case correspondant à la réponse exacte.</em></p>
+  <div class="section-bar">
+    <span>Partie I — Questionnaire à Choix Multiple</span>
+    <span class="sec-pts">${p1} points</span>
+  </div>
+  <p class="sec-note">Pour chaque question, cochez d'une croix la seule case correspondant à la réponse exacte (1 point par bonne réponse).</p>
 
   ${questionsPool.map((q, idx) => {
     const opts = q.o || q.options || [];
     return `
     <div class="q-item">
-      <div class="q-title">Question ${idx + 1} : ${esc(q.q)}</div>
-      <ol class="q-choices">
-        ${opts.map(opt => `<li>[ &nbsp; ] &nbsp; ${esc(opt)}</li>`).join("")}
-      </ol>
+      <div class="q-title">${idx + 1}. ${esc(q.q)}</div>
+      <ul class="q-choices">
+        ${opts.map((opt, k) => `<li><span class="chk"></span><span class="opt-let">${String.fromCharCode(65 + k)}.</span><span>${esc(opt)}</span></li>`).join("")}
+      </ul>
     </div>`;
   }).join("")}
 
   <!-- PARTIE II : VRAI OU FAUX -->
-  <div class="section-title">Partie II : Questions Vrai ou Faux (${tfPool.length} points)</div>
-  <p><em>Indiquez pour chaque proposition si elle est Vraie [ V ] ou Fausse [ F ].</em></p>
+  <div class="section-bar">
+    <span>Partie II — Affirmations Vrai ou Faux</span>
+    <span class="sec-pts">${p2} points</span>
+  </div>
+  <p class="sec-note">Pour chacune des propositions ci-dessous, cochez la colonne VRAI ou FAUX (1 point par réponse exacte).</p>
 
-  <table style="width:100%;border-collapse:collapse;margin-bottom:20px;font-size:12pt">
+  <table class="exam-table">
     <thead>
-      <tr style="background:#f3f4f6">
-        <th style="border:1px solid #333;padding:8px;text-align:left">Proposition</th>
-        <th style="border:1px solid #333;padding:8px;width:70px;text-align:center">Vrai</th>
-        <th style="border:1px solid #333;padding:8px;width:70px;text-align:center">Faux</th>
+      <tr>
+        <th class="center" style="width:36px">N°</th>
+        <th>Proposition</th>
+        <th class="center" style="width:66px">Vrai</th>
+        <th class="center" style="width:66px">Faux</th>
       </tr>
     </thead>
     <tbody>
       ${tfPool.map((tf, idx) => `
         <tr>
-          <td style="border:1px solid #333;padding:8px">${idx + 1}. ${esc(tf.q)}</td>
-          <td style="border:1px solid #333;text-align:center">[ &nbsp; ]</td>
-          <td style="border:1px solid #333;text-align:center">[ &nbsp; ]</td>
+          <td class="center"><strong>${idx + 1}</strong></td>
+          <td>${esc(tf.q)}</td>
+          <td class="center"><span class="chk"></span></td>
+          <td class="center"><span class="chk"></span></td>
         </tr>`).join("")}
     </tbody>
   </table>
 
   <!-- PARTIE III : QUESTIONS DE COURS -->
-  <div class="section-title">Partie III : Questions de Réflexion et Définitions (${directPool.length * 2} points)</div>
-  <p><em>Répondez de manière concise et précise aux questions suivantes en vous référant aux normes du SYSCOHADA.</em></p>
+  <div class="section-bar">
+    <span>Partie III — Questions de Réflexion et Définitions</span>
+    <span class="sec-pts">${p3} points</span>
+  </div>
+  <p class="sec-note">Répondez de manière claire, structurée et précise en vous appuyant sur le référentiel SYSCOHADA (2 points par question).</p>
 
   ${directPool.map((dq, idx) => `
     <div class="q-item">
       <div class="q-title">Question ${idx + 1} : ${esc(dq.q)}</div>
-      <div style="border-bottom:1px dotted #999;min-height:70px;margin-top:6px"></div>
+      <div class="write-lines">
+        <div></div><div></div><div></div><div></div>
+      </div>
     </div>`).join("")}
 
   <!-- PARTIE IV : CAS PRATIQUE -->
-  <div class="section-title">Partie IV : Cas Pratique de Synthèse (8 points)</div>
-  ${C.examCase.statement}
+  <div class="section-bar">
+    <span>Partie IV — Cas Pratique de Synthèse</span>
+    <span class="sec-pts">${p4} points</span>
+  </div>
+  <div class="case-box">
+    ${C.examCase.statement}
+  </div>
+
+  <div class="exam-footer">Fin de l'épreuve — Relisez vos calculs et vos imputations comptables</div>
 </body>
 </html>`;
 
@@ -2989,83 +3171,152 @@
 
     printDocument("Certificat de Réussite", certHtml, "Certificat généré avec succès !");
   }
+  // 2. Générateur du Corrigé Officiel (Style Académique Classique Noir & Blanc)
   function generateExamCorrection() {
     const exam = getOrCreateExamSession(false);
     const { questionsPool, tfPool, directPool, dateStr } = exam;
+    const p1 = questionsPool.length;
+    const p2 = tfPool.length;
+    const p3 = directPool.length * 2;
+    const p4 = 8;
+    const totalPts = p1 + p2 + p3 + p4;
 
     const correctionHtml = `<!DOCTYPE html>
 <html lang="fr">
 <head>
   <meta charset="UTF-8">
   <title>Corrigé Officiel & Barème — ${esc(C.title)} (${esc(C.short)})</title>
-  <style>
-    body { font-family: "Times New Roman", Georgia, serif; margin: 40px; color: #111; line-height: 1.5; font-size: 13pt; background: #fff; }
-    .header { text-align: center; border-bottom: 2px solid #000; padding-bottom: 15px; margin-bottom: 25px; }
-    .header h1 { margin: 5px 0; font-size: 17pt; text-transform: uppercase; color: #1e3a8a; }
-    .header p { margin: 3px 0; font-size: 11pt; }
-    .meta-box { display: flex; justify-content: space-between; margin-bottom: 25px; font-size: 12pt; }
-    .section-title { font-size: 14pt; font-weight: bold; margin-top: 25px; margin-bottom: 12px; border-bottom: 1px solid #444; padding-bottom: 4px; text-transform: uppercase; }
-    .answer-item { margin-bottom: 14px; page-break-inside: avoid; }
-    .actions-bar { position: sticky; top: 0; background: #dcfce7; padding: 12px; text-align: center; margin: -40px -40px 20px -40px; border-bottom: 2px solid #bbf7d0; font-family: sans-serif; font-size: 13pt; z-index: 100; }
-    .btn-print { padding: 8px 18px; font-size: 14pt; font-weight: bold; background: #059669; color: #fff; border: none; border-radius: 6px; cursor: pointer; }
-    .btn-close { padding: 8px 16px; font-size: 13pt; margin-left: 10px; background: #fff; border: 1px solid #6b7280; border-radius: 6px; cursor: pointer; }
-    @media print {
-      .no-print { display: none !important; }
-      body { margin: 15mm 20mm; }
-    }
-  </style>
+  <style>${EXAM_ACADEMIC_CSS}</style>
 </head>
 <body>
   <div class="no-print actions-bar">
-    <strong>Corrigé Officiel et Grille de Notation (Document enseignant / autocorrection).</strong>
-    <button class="btn-print" onclick="window.print()">Imprimer ou Enregistrer en PDF</button>
+    <span><strong>Corrigé Officiel &amp; Barème</strong> — Format Académique A4 (Noir &amp; Blanc)</span>
+    <button class="btn-print" onclick="window.print()">Imprimer / Enregistrer en PDF</button>
     <button class="btn-close" onclick="window.close()">Fermer</button>
   </div>
 
-  <div class="header">
-    <p><strong>ENSEIGNEMENT SUPÉRIEUR & FORMATION PROFESSIONNELLE · ${esc(C.short.toUpperCase())}</strong></p>
-    <p>${esc(C.title)} · Référentiel SYSCOHADA Révisé</p>
-    <h1>Corrigé Officiel & Grille de Notation</h1>
-    <p>Session d'examen blanc du ${dateStr} · Barème total sur 20 points</p>
+  <div class="official-header">
+    <div class="header-top">
+      <div>
+        <strong>République du Bénin</strong><br>
+        Enseignement Supérieur &amp; Formation Professionnelle
+      </div>
+      <div class="header-top-right">
+        <strong>Document de Correction</strong><br>
+        Niveau : ${esc(C.short)} · Date : ${dateStr}
+      </div>
+    </div>
+    <div class="header-center">
+      <div class="badge-bw">Corrigé Type &amp; Grille de Notation</div>
+      <h1>Corrigé — ${esc(C.title)}</h1>
+      <p class="sub-meta">Référentiel SYSCOHADA Révisé · Barème officiel sur ${totalPts} points</p>
+    </div>
   </div>
 
-  <div class="meta-box">
-    <div>Document réservé à l'enseignant ou pour l'autocorrection guidée</div>
-    <div>Date d'édition : ${dateStr}</div>
-  </div>
+  <table class="exam-table" style="margin-bottom:18px">
+    <thead>
+      <tr>
+        <th class="center">Partie I — QCM</th>
+        <th class="center">Partie II — Vrai / Faux</th>
+        <th class="center">Partie III — Cours</th>
+        <th class="center">Partie IV — Cas pratique</th>
+        <th class="center">Total général</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td class="center">${p1} points (1 pt / Q)</td>
+        <td class="center">${p2} points (1 pt / prop.)</td>
+        <td class="center">${p3} points (2 pts / Q)</td>
+        <td class="center">${p4} points</td>
+        <td class="center"><strong>${totalPts} points</strong></td>
+      </tr>
+    </tbody>
+  </table>
 
   <!-- CORRIGÉ PARTIE I : QCM -->
-  <div class="section-title">Corrigé de la Partie I : Questionnaire à Choix Multiple (${questionsPool.length} points)</div>
-  ${questionsPool.map((q, idx) => {
-    const opts = q.o || q.options || [];
-    const goodIdx = typeof q.a === "number" ? q.a : (typeof q.good === "number" ? q.good : 0);
-    const goodText = opts[goodIdx] || "";
-    return `
-    <div class="answer-item">
-      <strong>Q${idx + 1} : Réponse exacte -> Option ${String.fromCharCode(65 + goodIdx)} : ${esc(goodText)}</strong>
-      <div style="font-size:12pt;color:#333;margin-top:3px"><em>Justification SYSCOHADA :</em> ${esc(q.e || "")}</div>
-    </div>`;
-  }).join("")}
+  <div class="section-bar">
+    <span>Corrigé de la Partie I — Questionnaire à Choix Multiple</span>
+    <span class="sec-pts">${p1} points</span>
+  </div>
+
+  <table class="exam-table">
+    <thead>
+      <tr>
+        <th class="center" style="width:40px">N°</th>
+        <th class="center" style="width:52px">Choix</th>
+        <th>Réponse exacte et justification SYSCOHADA</th>
+        <th class="center" style="width:58px">Barème</th>
+      </tr>
+    </thead>
+    <tbody>
+      ${questionsPool.map((q, idx) => {
+        const opts = q.o || q.options || [];
+        const goodIdx = typeof q.a === "number" ? q.a : (typeof q.good === "number" ? q.good : 0);
+        const goodText = opts[goodIdx] || "";
+        return `
+        <tr>
+          <td class="center"><strong>Q${idx + 1}</strong></td>
+          <td class="center"><span class="verdict vrai">${String.fromCharCode(65 + goodIdx)}</span></td>
+          <td>
+            <strong>${esc(goodText)}</strong>
+            ${q.e ? `<div style="margin-top:3px;font-size:10pt;font-style:italic">Justification : ${esc(q.e)}</div>` : ""}
+          </td>
+          <td class="center">1 pt</td>
+        </tr>`;
+      }).join("")}
+    </tbody>
+  </table>
 
   <!-- CORRIGÉ PARTIE II : VRAI OU FAUX -->
-  <div class="section-title">Corrigé de la Partie II : Questions Vrai ou Faux (${tfPool.length} points)</div>
-  ${tfPool.map((tf, idx) => `
-    <div class="answer-item">
-      <strong>Proposition ${idx + 1} : ${tf.a === 0 ? '<span style="color:#059669">VRAI</span>' : '<span style="color:#dc2626">FAUX</span>'}</strong>
-      <div style="font-size:12pt;color:#333;margin-top:2px"><em>Explication :</em> ${esc(tf.e)}</div>
-    </div>`).join("")}
+  <div class="section-bar">
+    <span>Corrigé de la Partie II — Affirmations Vrai ou Faux</span>
+    <span class="sec-pts">${p2} points</span>
+  </div>
+
+  <table class="exam-table">
+    <thead>
+      <tr>
+        <th class="center" style="width:40px">N°</th>
+        <th class="center" style="width:66px">Verdict</th>
+        <th>Explication et règle applicable</th>
+        <th class="center" style="width:58px">Barème</th>
+      </tr>
+    </thead>
+    <tbody>
+      ${tfPool.map((tf, idx) => `
+        <tr>
+          <td class="center"><strong>${idx + 1}</strong></td>
+          <td class="center"><span class="verdict ${tf.a === 0 ? "vrai" : "faux"}">${tf.a === 0 ? "VRAI" : "FAUX"}</span></td>
+          <td>${esc(tf.e)}</td>
+          <td class="center">1 pt</td>
+        </tr>`).join("")}
+    </tbody>
+  </table>
 
   <!-- CORRIGÉ PARTIE III : QUESTIONS DE COURS -->
-  <div class="section-title">Corrigé de la Partie III : Questions de Réflexion et Définitions (${directPool.length * 2} points)</div>
+  <div class="section-bar">
+    <span>Corrigé de la Partie III — Questions de Réflexion et Définitions</span>
+    <span class="sec-pts">${p3} points</span>
+  </div>
+
   ${directPool.map((dq, idx) => `
-    <div class="answer-item">
-      <strong>Question ${idx + 1} : Réponse modèle attendue</strong>
-      <p style="margin:4px 0 0 0;font-size:12pt;color:#111;white-space:pre-line">${esc(dq.r)}</p>
+    <div class="ans-card">
+      <div class="ans-head">Question ${idx + 1} (2 points) — ${esc(dq.q)}</div>
+      <p class="ans-body">${esc(dq.r)}</p>
+      ${dq.keywords && dq.keywords.length ? `<div class="ans-kw">Éléments clés attendus pour l'attribution des points : ${esc(dq.keywords.join(", "))}.</div>` : ""}
     </div>`).join("")}
 
   <!-- CORRIGÉ PARTIE IV : CAS PRATIQUE -->
-  <div class="section-title">Corrigé de la Partie IV : Cas Pratique de Synthèse (8 points)</div>
-  ${C.examCase.solution}
+  <div class="section-bar">
+    <span>Corrigé de la Partie IV — Cas Pratique de Synthèse</span>
+    <span class="sec-pts">${p4} points</span>
+  </div>
+  <div class="case-box">
+    ${C.examCase.solution}
+  </div>
+
+  <div class="exam-footer">Fin du corrigé officiel — Barème total : ${totalPts} points</div>
 </body>
 </html>`;
 
