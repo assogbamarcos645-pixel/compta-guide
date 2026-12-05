@@ -23,17 +23,22 @@ Un sélecteur de niveau permanent permet de basculer à tout moment entre les 3 
 
 ---
 
-### 3. Outils et Simulateurs Interactifs
-1. **Calculateur de Facture avec Vue Miroir** : Calculez dynamiquement les remises en cascade, escomptes, frais de port et TVA, avec génération et comparaison instantanée des écritures au journal côte à côte chez l'acheteur (client) et chez le vendeur (fournisseur).
-2. **Simulateur de Compte en T** : Imputez des opérations au débit ou au crédit et observez l'évolution dynamique du solde.
-3. **Simulateur de Balance à 6 Colonnes** : Vérification de la double égalité fondamentale du SYSCOHADA (Mouvements Débit = Mouvements Crédit, et Soldes Débiteurs = Soldes Créditeurs).
-4. **Guide Décisionnel du Numéro de Compte** : Arbre interactif par catégorie d'opération pour identifier immédiatement le bon compte SYSCOHADA et son sens Débit / Crédit.
-5. **Détecteur d'Anomalies (« Trouver l'erreur »)** : Cas pratiques d'audit pour repérer les erreurs comptables d'examen et apprendre les schémas conformes.
-6. **Fiches Mémos 3D & SRS** : Cartes mémoire interactives (Flashcards) avec effet 3D et algorithme de répétition espacée (Spaced Repetition System) pour optimiser la mémorisation à long terme.
-7. **Jeu de Tri du Bilan** : Rangez les postes d'actif et de passif par glisser-déposer (Drag & Drop) pour tester vos réflexes d'analyse patrimoniale.
-8. **Tableau d'Amortissement** : Simulation du plan d'amortissement linéaire selon le SYSCOHADA (taux, annuité constante, valeur nette comptable et écritures de dotation 681/28x).
-9. **Bordereau de Déclaration de TVA** : Calcul mensuel automatisé confrontant TVA facturée et TVA déductible (sur immobilisations et sur charges), avec arbitrage TVA due (4441) ou crédit de TVA (4449).
-10. **Générateur Infini d'Exercices** : Génération aléatoire d'opérations commerciales (achats/ventes avec remises, escomptes et ports) avec solution masquée jusqu'à validation de la réponse de l'étudiant.
+### 3. Outils et Simulateurs Interactifs (13 outils pour les 3 années)
+1. **Calculateur de Facture avec Vue Miroir** : Remises en cascade, escomptes, port, TVA et comparaison côte à côte acheteur / vendeur.
+2. **Simulateur de Compte en T** : Imputez des opérations au débit ou au crédit et observez l'évolution du solde.
+3. **Simulateur de Balance à 6 Colonnes** : Vérification de la double égalité fondamentale du SYSCOHADA.
+4. **Amortissement & Cession (2e année)** : Amortissement linéaire ou dégressif fiscal (coefficients 1,5 / 2 / 2,5), prorata temporis, bascule automatique en linéaire et écritures de cession (`812` / `822` / `485`).
+5. **Calculateur d'Affectation du Résultat (3e année)** : Réserve légale plafonnée à 20 % du capital, intérêt statutaire, superdividende, IRVM et écriture au journal (`1301`, `111`, `1181`, `121`, `465`, `447`).
+6. **Simulateur Capital & DPS / DA (3e année)** : Augmentation de capital en numéraire (prime d'émission `1051`, valeur après opération, DPS) ou par incorporation de réserves (DA).
+7. **Plan Comptable SYSCOHADA Filtrable** : Consultation de tous les comptes des 3 années, filtrables par classe, sens normal et mot-clé.
+8. **Guide Décisionnel du Numéro de Compte** : Arbre interactif pour identifier immédiatement le bon compte SYSCOHADA.
+9. **Détecteur d'Anomalies (« Trouver l'erreur »)** : Cas pratiques d'audit comptable.
+10. **Fiches Mémos 3D & SRS** : Flashcards avec répétition espacée.
+11. **Jeu de Tri du Bilan** : Classement actif / passif par glisser-déposer.
+12. **Bordereau de Déclaration de TVA** : Calcul mensuel TVA due (`4441`) ou crédit de TVA (`4449`).
+13. **Générateur Infini d'Exercices** : Montants aléatoires avec solution masquée jusqu'à validation.
+- **Carnet de Notes personnel** dans chaque chapitre (sauvegardé localement et inclus dans l'export/import JSON) et **Antisèche officielle A4 (PDF)** adaptée à chacune des 3 années.
+- **Examen Blanc Interactif en Ligne (/20)** : Épreuve chronométrée combinant QCM, Vrai/Faux, Questions de cours et Calculs, avec historique des notes sur le tableau de bord.
 
 ---
 

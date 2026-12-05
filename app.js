@@ -114,7 +114,9 @@
     exDone: new Set(store.get("exDone", [])),
     badges: new Set(store.get("badges", [])),
     streak: store.get("streak", { count: 1, last: new Date().toISOString().slice(0, 10) }),
-    cardReviews: store.get("cardReviews", {}) // compte n -> { level: 0..4, nextReview: timestamp }
+    cardReviews: store.get("cardReviews", {}), // compte n -> { level: 0..4, nextReview: timestamp }
+    notes: store.get("notes", {}), // ch.id -> texte des notes personnelles
+    examHistory: store.get("examHistory", []) // [{ date, score, total: 20, mention, durationMin }]
   });
   let state = loadLevelState();
 
@@ -142,6 +144,8 @@
   const saveBadges = () => store.set("badges", Array.from(state.badges));
   const saveStreak = () => store.set("streak", state.streak);
   const saveCardReviews = () => store.set("cardReviews", state.cardReviews);
+  const saveNotes = () => store.set("notes", state.notes);
+  const saveExamHistory = () => store.set("examHistory", state.examHistory);
 
   // Vérifier et incrémenter le streak
   const checkStreak = () => {
@@ -342,11 +346,14 @@
     { id: "facture", label: "Calculateur de facture", icon: "calc", desc: "Du montant brut au net à payer, étape par étape, avec comparaison miroir acheteur vs fournisseur." },
     { id: "compte-t", label: "Compte en T", icon: "t", desc: "Passez des opérations au débit ou au crédit et observez le solde évoluer." },
     { id: "balance", label: "Balance à 6 colonnes", icon: "list", desc: "Simulateur de balance générale : double égalité journal / balance et formation du résultat." },
+    { id: "amortissement", label: "Amortissement & Cession", icon: "list", desc: "Linéaire ou dégressif fiscal avec prorata temporis, bascule en linéaire et cession d'immobilisation (2e année)." },
+    { id: "affectation", label: "Affectation du résultat", icon: "target", desc: "Réserve légale plafonnée à 20 %, dividendes, IRVM et écriture au journal (3e année)." },
+    { id: "capital-dps", label: "Capital & DPS / DA", icon: "bolt", desc: "Augmentation de capital, prime d'émission (1051) et valeur théorique du DPS ou DA (3e année)." },
+    { id: "plan-comptable", label: "Plan comptable SYSCOHADA", icon: "book", desc: "Consultez et filtrez l'ensemble des comptes des 3 années par classe, sens et mot-clé." },
     { id: "guide-compte", label: "Guide du compte", icon: "target", desc: "Arbre décisionnel pour trouver le bon numéro de compte SYSCOHADA selon l'opération." },
     { id: "anomalies", label: "Trouver l'anomalie", icon: "refresh", desc: "Détecteur d'erreurs comptables fréquentes pour développer vos réflexes d'auditeur." },
     { id: "fiches", label: "Fiches du plan comptable", icon: "cards", desc: "Mémorisez les comptes avec système de répétition espacée." },
     { id: "bilan", label: "Classer au bilan", icon: "sort", desc: "Rangez chaque poste à l'actif ou au passif et vérifiez vos réflexes." },
-    { id: "amortissement", label: "Tableau d'amortissement", icon: "list", desc: "Calcul linéaire ou dégressif, annuités et écritures de dotation." },
     { id: "tva-declaration", label: "Déclaration de TVA", icon: "target", desc: "Simulateur de bordereau mensuel : TVA due ou crédit de TVA." },
     { id: "generator", label: "Générateur infini", icon: "bolt", desc: "Génération illimitée d'exercices à montants aléatoires pour s'entraîner." }
   ];
@@ -529,6 +536,17 @@
 
           <div class="prose" id="prose">${ch.content}</div>
 
+          <section class="panel notes-panel" style="margin:28px 0 20px 0;padding:18px 20px;border:1px solid var(--line);border-radius:14px;background:var(--surface)">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px">
+              <strong style="font-size:15px;color:var(--fg)">Mon carnet de notes sur ce chapitre</strong>
+              <span id="notesStatus" style="font-size:12px;color:var(--muted)">Stocké localement sur votre appareil</span>
+            </div>
+            <textarea class="input" id="chapterNotes" data-clarity-mask="true" rows="4" placeholder="Notez ici vos remarques de cours, astuces de calcul ou questions à revoir..." style="width:100%;resize:vertical;font-family:inherit;padding:12px;line-height:1.5">${esc((state.notes && state.notes[ch.id]) || "")}</textarea>
+            <div style="display:flex;justify-content:flex-end;margin-top:8px">
+              <button class="btn btn-ghost btn-sm" id="btnClearNote" type="button">Effacer la note</button>
+            </div>
+          </section>
+
           <div class="article-actions">
             <p id="readText"></p>
             <button class="btn btn-primary" id="markRead" type="button"></button>
@@ -561,6 +579,29 @@
     });
 
     $("#chSelect").addEventListener("change", (e) => { location.hash = "#/cours/" + e.target.value; });
+
+    // Carnet de notes personnel (sauvegarde locale automatique)
+    const notesInput = $("#chapterNotes");
+    const notesStatus = $("#notesStatus");
+    if (notesInput) {
+      notesInput.addEventListener("input", () => {
+        if (!state.notes) state.notes = {};
+        const val = notesInput.value.slice(0, 2500);
+        if (val.trim()) state.notes[ch.id] = val;
+        else delete state.notes[ch.id];
+        saveNotes();
+        if (notesStatus) notesStatus.textContent = "Note enregistrée";
+      });
+    }
+    const btnClearNote = $("#btnClearNote");
+    if (btnClearNote && notesInput) {
+      btnClearNote.addEventListener("click", () => {
+        notesInput.value = "";
+        if (state.notes) delete state.notes[ch.id];
+        saveNotes();
+        if (notesStatus) notesStatus.textContent = "Note effacée";
+      });
+    }
 
     const updateRead = () => {
       const isRead = state.read.has(ch.id);
@@ -641,11 +682,14 @@
       facture: toolFacture,
       "compte-t": toolCompteT,
       balance: toolBalance,
+      amortissement: toolAmortissement,
+      affectation: toolAffectation,
+      "capital-dps": toolCapitalDps,
+      "plan-comptable": toolPlanComptable,
       "guide-compte": toolGuideCompte,
       anomalies: toolAnomalies,
       fiches: toolFiches,
       bilan: toolBilan,
-      amortissement: toolAmortissement,
       "tva-declaration": toolTvaDeclaration,
       generator: toolGenerator
     };
@@ -903,21 +947,29 @@
     };
     draw();
   }
+  /* ── Simulateur d'amortissement (Linéaire / Dégressif & Cession) ── */
   function toolAmortissement(el) {
-    let vo = 5000000, duree = 5, annee0 = 2026;
+    let vo = 6000000, duree = 5, annee0 = 2026, moisDebut = 1, mode = "lineaire", prixCession = 0, anneeCession = 0;
 
     el.innerHTML = `
       <div class="tool">
         <div class="panel">
           <h2>Paramètres de l'immobilisation</h2>
-          <p class="sub">Calculez le plan d'amortissement linéaire selon les normes du SYSCOHADA.</p>
+          <p class="sub">Linéaire ou dégressif fiscal (coefficients 1,5 / 2 / 2,5), prorata temporis et simulation de cession (SYSCOHADA révisé).</p>
+          <div class="field">
+            <label>Méthode d'amortissement</label>
+            <div class="seg" id="am-mode">
+              <button type="button" data-m="lineaire" class="on-d">Linéaire</button>
+              <button type="button" data-m="degressif">Dégressif fiscal</button>
+            </div>
+          </div>
           <div class="field">
             <label for="am-vo">Valeur d'origine HT (F CFA)</label>
             <input class="input" id="am-vo" type="number" min="100000" step="100000" value="${vo}">
           </div>
           <div class="field-row">
             <div class="field">
-              <label for="am-dur">Durée d'utilisation (ans)</label>
+              <label for="am-dur">Durée d'utilité (ans)</label>
               <input class="input" id="am-dur" type="number" min="1" max="50" value="${duree}">
             </div>
             <div class="field">
@@ -925,89 +977,410 @@
               <input class="input" id="am-an" type="number" min="2000" max="2050" value="${annee0}">
             </div>
           </div>
-          <div class="field" style="margin-top:20px">
-            <label>Types de biens usuels</label>
+          <div class="field">
+            <label for="am-mois">Mois de mise en service (prorata temporis)</label>
+            <select class="input" id="am-mois">
+              ${["Janvier (12/12)","Février (11/12)","Mars (10/12)","Avril (9/12)","Mai (8/12)","Juin (7/12)","Juillet (6/12)","Août (5/12)","Septembre (4/12)","Octobre (3/12)","Novembre (2/12)","Décembre (1/12)"].map((lbl, idx) => `<option value="${idx + 1}">${lbl}</option>`).join("")}
+            </select>
+          </div>
+          <div style="border-top:1px dashed var(--line);margin-top:16px;padding-top:14px">
+            <strong style="font-size:13.5px;color:var(--fg);display:block;margin-bottom:8px">Simulation de cession (optionnel)</strong>
+            <div class="field-row">
+              <div class="field">
+                <label for="am-cess-an">Cédé fin d'année N° (0 = aucune)</label>
+                <input class="input" id="am-cess-an" type="number" min="0" max="20" value="0">
+              </div>
+              <div class="field">
+                <label for="am-cess-px">Prix de cession HT (F CFA)</label>
+                <input class="input" id="am-cess-px" type="number" min="0" step="100000" value="0">
+              </div>
+            </div>
+          </div>
+          <div class="field" style="margin-top:16px">
+            <label>Exemples rapides</label>
             <div class="presets">
-              <button class="chip" data-vo="12000000" data-dur="5" type="button">Matériel de transport (5 ans)</button>
-              <button class="chip" data-vo="2500000" data-dur="4" type="button">Matériel informatique (4 ans)</button>
-              <button class="chip" data-vo="30000000" data-dur="20" type="button">Bâtiment commercial (20 ans)</button>
+              <button class="chip" data-vo="12000000" data-dur="5" data-mois="4" type="button">Transport 12M (5 ans, Avril)</button>
+              <button class="chip" data-vo="2400000" data-dur="4" data-mois="7" type="button">Informatique 2,4M (4 ans, Juillet)</button>
+              <button class="chip" data-vo="30000000" data-dur="20" data-mois="1" type="button">Bâtiment 30M (20 ans)</button>
             </div>
           </div>
         </div>
 
         <div class="panel">
-          <h2>Plan d'amortissement</h2>
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
+            <h2>Plan d'amortissement</h2>
+            <span class="pill brand" id="am-badge"></span>
+          </div>
           <div id="am-table" style="overflow-x:auto;margin-top:14px"></div>
           <div class="journal-box">
-            <h3>Écriture de dotation annuelle (31/12)</h3>
+            <h3>Écriture de dotation (1re année)</h3>
             <div id="am-journal"></div>
           </div>
+          <div id="am-cession-out" style="margin-top:18px"></div>
         </div>
       </div>`;
 
+    const coeffDegressif = (d) => (d <= 4 ? 1.5 : d <= 6 ? 2 : 2.5);
+
     const compute = () => {
-      const rate = 100 / duree;
-      const annuite = vo / duree;
+      const mFirst = 13 - moisDebut; // nombre de mois utilisés la 1re année (1..12)
+      const tl = 100 / duree;
+      const coef = coeffDegressif(duree);
+      const td = tl * coef;
+      const rows = [];
       let cumul = 0;
 
-      let html = `
-        <table class="journal-table" style="min-width:440px">
+      if (mode === "lineaire") {
+        $("#am-badge").textContent = `Linéaire : ${tl.toFixed(2)} % · ${mFirst}/12 mois en ${annee0}`;
+        const nbRows = mFirst < 12 ? duree + 1 : duree;
+        for (let y = 0; y < nbRows; y++) {
+          const mois = y === 0 ? mFirst : (y === nbRows - 1 && mFirst < 12 ? 12 - mFirst : 12);
+          const ann = Math.min(vo - cumul, (vo * tl / 100) * (mois / 12));
+          cumul += ann;
+          rows.push({ an: annee0 + y, base: vo, taux: `${tl.toFixed(1)} % (${mois}m)`, ann, cumul, vnc: Math.max(0, vo - cumul) });
+        }
+      } else {
+        $("#am-badge").textContent = `Dégressif : ${td.toFixed(1)} % (coeff ${coef}) · bascule auto`;
+        let vncStart = vo;
+        for (let y = 0; y < duree; y++) {
+          const restant = duree - y;
+          const tauxLinRestant = 100 / restant;
+          let ann, tauxLabel;
+          if (tauxLinRestant >= td) {
+            ann = vncStart / restant;
+            tauxLabel = `${tauxLinRestant.toFixed(1)} % (lin.)`;
+          } else {
+            const mois = y === 0 ? mFirst : 12;
+            ann = vncStart * (td / 100) * (mois / 12);
+            tauxLabel = `${td.toFixed(1)} % (${mois}m)`;
+          }
+          if (y === duree - 1) ann = vncStart;
+          cumul += ann;
+          vncStart = Math.max(0, vo - cumul);
+          rows.push({ an: annee0 + y, base: vncStart + ann, taux: tauxLabel, ann, cumul, vnc: vncStart });
+        }
+      }
+
+      $("#am-table").innerHTML = `
+        <table class="journal-table" style="min-width:480px">
           <thead>
             <tr>
               <th>Année</th>
               <th style="text-align:right">Base</th>
               <th style="text-align:right">Taux</th>
               <th style="text-align:right">Annuité</th>
-              <th style="text-align:right">Amort. cumulés</th>
+              <th style="text-align:right">Cumulés</th>
               <th style="text-align:right">VNC</th>
             </tr>
           </thead>
-          <tbody>`;
+          <tbody>
+            ${rows.map(r => `
+              <tr>
+                <td><b>${r.an}</b></td>
+                <td class="num">${fmt(r.base)}</td>
+                <td class="num">${r.taux}</td>
+                <td class="num" style="color:var(--brand)">${fmt(r.ann)}</td>
+                <td class="num">${fmt(r.cumul)}</td>
+                <td class="num"><b>${fmt(r.vnc)}</b></td>
+              </tr>`).join("")}
+          </tbody>
+        </table>`;
 
-      for (let y = 0; y < duree; y++) {
-        cumul += annuite;
-        const vnc = vo - cumul;
-        html += `
-          <tr>
-            <td><b>${annee0 + y}</b></td>
-            <td class="num">${fmt(vo)}</td>
-            <td class="num">${rate.toFixed(1)} %</td>
-            <td class="num" style="color:var(--brand)">${fmt(annuite)}</td>
-            <td class="num">${fmt(cumul)}</td>
-            <td class="num"><b>${fmt(Math.max(0, vnc))}</b></td>
-          </tr>`;
-      }
-
-      html += `</tbody></table>`;
-      $("#am-table").innerHTML = html;
-
+      const firstAnn = rows[0] ? rows[0].ann : 0;
       $("#am-journal").innerHTML = `
         <table class="journal-table">
           <thead><tr><th>Compte</th><th>Intitulé</th><th style="text-align:right">Débit</th><th style="text-align:right">Crédit</th></tr></thead>
           <tbody>
-            <tr><td class="acc">681</td><td>Dotations aux amortissements d'exploitation</td><td class="num">${fmt(annuite)}</td><td class="num"></td></tr>
-            <tr class="cr"><td class="acc">28x</td><td>Amortissements de l'immobilisation</td><td class="num"></td><td class="num">${fmt(annuite)}</td></tr>
-            <tr><td></td><td><b>Totaux</b></td><td class="num"><b>${fmt(annuite)}</b></td><td class="num"><b>${fmt(annuite)}</b></td></tr>
+            <tr><td class="acc">6813</td><td>Dotations aux amortissements des immob. corporelles</td><td class="num">${fmt(firstAnn)}</td><td class="num"></td></tr>
+            <tr class="cr"><td class="acc">284</td><td>Amortissements du matériel</td><td class="num"></td><td class="num">${fmt(firstAnn)}</td></tr>
           </tbody>
         </table>`;
+
+      const cessBox = $("#am-cession-out");
+      if (anneeCession > 0 && anneeCession <= rows.length) {
+        const r = rows[anneeCession - 1];
+        const resCess = prixCession - r.vnc;
+        cessBox.innerHTML = `
+          <div class="journal-box">
+            <h3>Sortie &amp; Cession fin ${r.an} (${resCess >= 0 ? "Plus-value" : "Moins-value"} : ${fmt(Math.abs(resCess))} F CFA)</h3>
+            <table class="journal-table">
+              <thead><tr><th>Compte</th><th>Intitulé</th><th style="text-align:right">Débit</th><th style="text-align:right">Crédit</th></tr></thead>
+              <tbody>
+                <tr><td class="acc">284</td><td>Amortissements cumulés</td><td class="num">${fmt(r.cumul)}</td><td class="num"></td></tr>
+                <tr><td class="acc">812</td><td>Valeurs comptables des cessions d'immobilisations</td><td class="num">${fmt(r.vnc)}</td><td class="num"></td></tr>
+                <tr class="cr"><td class="acc">24</td><td>Matériel (sortie à la VO)</td><td class="num"></td><td class="num">${fmt(vo)}</td></tr>
+                ${prixCession > 0 ? `
+                <tr><td class="acc">485</td><td>Créances sur cessions d'immobilisations</td><td class="num">${fmt(prixCession)}</td><td class="num"></td></tr>
+                <tr class="cr"><td class="acc">822</td><td>Produits des cessions d'immobilisations</td><td class="num"></td><td class="num">${fmt(prixCession)}</td></tr>` : ""}
+              </tbody>
+            </table>
+          </div>`;
+      } else {
+        cessBox.innerHTML = "";
+      }
+
+      $$("#am-mode button").forEach(b => b.classList.toggle("on-d", b.dataset.m === mode));
     };
 
+    $("#am-mode").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) { mode = b.dataset.m; compute(); } });
     $("#am-vo").addEventListener("input", (e) => { vo = num(e.target.value); compute(); });
-    $("#am-dur").addEventListener("input", (e) => { duree = Math.max(1, num(e.target.value)); compute(); });
+    $("#am-dur").addEventListener("input", (e) => { duree = Math.max(1, Math.min(50, num(e.target.value))); compute(); });
     $("#am-an").addEventListener("input", (e) => { annee0 = num(e.target.value); compute(); });
+    $("#am-mois").addEventListener("change", (e) => { moisDebut = +e.target.value; compute(); });
+    $("#am-cess-an").addEventListener("input", (e) => { anneeCession = Math.max(0, num(e.target.value)); compute(); });
+    $("#am-cess-px").addEventListener("input", (e) => { prixCession = Math.max(0, num(e.target.value)); compute(); });
 
     el.addEventListener("click", (e) => {
       const b = e.target.closest("[data-vo]");
       if (b) {
-        vo = +b.dataset.vo;
-        duree = +b.dataset.dur;
-        $("#am-vo").value = vo;
-        $("#am-dur").value = duree;
+        vo = +b.dataset.vo; duree = +b.dataset.dur; moisDebut = +(b.dataset.mois || 1);
+        $("#am-vo").value = vo; $("#am-dur").value = duree; $("#am-mois").value = String(moisDebut);
         compute();
       }
     });
-
     compute();
+  }
+
+  /* ── Calculateur d'Affectation du Résultat (3e année) ──────── */
+  function toolAffectation(el) {
+    let s = { ben: 15000000, cap: 50000000, rlExist: 6000000, ranPrev: 1000000, txInt: 6, resFac: 2000000, superDiv: 4000000, irvm: 10 };
+
+    el.innerHTML = `
+      <div class="tool">
+        <div class="panel">
+          <h2>Données de l'Assemblée Générale (3e année)</h2>
+          <p class="sub">Réserve légale = 10 % du bénéfice (plafonnée à 20 % du capital). Calcul automatique des dividendes, de l'IRVM et du journal.</p>
+          <div class="field-row">
+            <div class="field"><label for="af-ben">Bénéfice net de l'exercice (131)</label><input class="input" id="af-ben" type="number" step="100000" value="${s.ben}"></div>
+            <div class="field"><label for="af-cap">Capital social libéré (1013)</label><input class="input" id="af-cap" type="number" step="1000000" value="${s.cap}"></div>
+          </div>
+          <div class="field-row">
+            <div class="field"><label for="af-rle">Réserve légale déjà constituée</label><input class="input" id="af-rle" type="number" step="100000" value="${s.rlExist}"></div>
+            <div class="field"><label for="af-ran">Report à nouveau antérieur (+ ou -)</label><input class="input" id="af-ran" type="number" step="100000" value="${s.ranPrev}"></div>
+          </div>
+          <div class="field-row">
+            <div class="field"><label for="af-int">Taux intérêt statutaire (%)</label><input class="input" id="af-int" type="number" min="0" max="30" step="0.5" value="${s.txInt}"></div>
+            <div class="field"><label for="af-rf">Réserve facultative décidée</label><input class="input" id="af-rf" type="number" min="0" step="100000" value="${s.resFac}"></div>
+          </div>
+          <div class="field-row">
+            <div class="field"><label for="af-sd">Superdividende global</label><input class="input" id="af-sd" type="number" min="0" step="100000" value="${s.superDiv}"></div>
+            <div class="field"><label for="af-irvm">Taux retenue IRVM (%)</label><input class="input" id="af-irvm" type="number" min="0" max="30" step="1" value="${s.irvm}"></div>
+          </div>
+        </div>
+
+        <div class="panel">
+          <h2>Tableau d'affectation du résultat</h2>
+          <div class="invoice" id="af-out"></div>
+          <div class="journal-box">
+            <h3>Écriture au journal (décision AGO)</h3>
+            <div id="af-journal"></div>
+          </div>
+        </div>
+      </div>`;
+
+    const compute = () => {
+      const baseRL = s.ranPrev < 0 ? Math.max(0, s.ben + s.ranPrev) : s.ben;
+      const plafondRL = s.cap * 0.20;
+      const manqueRL = Math.max(0, plafondRL - s.rlExist);
+      const dotRL = Math.min(baseRL * 0.10, manqueRL);
+      const benDist = s.ben + s.ranPrev - dotRL;
+      const intStat = s.cap * (s.txInt / 100);
+      const divBrut = intStat + s.superDiv;
+      const irvmAmt = divBrut * (s.irvm / 100);
+      const divNet = divBrut - irvmAmt;
+      const ranNew = benDist - s.resFac - divBrut;
+
+      const row = (cls, lbl, val, sub = "") => `<div class="invoice-row ${cls}"><span class="lbl">${lbl}${sub ? `<small>${sub}</small>` : ""}</span><span class="val">${val}</span></div>`;
+      $("#af-out").innerHTML =
+        row("", "Bénéfice net à affecter", fmt(s.ben)) +
+        (s.ranPrev !== 0 ? row(s.ranPrev > 0 ? "plus" : "minus", "Report à nouveau antérieur", (s.ranPrev > 0 ? "+ " : "− ") + fmt(Math.abs(s.ranPrev))) : "") +
+        row("minus", "Dotation réserve légale (10 %)", "− " + fmt(dotRL), `Plafond 20 % capital = ${fmt(plafondRL)}`) +
+        row("total", "Bénéfice distribuable", fmt(benDist)) +
+        (s.resFac ? row("minus", "Réserve facultative", "− " + fmt(s.resFac)) : "") +
+        row("minus", `Intérêt statutaire (${s.txInt} %)`, "− " + fmt(intStat)) +
+        (s.superDiv ? row("minus", "Superdividende global", "− " + fmt(s.superDiv)) : "") +
+        row("total", "Dividendes bruts totaux", fmt(divBrut), `IRVM ${s.irvm} % = ${fmt(irvmAmt)} · Net associés = ${fmt(divNet)}`) +
+        row("nap", "Nouveau Report à nouveau (121)", fmt(ranNew));
+
+      const lines = [
+        ["d", "1301", "Résultat en instance d'affectation : bénéfice", s.ben],
+        ...(s.ranPrev > 0 ? [["d", "121", "Report à nouveau créditeur (antérieur)", s.ranPrev]] : []),
+        ...(s.ranPrev < 0 ? [["c", "129", "Report à nouveau débiteur (apurement)", Math.abs(s.ranPrev)]] : []),
+        ["c", "111", "Réserve légale", dotRL],
+        ["c", "1181", "Réserves facultatives", s.resFac],
+        ["c", "465", "Associés, dividendes à payer (net)", divNet],
+        ["c", "447", "État, impôts retenus à la source (IRVM)", irvmAmt],
+        ...(ranNew >= 0 ? [["c", "121", "Report à nouveau créditeur", ranNew]] : [["d", "129", "Report à nouveau débiteur", Math.abs(ranNew)]])
+      ].filter(l => Math.round(l[3]) !== 0);
+
+      const td = lines.filter(l => l[0] === "d").reduce((a, l) => a + l[3], 0);
+      const tc = lines.filter(l => l[0] === "c").reduce((a, l) => a + l[3], 0);
+      $("#af-journal").innerHTML = `
+        <table class="journal-table">
+          <thead><tr><th>Compte</th><th>Intitulé</th><th style="text-align:right">Débit</th><th style="text-align:right">Crédit</th></tr></thead>
+          <tbody>
+            ${lines.map(l => `<tr class="${l[0] === "c" ? "cr" : ""}"><td class="acc">${l[1]}</td><td>${l[2]}</td><td class="num">${l[0] === "d" ? fmt(l[3]) : ""}</td><td class="num">${l[0] === "c" ? fmt(l[3]) : ""}</td></tr>`).join("")}
+            <tr><td></td><td><b>Totaux</b></td><td class="num"><b>${fmt(td)}</b></td><td class="num"><b>${fmt(tc)}</b></td></tr>
+          </tbody>
+        </table>`;
+    };
+
+    [["af-ben","ben"],["af-cap","cap"],["af-rle","rlExist"],["af-ran","ranPrev"],["af-int","txInt"],["af-rf","resFac"],["af-sd","superDiv"],["af-irvm","irvm"]]
+      .forEach(([id, key]) => $("#" + id).addEventListener("input", (e) => { s[key] = num(e.target.value); compute(); }));
+    compute();
+  }
+
+  /* ── Simulateur d'Augmentation de Capital & DPS / DA (3e année) ── */
+  function toolCapitalDps(el) {
+    let mode = "numeraire";
+    let s = { nOld: 5000, vn: 10000, vr: 18000, nNew: 2500, pe: 12000 };
+
+    el.innerHTML = `
+      <div class="tool">
+        <div class="panel">
+          <h2>Paramètres de l'augmentation (3e année)</h2>
+          <p class="sub">Calculez la prime d'émission (1051), la valeur après opération et le DPS ou DA théorique.</p>
+          <div class="field">
+            <label>Modalité d'augmentation</label>
+            <div class="seg" id="dp-mode">
+              <button type="button" data-m="numeraire" class="on-d">Apports en numéraire (DPS)</button>
+              <button type="button" data-m="reserves">Incorporation réserves (DA)</button>
+            </div>
+          </div>
+          <div class="field-row">
+            <div class="field"><label for="dp-nold">Nombre d'actions anciennes (N)</label><input class="input" id="dp-nold" type="number" min="1" step="500" value="${s.nOld}"></div>
+            <div class="field"><label for="dp-vn">Valeur nominale (VN)</label><input class="input" id="dp-vn" type="number" min="1000" step="1000" value="${s.vn}"></div>
+          </div>
+          <div class="field-row">
+            <div class="field"><label for="dp-vr">Valeur réelle avant (V)</label><input class="input" id="dp-vr" type="number" min="1000" step="1000" value="${s.vr}"></div>
+            <div class="field"><label for="dp-nnew">Nombre d'actions nouvelles (N')</label><input class="input" id="dp-nnew" type="number" min="1" step="500" value="${s.nNew}"></div>
+          </div>
+          <div class="field" id="dp-pe-wrap">
+            <label for="dp-pe">Prix d'émission (E) en F CFA</label>
+            <input class="input" id="dp-pe" type="number" min="1000" step="1000" value="${s.pe}">
+          </div>
+        </div>
+
+        <div class="panel">
+          <h2>Résultats &amp; Écritures comptables</h2>
+          <div class="invoice" id="dp-out"></div>
+          <div class="journal-box">
+            <h3>Écriture au journal (SYSCOHADA)</h3>
+            <div id="dp-journal"></div>
+          </div>
+        </div>
+      </div>`;
+
+    const compute = () => {
+      const isNum = mode === "numeraire";
+      $("#dp-pe-wrap").style.display = isNum ? "block" : "none";
+      const ePrix = isNum ? s.pe : 0;
+      const augCap = s.nNew * s.vn;
+      const prime = isNum ? Math.max(0, (ePrix - s.vn) * s.nNew) : 0;
+      const totalApport = augCap + prime;
+      const vApres = (s.nOld * s.vr + s.nNew * ePrix) / (s.nOld + s.nNew);
+      const droit = s.vr - vApres;
+      const droitLabel = isNum ? "Droit Préférentiel de Souscription (DPS)" : "Droit d'Attribution (DA)";
+
+      const row = (cls, lbl, val, sub = "") => `<div class="invoice-row ${cls}"><span class="lbl">${lbl}${sub ? `<small>${sub}</small>` : ""}</span><span class="val">${val}</span></div>`;
+      $("#dp-out").innerHTML =
+        row("", "Augmentation du capital nominal (1013)", fmt(augCap), `${fmt(s.nNew)} actions × ${fmt(s.vn)}`) +
+        (isNum ? row("plus", "Prime d'émission (1051)", fmt(prime), `(${fmt(ePrix)} − ${fmt(s.vn)}) × ${fmt(s.nNew)}`) : "") +
+        row("total", "Valeur réelle après augmentation (V')", fmt(vApres), `Avant : ${fmt(s.vr)} F CFA`) +
+        row("nap", droitLabel, fmt(droit) + " F CFA", `V − V' = ${fmt(s.vr)} − ${fmt(vApres)}`);
+
+      $("#dp-journal").innerHTML = isNum ? `
+        <table class="journal-table">
+          <thead><tr><th>Compte</th><th>Intitulé</th><th style="text-align:right">Débit</th><th style="text-align:right">Crédit</th></tr></thead>
+          <tbody>
+            <tr><td class="acc">521</td><td>Banques (souscriptions encaissées)</td><td class="num">${fmt(totalApport)}</td><td class="num"></td></tr>
+            <tr class="cr"><td class="acc">1013</td><td>Capital souscrit, appelé, versé</td><td class="num"></td><td class="num">${fmt(augCap)}</td></tr>
+            ${prime > 0 ? `<tr class="cr"><td class="acc">1051</td><td>Primes d'émission</td><td class="num"></td><td class="num">${fmt(prime)}</td></tr>` : ""}
+          </tbody>
+        </table>` : `
+        <table class="journal-table">
+          <thead><tr><th>Compte</th><th>Intitulé</th><th style="text-align:right">Débit</th><th style="text-align:right">Crédit</th></tr></thead>
+          <tbody>
+            <tr><td class="acc">1181</td><td>Réserves facultatives (incorporation)</td><td class="num">${fmt(augCap)}</td><td class="num"></td></tr>
+            <tr class="cr"><td class="acc">1013</td><td>Capital souscrit, appelé, versé</td><td class="num"></td><td class="num">${fmt(augCap)}</td></tr>
+          </tbody>
+        </table>`;
+      $$("#dp-mode button").forEach(b => b.classList.toggle("on-d", b.dataset.m === mode));
+    };
+
+    $("#dp-mode").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) { mode = b.dataset.m; compute(); } });
+    [["dp-nold","nOld"],["dp-vn","vn"],["dp-vr","vr"],["dp-nnew","nNew"],["dp-pe","pe"]]
+      .forEach(([id, key]) => $("#" + id).addEventListener("input", (e) => { s[key] = Math.max(1, num(e.target.value)); compute(); }));
+    compute();
+  }
+
+  /* ── Plan Comptable SYSCOHADA Complet Filtrable (3 années) ── */
+  function toolPlanComptable(el) {
+    const allAccounts = mergeAccounts(
+      BASE.accounts,
+      [...(LEVELS_MAP.l2 ? LEVELS_MAP.l2.extraAccounts || [] : []), ...(LEVELS_MAP.l3 ? LEVELS_MAP.l3.extraAccounts || [] : [])]
+    );
+    let clsFilter = "all", query = "";
+
+    const sensNormal = (a) => {
+      const n = a.n;
+      if (/^(28|29|39|49|59)/.test(n)) return "Créditeur (correctif)";
+      if (a.c === 1 || a.c === 7) return "Créditeur";
+      if (a.c === 2 || a.c === 3 || a.c === 5 || a.c === 6) return "Débiteur";
+      if (a.c === 4) {
+        if (/^(409|41[0-8]|445|4449|461|476|485)/.test(n)) return "Débiteur";
+        return "Créditeur";
+      }
+      if (a.c === 8) return /^8[1357]/.test(n) ? "Débiteur (Charge HAO)" : "Créditeur (Produit HAO)";
+      return "Mixte";
+    };
+
+    el.innerHTML = `
+      <div class="tool">
+        <div class="panel" style="grid-column:1 / -1">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;margin-bottom:16px">
+            <div>
+              <h2>Plan Comptable SYSCOHADA (${allAccounts.length} comptes)</h2>
+              <p class="sub" style="margin:4px 0 0 0">Tous les comptes des 3 années réunis, filtrables par classe, numéro ou intitulé.</p>
+            </div>
+            <div style="display:flex;gap:10px;flex-wrap:wrap">
+              <input class="input" id="pc-search" type="search" placeholder="Ex : 4452, 1051, amortissement..." style="min-width:240px">
+              <select class="input" id="pc-cls" style="width:auto">
+                <option value="all">Toutes les classes</option>
+                ${Object.entries(C.classNames).map(([k, v]) => `<option value="${k}">Classe ${k} — ${v.split(" (")[0]}</option>`).join("")}
+              </select>
+            </div>
+          </div>
+          <div id="pc-count" style="font-size:13px;color:var(--muted);margin-bottom:10px"></div>
+          <div style="overflow-x:auto">
+            <table class="journal-table" id="pc-table">
+              <thead><tr><th style="width:90px">Compte</th><th>Intitulé SYSCOHADA</th><th style="width:90px">Classe</th><th style="width:170px">Sens normal</th></tr></thead>
+              <tbody id="pc-body"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>`;
+
+    const draw = () => {
+      const q = norm(query.trim());
+      const list = allAccounts.filter(a => {
+        if (clsFilter !== "all" && String(a.c) !== clsFilter) return false;
+        if (q && !a.n.startsWith(q) && !norm(a.l).includes(q)) return false;
+        return true;
+      });
+      $("#pc-count").textContent = `${list.length} compte${list.length > 1 ? "s" : ""} affiché${list.length > 1 ? "s" : ""}`;
+      $("#pc-body").innerHTML = list.map(a => `
+        <tr>
+          <td class="acc"><strong>${esc(a.n)}</strong></td>
+          <td>${esc(a.l)}</td>
+          <td>Classe ${a.c}</td>
+          <td><span class="pill" style="font-size:11px">${sensNormal(a)}</span></td>
+        </tr>`).join("") || `<tr><td colspan="4" style="text-align:center;color:var(--muted);padding:20px">Aucun compte trouvé.</td></tr>`;
+    };
+
+    $("#pc-search").addEventListener("input", (e) => { query = e.target.value; draw(); });
+    $("#pc-cls").addEventListener("change", (e) => { clsFilter = e.target.value; draw(); });
+    draw();
   }
 
   /* ── Simulateur de Déclaration de TVA ──────────────────────── */
@@ -2019,13 +2392,14 @@
     let Q = null;
 
     const MODES = [
+      { id: "online-exam", icon: "target", title: "Composer en ligne (/20)", desc: "Épreuve complète chronométrée (QCM, Vrai/Faux, questions de cours et calculs) notée sur 20." },
       { id: "full", icon: "list", title: "Quiz complet", desc: `Les ${C.questions.length} questions du programme, dont des calculs.` },
       { id: "speed", icon: "bolt", title: "Speed-Coding (60s)", desc: "Défi chrono de 60 secondes pour taper les numéros de comptes à la vitesse de l'éclair." },
       { id: "truefalse", icon: "check", title: "Vrai ou Faux", desc: `Série de ${(C.trueFalse || []).length} affirmations clés du SYSCOHADA à juger.` },
       { id: "quick", icon: "clock", title: "Série rapide", desc: "10 questions tirées au hasard pour réviser en quelques minutes." },
-      { id: "calc", icon: "calc", title: "Calculs", desc: "Réductions, escompte, TVA : uniquement des questions chiffrées." },
-      { id: "exam", icon: "target", title: "Examen blanc", desc: "20 questions variées chronométrées avec notation sur 20." },
-      { id: "direct", icon: "cards", title: "Questions de cours", desc: `Flashcards de ${(C.directQuestions || []).length} questions fondamentales avec réponses modèles.` },
+      { id: "calc", icon: "calc", title: "Calculs", desc: "Questions chiffrées et applications numériques du programme." },
+      { id: "exam", icon: "target", title: "QCM 20 questions", desc: "20 questions variées chronométrées avec notation sur 20." },
+      { id: "direct", icon: "cards", title: "Questions de cours", desc: `Série de ${(C.directQuestions || []).length} questions fondamentales avec saisie et correction guidée.` },
       { id: "wrongs", icon: "refresh", title: "Mes erreurs", desc: `Revoir les ${state.wrongs.length} questions que vous avez précédemment ratées.` }
     ];
 
@@ -2060,8 +2434,16 @@
     };
 
     let lastMode = "full";
+    let activeExamTimer = null;
+    const stopActiveTimer = () => { if (activeExamTimer) { clearInterval(activeExamTimer); activeExamTimer = null; } };
+
     const start = (mode, filterCh = null) => {
+      stopActiveTimer();
       lastMode = mode;
+      if (mode === "online-exam") {
+        renderOnlineExam();
+        return;
+      }
       if (mode === "speed") {
         renderSpeedCoding();
         return;
@@ -2109,6 +2491,232 @@
       });
       Q = { items, i: 0, sel: null, sub: false, res: [], wrongs: [], t0: Date.now(), isTF: mode === "truefalse" };
       renderQ();
+    };
+
+    // Mode Examen Blanc Interactif en Ligne (Chronométré & Noté sur 20)
+    const renderOnlineExam = () => {
+      let durationMin = 30;
+
+      const showConfig = () => {
+        stopActiveTimer();
+        root.innerHTML = `
+          <div class="quiz-card fade-in" style="text-align:left">
+            <span class="eyebrow">Examen Blanc Interactif · ${esc(C.short)}</span>
+            <h2 style="margin:8px 0 8px 0">Composer en ligne (noté sur 20)</h2>
+            <p class="sub" style="margin-bottom:18px">Cette épreuve combine 4 parties sur une même copie chronométrée : <strong>6 QCM (6 pts)</strong>, <strong>4 Vrai/Faux (4 pts)</strong>, <strong>3 Questions de cours (6 pts)</strong> et <strong>2 Calculs d'application (4 pts)</strong>.</p>
+            <div class="field" style="max-width:360px">
+              <label>Durée de l'épreuve</label>
+              <div class="seg" id="oe-dur">
+                <button type="button" data-d="30" class="on-d">30 min (Express)</button>
+                <button type="button" data-d="60">1 heure</button>
+                <button type="button" data-d="120">2 heures</button>
+              </div>
+            </div>
+            <div style="display:flex;gap:12px;margin-top:22px;flex-wrap:wrap">
+              <button class="btn btn-primary" id="btn-oe-start" type="button">Démarrer l'épreuve chronométrée</button>
+              <button class="btn btn-outline" id="btn-oe-back" type="button">Retour au menu Quiz</button>
+            </div>
+          </div>`;
+        $("#oe-dur").addEventListener("click", (e) => {
+          const b = e.target.closest("button");
+          if (b) {
+            durationMin = +b.dataset.d;
+            $$("#oe-dur button").forEach(x => x.classList.toggle("on-d", +x.dataset.d === durationMin));
+          }
+        });
+        $("#btn-oe-start").addEventListener("click", beginExam);
+        $("#btn-oe-back").addEventListener("click", intro);
+      };
+
+      const beginExam = () => {
+        const calcPool = shuffle(C.questions.filter(q => q.calc)).slice(0, 2);
+        const calcSet = new Set(calcPool.map(q => q.q));
+        const qcmPool = shuffle(C.questions.filter(q => !calcSet.has(q.q))).slice(0, 6);
+        const tfPool = shuffle([...(C.trueFalse || [])]).slice(0, 4);
+        const directPool = shuffle([...(C.directQuestions || [])]).slice(0, 3);
+
+        let secsLeft = durationMin * 60;
+        const fmtChrono = (s) => `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
+
+        root.innerHTML = `
+          <div class="fade-in" style="text-align:left">
+            <div class="panel" style="position:sticky;top:116px;z-index:20;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding:12px 18px;margin-bottom:20px;border:1.5px solid var(--brand)">
+              <div>
+                <strong>Épreuve en cours — ${esc(C.title)} (${esc(C.short)})</strong>
+                <span style="display:block;font-size:12.5px;color:var(--muted)">Barème total : 20 points</span>
+              </div>
+              <div style="display:flex;align-items:center;gap:12px">
+                <span class="pill brand" style="font-family:var(--mono);font-size:15px;font-weight:700" id="oe-timer">${fmtChrono(secsLeft)}</span>
+                <button class="btn btn-primary btn-sm" id="btn-oe-submit-top" type="button">Remettre ma copie</button>
+              </div>
+            </div>
+
+            <div class="panel" style="margin-bottom:20px">
+              <h3>Partie I — Questionnaire à Choix Multiple (${qcmPool.length} points)</h3>
+              ${qcmPool.map((q, i) => `
+                <div style="padding:14px 0;border-bottom:1px solid var(--line)">
+                  <p style="font-weight:600;margin-bottom:10px">${i + 1}. ${esc(q.q)}</p>
+                  <div style="display:flex;flex-direction:column;gap:6px">
+                    ${q.o.map((opt, k) => `
+                      <label style="display:flex;align-items:flex-start;gap:8px;cursor:pointer;font-size:14.5px">
+                        <input type="radio" name="oe-qcm-${i}" value="${k}" style="margin-top:4px">
+                        <span><strong>${String.fromCharCode(65 + k)}.</strong> ${esc(opt)}</span>
+                      </label>`).join("")}
+                  </div>
+                </div>`).join("")}
+            </div>
+
+            <div class="panel" style="margin-bottom:20px">
+              <h3>Partie II — Vrai ou Faux (${tfPool.length} points)</h3>
+              ${tfPool.map((tf, i) => `
+                <div style="padding:12px 0;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
+                  <span style="flex:1;min-width:240px;font-size:14.5px"><strong>${i + 1}.</strong> ${esc(tf.q)}</span>
+                  <div style="display:flex;gap:14px">
+                    <label style="cursor:pointer"><input type="radio" name="oe-tf-${i}" value="0"> Vrai</label>
+                    <label style="cursor:pointer"><input type="radio" name="oe-tf-${i}" value="1"> Faux</label>
+                  </div>
+                </div>`).join("")}
+            </div>
+
+            <div class="panel" style="margin-bottom:20px">
+              <h3>Partie III — Questions de cours (${directPool.length * 2} points)</h3>
+              <p class="sub" style="margin-bottom:14px">Rédigez vos réponses de manière précise : la correction évalue automatiquement les mots-clés attendus.</p>
+              ${directPool.map((dq, i) => `
+                <div class="field" style="margin-bottom:16px">
+                  <label for="oe-dir-${i}" style="font-weight:600;margin-bottom:6px;display:block">${i + 1}. ${esc(dq.q)} (2 pts)</label>
+                  <textarea class="input" id="oe-dir-${i}" data-clarity-mask="true" rows="3" placeholder="Votre réponse rédigée..." style="width:100%;padding:10px;font-family:inherit"></textarea>
+                </div>`).join("")}
+            </div>
+
+            <div class="panel" style="margin-bottom:20px">
+              <h3>Partie IV — Applications chiffrées (${calcPool.length * 2} points)</h3>
+              ${calcPool.map((q, i) => `
+                <div style="padding:14px 0;border-bottom:1px solid var(--line)">
+                  <p style="font-weight:600;margin-bottom:10px">${i + 1}. ${esc(q.q)} (2 pts)</p>
+                  <div style="display:flex;flex-direction:column;gap:6px">
+                    ${q.o.map((opt, k) => `
+                      <label style="display:flex;align-items:flex-start;gap:8px;cursor:pointer;font-size:14.5px">
+                        <input type="radio" name="oe-calc-${i}" value="${k}" style="margin-top:4px">
+                        <span><strong>${String.fromCharCode(65 + k)}.</strong> ${esc(opt)}</span>
+                      </label>`).join("")}
+                  </div>
+                </div>`).join("")}
+            </div>
+
+            <div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:40px">
+              <button class="btn btn-outline" id="btn-oe-cancel" type="button">Abandonner</button>
+              <button class="btn btn-primary" id="btn-oe-submit" type="button">Remettre ma copie et afficher la note (/20)</button>
+            </div>
+          </div>`;
+
+        const gradeExam = () => {
+          stopActiveTimer();
+          let pts = 0;
+          const details = [];
+
+          // Partie I : QCM (1 pt)
+          qcmPool.forEach((q, i) => {
+            const sel = root.querySelector(`input[name="oe-qcm-${i}"]:checked`);
+            const chosen = sel ? +sel.value : -1;
+            const ok = chosen === q.a;
+            if (ok) pts += 1;
+            details.push({ part: "QCM", q: q.q, ok, pts: ok ? 1 : 0, max: 1, good: q.o[q.a], exp: q.e });
+          });
+
+          // Partie II : Vrai / Faux (1 pt)
+          tfPool.forEach((tf, i) => {
+            const sel = root.querySelector(`input[name="oe-tf-${i}"]:checked`);
+            const chosen = sel ? +sel.value : -1;
+            const ok = chosen === tf.a;
+            if (ok) pts += 1;
+            details.push({ part: "Vrai/Faux", q: tf.q, ok, pts: ok ? 1 : 0, max: 1, good: tf.a === 0 ? "Vrai" : "Faux", exp: tf.e });
+          });
+
+          // Partie III : Questions de cours (2 pts par ratio de mots-clés)
+          directPool.forEach((dq, i) => {
+            const txt = ($("#oe-dir-" + i) ? $("#oe-dir-" + i).value : "").trim();
+            const kws = dq.keywords || [];
+            let earned = 0;
+            if (txt && kws.length) {
+              const found = kws.filter(kw => norm(txt).includes(norm(kw))).length;
+              const ratio = found / Math.min(kws.length, 4);
+              earned = Math.min(2, Math.round(ratio * 4) / 2); // arrondi à 0.5 pt
+            }
+            pts += earned;
+            details.push({ part: "Cours", q: dq.q, ok: earned >= 1.5, pts: earned, max: 2, good: dq.r, exp: txt ? `Votre réponse : ${txt}` : "Aucune réponse saisie." });
+          });
+
+          // Partie IV : Calculs (2 pts)
+          calcPool.forEach((q, i) => {
+            const sel = root.querySelector(`input[name="oe-calc-${i}"]:checked`);
+            const chosen = sel ? +sel.value : -1;
+            const ok = chosen === q.a;
+            if (ok) pts += 2;
+            details.push({ part: "Calcul", q: q.q, ok, pts: ok ? 2 : 0, max: 2, good: q.o[q.a], exp: q.e });
+          });
+
+          const totalMax = qcmPool.length + tfPool.length + directPool.length * 2 + calcPool.length * 2;
+          const note20 = Math.round((pts / totalMax) * 20 * 2) / 2;
+          const mention = note20 >= 16 ? "Très Bien" : note20 >= 14 ? "Bien" : note20 >= 12 ? "Assez Bien" : note20 >= 10 ? "Passable" : "Insuffisant";
+
+          if (!Array.isArray(state.examHistory)) state.examHistory = [];
+          state.examHistory.unshift({
+            date: new Date().toLocaleDateString("fr-FR"),
+            score: note20,
+            total: 20,
+            mention,
+            durationMin
+          });
+          state.examHistory = state.examHistory.slice(0, 20);
+          saveExamHistory();
+
+          if (note20 >= 14) confetti();
+
+          root.innerHTML = `
+            <div class="quiz-card result fade-in" style="text-align:left">
+              <div style="text-align:center;margin-bottom:24px">
+                <div class="ring" style="margin:0 auto 12px">${ring(Math.round((note20 / 20) * 100), 60, note20 + "/20")}</div>
+                <h2>Copie corrigée — Mention : ${mention}</h2>
+                <p class="sub">Note enregistrée dans votre historique de progression (${esc(C.short)}).</p>
+              </div>
+              <div style="display:flex;flex-direction:column;gap:12px;margin-bottom:24px">
+                ${details.map((d, idx) => `
+                  <div style="padding:14px;border-radius:10px;border:1px solid ${d.ok ? 'var(--ok)' : 'var(--bad)'};background:var(--surface)">
+                    <div style="display:flex;justify-content:space-between;gap:8px;margin-bottom:4px">
+                      <span class="pill" style="font-size:11px">${d.part} #${idx + 1}</span>
+                      <strong style="color:${d.ok ? 'var(--ok)' : 'var(--bad)'}">${d.pts} / ${d.max} pt${d.max > 1 ? 's' : ''}</strong>
+                    </div>
+                    <p style="font-weight:600;margin-bottom:6px">${esc(d.q)}</p>
+                    <p style="font-size:13.5px;color:var(--ok);margin-bottom:4px;white-space:pre-line"><strong>Réponse attendue :</strong> ${esc(d.good)}</p>
+                    <p style="font-size:13px;color:var(--muted);margin:0">${esc(d.exp)}</p>
+                  </div>`).join("")}
+              </div>
+              <div style="display:flex;gap:12px;justify-content:center;flex-wrap:wrap">
+                <button class="btn btn-primary" id="btn-oe-retry" type="button">${icon("refresh", "ic-sm")} Nouvelle épreuve</button>
+                <a class="btn btn-outline" href="#/dashboard">Voir mon historique</a>
+                <button class="btn btn-outline" id="btn-oe-menu" type="button">Menu Quiz</button>
+              </div>
+            </div>`;
+          $("#btn-oe-retry").addEventListener("click", showConfig);
+          $("#btn-oe-menu").addEventListener("click", intro);
+        };
+
+        activeExamTimer = setInterval(() => {
+          secsLeft--;
+          const elT = $("#oe-timer");
+          if (elT) elT.textContent = fmtChrono(Math.max(0, secsLeft));
+          if (secsLeft <= 0) {
+            toast("Temps écoulé ! Votre copie est remise automatiquement.");
+            gradeExam();
+          }
+        }, 1000);
+
+        $("#btn-oe-submit").addEventListener("click", gradeExam);
+        $("#btn-oe-submit-top").addEventListener("click", gradeExam);
+        $("#btn-oe-cancel").addEventListener("click", () => { stopActiveTimer(); intro(); });
+      };
+
+      showConfig();
     };
 
     // Mode Speed-Coding (Défi chrono 60 secondes)
@@ -2443,7 +3051,7 @@
     document.addEventListener("keydown", onKey);
     intro();
 
-    return () => document.removeEventListener("keydown", onKey);
+    return () => { stopActiveTimer(); document.removeEventListener("keydown", onKey); };
   }
 
   /* ============================================================
@@ -2963,13 +3571,150 @@
     printDocument("Épreuve d'Examen Blanc", paperHtml, "Sujet de l'épreuve généré avec succès !");
   }
 
-  // 3. Générateur de l'Antisèche Officielle A4 Ultra-Dense (Prête pour impression)
+  // 3. Générateur de l'Antisèche Officielle A4 Ultra-Dense (Adaptée aux 3 années)
   function generateAntisecheA4() {
+    const bodyL2 = `
+  <div class="grid-2">
+    <div>
+      <div class="box">
+        <div class="box-title">1. Amortissements (Linéaire, Dégressif &amp; Composants)</div>
+        <ul>
+          <li><strong>Base amortissable :</strong> Valeur d'origine HT (VO) − Valeur résiduelle.</li>
+          <li><strong>Linéaire :</strong> Taux = 100 / n ; Annuité = Base × Taux × (jours / 360) ou (mois / 12).</li>
+          <li><strong>Dégressif fiscal :</strong> Taux dégressif = Taux linéaire × Coeff (<strong>1,5</strong> pour 3-4 ans ; <strong>2</strong> pour 5-6 ans ; <strong>2,5</strong> au-delà). Bascule en linéaire dès que 100 / années restantes &gt;= Taux dégressif.</li>
+          <li><strong>Écriture (31/12) :</strong> Débit <span class="code">6813</span> Dotations amort. / Crédit <span class="code">28x</span> Amortissements.</li>
+          <li><strong>VNC :</strong> VO − Cumul des amortissements.</li>
+        </ul>
+      </div>
+
+      <div class="box">
+        <div class="box-title">2. Cessions d'Immobilisations (3 étapes impératives)</div>
+        <ol>
+          <li><strong>Dotation complémentaire</strong> du 01/01 à la date de cession : Débit <span class="code">6813</span> / Crédit <span class="code">28x</span>.</li>
+          <li><strong>Sortie de l'actif :</strong> Débit <span class="code">28x</span> (cumul total), Débit <span class="code">812</span> VNC des cessions / Crédit <span class="code">2x</span> (VO HT).</li>
+          <li><strong>Prix de cession :</strong> Débit <span class="code">485</span> Créances sur cessions (ou <span class="code">521</span>) / Crédit <span class="code">822</span> Produits des cessions (+ <span class="code">4431</span> si TVA).</li>
+        </ol>
+        <p><strong>Résultat de cession :</strong> Prix de cession HT (<span class="code">822</span>) − VNC (<span class="code">812</span>) = Plus-value (+) ou Moins-value (−).</p>
+      </div>
+
+      <div class="box">
+        <div class="box-title">3. Stocks &amp; Variations (Inventaire Intermittent)</div>
+        <ul>
+          <li><strong>Annulation Stock Initial (SI) :</strong> Débit <span class="code">6031</span> (m/ses) ou <span class="code">6032</span> (MP) / Crédit <span class="code">31</span> ou <span class="code">32</span>.</li>
+          <li><strong>Constatation Stock Final (SF) :</strong> Débit <span class="code">31</span> ou <span class="code">32</span> / Crédit <span class="code">6031</span> ou <span class="code">6032</span>.</li>
+          <li><strong>Produits finis (36) :</strong> Même mécanique avec le compte <span class="code">736</span> (Variation de stocks de produits finis).</li>
+          <li><strong>Valorisation :</strong> CMUP (Coût Moyen Unitaire Pondéré) ou PEPS / FIFO (Premier Entré, Premier Sorti).</li>
+        </ul>
+      </div>
+    </div>
+
+    <div>
+      <div class="box">
+        <div class="box-title">4. Dépréciations &amp; Provisions pour Risques</div>
+        <ul>
+          <li><strong>Créances douteuses :</strong>
+            1) Reclassement <strong>TTC</strong> : Débit <span class="code">416</span> / Crédit <span class="code">411</span>.<br>
+            2) Dépréciation calculée sur le <strong>HT</strong> : Débit <span class="code">6594</span> / Crédit <span class="code">491</span> (Reprise : Débit <span class="code">491</span> / Crédit <span class="code">7594</span>).<br>
+            3) Irrécouvrable : Débit <span class="code">651</span> (HT) + Débit <span class="code">4431</span> (TVA) / Crédit <span class="code">416</span> (TTC) + reprise totale de <span class="code">491</span>.</li>
+          <li><strong>Stocks :</strong> Débit <span class="code">6593</span> / Crédit <span class="code">39x</span> (Reprise : <span class="code">7593</span>).</li>
+          <li><strong>Provisions risques &amp; charges (&gt; 1 an) :</strong> Compte <span class="code">19x</span> avec <span class="code">6911</span> / <span class="code">7911</span> (Exploitation), <span class="code">6971</span> / <span class="code">7971</span> (Financier) ou <span class="code">854</span> / <span class="code">864</span> (HAO).</li>
+        </ul>
+      </div>
+
+      <div class="box">
+        <div class="box-title">5. Régularisations Charges / Produits (Extourne N+1)</div>
+        <table>
+          <tr><th>Nature</th><th>Écriture au 31/12/N</th></tr>
+          <tr><td><strong>CCA</strong> (Charge constatée d'avance)</td><td>Débit <span class="code">476</span> / Crédit <span class="code">6x</span> (HT)</td></tr>
+          <tr><td><strong>PCA</strong> (Produit constaté d'avance)</td><td>Débit <span class="code">7x</span> / Crédit <span class="code">477</span> (HT)</td></tr>
+          <tr><td><strong>CAP</strong> (Facture non parvenue)</td><td>Débit <span class="code">6x</span> + <span class="code">4455</span> / Crédit <span class="code">408</span></td></tr>
+          <tr><td><strong>PAR</strong> (Facture à établir)</td><td>Débit <span class="code">418</span> / Crédit <span class="code">7x</span> + <span class="code">4435</span></td></tr>
+        </table>
+      </div>
+
+      <div class="box" style="border-color:#b91c1c;background:#fef2f2">
+        <div class="box-title" style="color:#b91c1c">6. Cascade des SIG &amp; Pièges d'Inventaire</div>
+        <p><strong>SIG SYSCOHADA :</strong> Marge Commerciale -&gt; Chiffre d'affaires -&gt; <strong>Valeur Ajoutée (VA)</strong> -&gt; <strong>EBE</strong> (VA − Frais personnel) -&gt; <strong>Résultat d'Exploitation (RE)</strong> -&gt; <strong>Résultat Financier (RF)</strong> -&gt; <strong>RAO</strong> (RE + RF) -&gt; <strong>RHAO</strong> -&gt; <strong>Résultat Net</strong>.</p>
+        <p><span class="important">Pièges :</span> Dépréciation client TOUJOURS sur le HT (jamais TTC) ; ne jamais oublier la dotation complémentaire avant cession ; extourner les régularisations dès le 01/01/N+1.</p>
+      </div>
+    </div>
+  </div>`;
+
+    const bodyL3 = `
+  <div class="grid-2">
+    <div>
+      <div class="box">
+        <div class="box-title">1. Typologie des Sociétés Commerciales (AUSCGIE)</div>
+        <table>
+          <tr><th>Forme</th><th>Capital min.</th><th>Libération numéraire</th><th>Responsabilité</th></tr>
+          <tr><td><strong>SNC / SCS</strong></td><td>Libre</td><td>Selon statuts</td><td>Indéfinie &amp; solidaire</td></tr>
+          <tr><td><strong>SARL</strong></td><td>Libre (VN &gt;= 5 000)</td><td>50 % min. souscription</td><td>Limitée aux apports</td></tr>
+          <tr><td><strong>SA</strong></td><td>10 000 000 F (APE : 100M)</td><td>25 % (1/4) min. souscription</td><td>Limitée aux apports</td></tr>
+          <tr><td><strong>SAS</strong></td><td>Libre</td><td>Selon statuts</td><td>Limitée aux apports</td></tr>
+        </table>
+      </div>
+
+      <div class="box">
+        <div class="box-title">2. Schéma de Constitution (Libération partielle SA)</div>
+        <ol>
+          <li><strong>Promesse :</strong> Débit <span class="code">109</span> (non appelé) + <span class="code">4611</span> (nature) + <span class="code">4612</span> (numéraire appelé) / Crédit <span class="code">1011</span> (non appelé) + <span class="code">1012</span> (appelé non versé).</li>
+          <li><strong>Réalisation :</strong> Débit Actifs (<span class="code">2x</span>, <span class="code">3x</span>) / Crédit <span class="code">4611</span> ; Débit <span class="code">521</span> (ou notaire <span class="code">4732</span>) / Crédit <span class="code">4612</span>.</li>
+          <li><strong>Reclassement :</strong> Débit <span class="code">1012</span> / Crédit <span class="code">1013</span> Capital souscrit, appelé, versé.</li>
+          <li><strong>Appel ultérieur :</strong> Débit <span class="code">467</span> / Crédit <span class="code">109</span> ET Débit <span class="code">1011</span> / Crédit <span class="code">1012</span>.</li>
+          <li><strong>Frais de constitution :</strong> Enregistrés directement en charges par nature (SYSCOHADA révisé).</li>
+        </ol>
+      </div>
+
+      <div class="box">
+        <div class="box-title">3. Affectation du Résultat (Décision AGO)</div>
+        <ul>
+          <li><strong>Réserve légale (<span class="code">111</span>) :</strong> 10 % du bénéfice diminué des pertes antérieures (<span class="code">129</span>), <strong>plafonnée à 20 % du capital</strong>.</li>
+          <li><strong>Bénéfice distribuable :</strong> Bénéfice net − Pertes ant. − Réserve légale + RAN créditeur (<span class="code">121</span>).</li>
+          <li><strong>Dividendes :</strong> Intérêt statutaire (sur capital libéré non amorti, prorata temporis) + Superdividende.</li>
+          <li><strong>Écriture :</strong> Débit <span class="code">1301</span> (+ <span class="code">121</span> ant.) / Crédit <span class="code">111</span>, <span class="code">112</span>, <span class="code">118</span>, <span class="code">465</span> (net), <span class="code">447</span> (IRVM), <span class="code">121</span> (nouveau).</li>
+        </ul>
+      </div>
+    </div>
+
+    <div>
+      <div class="box">
+        <div class="box-title">4. Augmentation de Capital &amp; Formules DPS / DA</div>
+        <ul>
+          <li><strong>Prime d'émission (<span class="code">1051</span>) :</strong> (Prix d'émission E − Valeur nominale VN) × N'. Toujours libérée <strong>intégralement</strong> à la souscription.</li>
+          <li><strong>Valeur réelle après (V') :</strong> V' = (N × V + N' × E) / (N + N').</li>
+          <li><strong>Droit Préférentiel de Souscription (DPS) :</strong> DPS = V − V' = (V − E) × [N' / (N + N')].</li>
+          <li><strong>Incorporation de réserves (actions gratuites) :</strong> Débit <span class="code">118</span> / Crédit <span class="code">1013</span>. Droit d'Attribution : <strong>DA = V − V'</strong> avec E = 0.</li>
+        </ul>
+      </div>
+
+      <div class="box">
+        <div class="box-title">5. Réduction de Capital, Dissolution &amp; Liquidation</div>
+        <ul>
+          <li><strong>Réduction pour pertes :</strong> Débit <span class="code">1013</span> / Crédit <span class="code">129</span> (ou <span class="code">139</span>).</li>
+          <li><strong>Réduction par remboursement :</strong> Débit <span class="code">1013</span> / Crédit <span class="code">4619</span> puis Débit <span class="code">4619</span> / Crédit <span class="code">521</span>.</li>
+          <li><strong>Liquidation :</strong> 1) Cession de tous les actifs ; 2) Règlement de toutes les dettes ; 3) Résultat de liquidation (Boni ou Mali) ; 4) Partage des capitaux propres entre associés.</li>
+        </ul>
+      </div>
+
+      <div class="box" style="border-color:#b91c1c;background:#fef2f2">
+        <div class="box-title" style="color:#b91c1c">6. Les 6 Pièges Éliminatoires (3e année)</div>
+        <ol style="font-size:7.5pt">
+          <li><strong>Plafond réserve légale :</strong> Arrêter la dotation dès que le cumul atteint 20 % du capital social.</li>
+          <li><strong>Libération de la prime d'émission :</strong> Intégrale dès la souscription, même si le capital est libéré au quart.</li>
+          <li><strong>Apports en nature :</strong> Toujours libérés intégralement à la constitution (jamais partiellement).</li>
+          <li><strong>Intérêt statutaire :</strong> Se calcule uniquement sur le capital <em>libéré</em> et prorata temporis pour les appels en cours d'année.</li>
+          <li><strong>Frais de constitution :</strong> Plus d'immobilisation en frais d'établissement (compte 201 supprimé).</li>
+          <li><strong>Égalité DPS :</strong> Pour un nouvel actionnaire : Prix d'émission + (N/N') × DPS = V'.</li>
+        </ol>
+      </div>
+    </div>
+  </div>`;
+
     const paperHtml = `<!DOCTYPE html>
 <html lang="fr">
 <head>
   <meta charset="UTF-8">
-  <title>Antisèche Officielle — Initiation à la Comptabilité Générale I (SYSCOHADA)</title>
+  <title>Antisèche Officielle — ${esc(C.title)} (${esc(C.short)})</title>
   <style>
     @page { size: A4 portrait; margin: 10mm 12mm; }
     body { font-family: "Helvetica Neue", Arial, sans-serif; font-size: 8.5pt; line-height: 1.3; color: #111; background: #fff; margin: 0; }
@@ -2995,16 +3740,17 @@
 </head>
 <body>
   <div class="no-print actions-bar">
-    <strong>Antisèche Officielle 1 Page A4 prête à imprimer.</strong>
+    <strong>Antisèche Officielle 1 Page A4 (${esc(C.short)}) prête à imprimer.</strong>
     <button class="btn-print" onclick="window.print()">Imprimer en 1 Page A4 (PDF)</button>
     <button class="btn-close" onclick="window.close()">Fermer</button>
   </div>
 
   <div class="header">
-    <h1>Antisèche Fondamentale — Comptabilité Générale I</h1>
+    <h1>Antisèche Fondamentale — ${esc(C.title)} (${esc(C.short)})</h1>
     <p>RÉFÉRENTIEL SYSCOHADA RÉVISÉ (OHADA) · SYNTHÈSE TOTALE POUR CONTRÔLES ET EXAMENS</p>
   </div>
 
+  ${currentLevelId === "l2" ? bodyL2 : currentLevelId === "l3" ? bodyL3 : `
   <div class="grid-2">
     <!-- COLONNE GAUCHE -->
     <div>
@@ -3091,7 +3837,7 @@
         </ol>
       </div>
     </div>
-  </div>
+  </div>`}
 </body>
 </html>`;
 
@@ -3453,6 +4199,32 @@
           </div>
         </div>
 
+        <!-- Historique des examens blancs en ligne -->
+        <div class="panel fade-in" style="margin-bottom:28px">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px">
+            <div>
+              <h2 style="margin:0;font-size:20px">Historique des Examens Blancs en Ligne</h2>
+              <p class="sub" style="margin:4px 0 0 0">Suivez l'évolution de vos notes sur 20 pour ce niveau.</p>
+            </div>
+            <a class="btn btn-outline btn-sm" href="#/quiz">Composer en ligne (/20)</a>
+          </div>
+          ${(state.examHistory && state.examHistory.length) ? `
+            <div style="overflow-x:auto">
+              <table class="journal-table">
+                <thead><tr><th>Date</th><th>Durée</th><th style="text-align:right">Note / 20</th><th>Mention</th></tr></thead>
+                <tbody>
+                  ${state.examHistory.map(h => `
+                    <tr>
+                      <td>${esc(h.date)}</td>
+                      <td>${esc(String(h.durationMin || 30))} min</td>
+                      <td class="num" style="font-weight:700;color:${h.score >= 10 ? 'var(--ok)' : 'var(--bad)'}">${h.score} / ${h.total || 20}</td>
+                      <td><span class="pill ${h.score >= 10 ? 'ok' : ''}" style="font-size:11px">${esc(h.mention || '')}</span></td>
+                    </tr>`).join("")}
+                </tbody>
+              </table>
+            </div>` : `<p style="color:var(--muted);font-size:14px;margin:0">Aucune épreuve en ligne terminée pour ce niveau. Rendez-vous dans Quiz -> Composer en ligne (/20).</p>`}
+        </div>
+
         <!-- Données & Sauvegarde -->
         <div class="panel fade-in" style="margin-bottom:28px">
           <h2 style="margin:0 0 8px 0;font-size:20px">Sauvegarde & Synchronisation de vos révisions</h2>
@@ -3477,6 +4249,7 @@
     // Gestion Export JSON
     $("#btn-export-json").addEventListener("click", () => {
       const exportable = {
+        level: currentLevelId,
         read: Array.from(state.read),
         best: state.best,
         attempts: state.attempts,
@@ -3484,7 +4257,9 @@
         exDone: Array.from(state.exDone),
         badges: Array.from(state.badges),
         streak: state.streak,
-        cardReviews: state.cardReviews
+        cardReviews: state.cardReviews,
+        notes: state.notes || {},
+        examHistory: state.examHistory || []
       };
       const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(exportable, null, 2));
       const downloadAnchor = document.createElement("a");
@@ -3549,6 +4324,26 @@
           if (imported.cardReviews && typeof imported.cardReviews === "object") {
             state.cardReviews = imported.cardReviews;
           }
+          if (imported.notes && typeof imported.notes === "object" && !Array.isArray(imported.notes)) {
+            const validChIds = new Set(C.chapters.map(c => c.id));
+            const cleanNotes = {};
+            Object.entries(imported.notes).forEach(([k, v]) => {
+              if (validChIds.has(k) && typeof v === "string") cleanNotes[k] = v.slice(0, 2500);
+            });
+            state.notes = cleanNotes;
+          }
+          if (Array.isArray(imported.examHistory)) {
+            state.examHistory = imported.examHistory
+              .filter(h => h && typeof h.score === "number" && isFinite(h.score))
+              .slice(0, 20)
+              .map(h => ({
+                date: typeof h.date === "string" ? h.date.slice(0, 20) : "",
+                score: Math.min(20, Math.max(0, h.score)),
+                total: 20,
+                mention: typeof h.mention === "string" ? h.mention.slice(0, 24) : "",
+                durationMin: Number(h.durationMin) || 30
+              }));
+          }
 
           // Sauvegarder dans localStorage
           store.set("read", Array.from(state.read));
@@ -3559,6 +4354,8 @@
           store.set("wrongs", state.wrongs);
           store.set("streak", state.streak);
           store.set("cardReviews", state.cardReviews);
+          store.set("notes", state.notes);
+          store.set("examHistory", state.examHistory);
 
           toast("Progression validée et restaurée avec succès !");
           viewDashboard();
