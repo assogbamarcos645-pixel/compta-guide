@@ -116,7 +116,8 @@
     streak: store.get("streak", { count: 1, last: new Date().toISOString().slice(0, 10) }),
     cardReviews: store.get("cardReviews", {}), // compte n -> { level: 0..4, nextReview: timestamp }
     notes: store.get("notes", {}), // ch.id -> texte des notes personnelles
-    examHistory: store.get("examHistory", []) // [{ date, score, total: 20, mention, durationMin }]
+    examHistory: store.get("examHistory", []), // [{ date, score, total: 20, mention, durationMin }]
+    examDate: store.get("examDate", "") // YYYY-MM-DD date cible d'examen
   });
   let state = loadLevelState();
 
@@ -146,6 +147,7 @@
   const saveCardReviews = () => store.set("cardReviews", state.cardReviews);
   const saveNotes = () => store.set("notes", state.notes);
   const saveExamHistory = () => store.set("examHistory", state.examHistory);
+  const saveExamDate = () => store.set("examDate", state.examDate);
 
   // Vérifier et incrémenter le streak
   const checkStreak = () => {
@@ -347,6 +349,9 @@
     { id: "compte-t", label: "Compte en T", icon: "t", desc: "Passez des opérations au débit ou au crédit et observez le solde évoluer." },
     { id: "balance", label: "Balance à 6 colonnes", icon: "list", desc: "Simulateur de balance générale : double égalité journal / balance et formation du résultat." },
     { id: "amortissement", label: "Amortissement & Cession", icon: "list", desc: "Linéaire ou dégressif fiscal avec prorata temporis, bascule en linéaire et cession d'immobilisation (2e année)." },
+    { id: "fiche-stock", label: "Fiche de stock (CMUP/PEPS)", icon: "sort", desc: "Valorisation des stocks en CMUP après chaque entrée, CMUP fin de période ou PEPS/FIFO + écritures (2e année)." },
+    { id: "sig", label: "SIG & CAFG", icon: "calc", desc: "Cascade des Soldes Intermédiaires de Gestion SYSCOHADA et Capacité d'Autofinancement Globale (2e/3e année)." },
+    { id: "rapprochement", label: "Rapprochement bancaire", icon: "check", desc: "État de rapprochement entre compte 521 et relevé bancaire + écritures de régularisation." },
     { id: "affectation", label: "Affectation du résultat", icon: "target", desc: "Réserve légale plafonnée à 20 %, dividendes, IRVM et écriture au journal (3e année)." },
     { id: "capital-dps", label: "Capital & DPS / DA", icon: "bolt", desc: "Augmentation de capital, prime d'émission (1051) et valeur théorique du DPS ou DA (3e année)." },
     { id: "plan-comptable", label: "Plan comptable SYSCOHADA", icon: "book", desc: "Consultez et filtrez l'ensemble des comptes des 3 années par classe, sens et mot-clé." },
@@ -527,10 +532,21 @@
                 <h1>${esc(ch.title)}</h1>
                 <div class="meta">${icon("clock", "ic-sm")} ${ch.minutes} min de lecture ${ch.key ? '<span class="pill">Essentiel</span>' : ""}</div>
               </div>
-              <button class="btn btn-outline btn-sm" id="btn-zen-mode" type="button" title="Activer / désactiver le mode lecture zen sans distraction">
-                <svg class="ic" viewBox="0 0 24 24"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
-                <span id="zen-text">Mode Zen</span>
-              </button>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+                <button class="btn btn-outline btn-sm" id="btn-audio-play" type="button" title="Écouter ce chapitre (synthèse vocale hors-ligne)">
+                  <svg class="ic" viewBox="0 0 24 24"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+                  <span id="audio-text">Écouter</span>
+                </button>
+                <select class="input" id="audio-rate" aria-label="Vitesse de lecture" style="height:38px;width:auto;padding:0 10px;font-size:13px">
+                  <option value="1">1x</option>
+                  <option value="1.25">1,25x</option>
+                  <option value="1.5">1,5x</option>
+                </select>
+                <button class="btn btn-outline btn-sm" id="btn-zen-mode" type="button" title="Activer / désactiver le mode lecture zen sans distraction">
+                  <svg class="ic" viewBox="0 0 24 24"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+                  <span id="zen-text">Mode Zen</span>
+                </button>
+              </div>
             </div>
           </header>
 
@@ -632,6 +648,49 @@
       updateRead();
     });
 
+    // Mode Audio / Lecture vocale hors-ligne (Web Speech API)
+    const synth = window.speechSynthesis || null;
+    let isSpeaking = false;
+    const stopSpeech = () => {
+      if (synth) { try { synth.cancel(); } catch (e) {} }
+      isSpeaking = false;
+      const at = $("#audio-text");
+      if (at) at.textContent = "Écouter";
+      const ab = $("#btn-audio-play");
+      if (ab) { ab.classList.remove("btn-primary"); ab.classList.add("btn-outline"); }
+    };
+    const btnAudio = $("#btn-audio-play");
+    if (btnAudio) {
+      btnAudio.addEventListener("click", () => {
+        if (!synth) {
+          toast("La synthèse vocale n'est pas prise en charge par ce navigateur.");
+          return;
+        }
+        if (isSpeaking) {
+          stopSpeech();
+          return;
+        }
+        const proseEl = $("#prose");
+        const rawText = `${ch.title}. ` + (proseEl ? proseEl.textContent.replace(/\s+/g, " ").trim() : "");
+        if (!rawText) return;
+        try {
+          synth.cancel();
+          const utter = new SpeechSynthesisUtterance(rawText);
+          utter.lang = "fr-FR";
+          utter.rate = parseFloat($("#audio-rate").value) || 1;
+          utter.onend = () => stopSpeech();
+          utter.onerror = () => stopSpeech();
+          isSpeaking = true;
+          $("#audio-text").textContent = "Arrêter";
+          btnAudio.classList.add("btn-primary");
+          btnAudio.classList.remove("btn-outline");
+          synth.speak(utter);
+        } catch (e) {
+          toast("Impossible de démarrer la lecture vocale.");
+        }
+      });
+    }
+
     // Mode lecture Zen
     let isZen = false;
     const btnZen = $("#btn-zen-mode");
@@ -654,6 +713,7 @@
     addEventListener("scroll", onScroll, { passive: true });
     onScroll();
     return () => {
+      stopSpeech();
       document.body.classList.remove("zen-mode");
       removeEventListener("scroll", onScroll);
       bar.style.width = "0";
@@ -683,6 +743,9 @@
       "compte-t": toolCompteT,
       balance: toolBalance,
       amortissement: toolAmortissement,
+      "fiche-stock": toolFicheStock,
+      sig: toolSig,
+      rapprochement: toolRapprochement,
       affectation: toolAffectation,
       "capital-dps": toolCapitalDps,
       "plan-comptable": toolPlanComptable,
@@ -1139,6 +1202,403 @@
       }
     });
     compute();
+  }
+
+  /* ── Simulateur de Fiche de Stock (CMUP & PEPS / FIFO) ─────── */
+  function toolFicheStock(el) {
+    const DEFAULT_MOVES = [
+      { date: "01/03", type: "si", label: "Stock initial", q: 100, pu: 2000 },
+      { date: "05/03", type: "in", label: "Bon d'entrée n°1", q: 150, pu: 2200 },
+      { date: "12/03", type: "out", label: "Bon de sortie n°1", q: 120, pu: 0 },
+      { date: "18/03", type: "in", label: "Bon d'entrée n°2", q: 100, pu: 2400 },
+      { date: "25/03", type: "out", label: "Bon de sortie n°2", q: 140, pu: 0 }
+    ];
+    let method = "cmup-entree";
+    let moves = JSON.parse(JSON.stringify(DEFAULT_MOVES));
+
+    el.innerHTML = `
+      <div class="tool">
+        <div class="panel">
+          <h2>Mouvements de stock (2e année)</h2>
+          <p class="sub">Choisissez la méthode de valorisation et ajoutez des entrées ou sorties pour observer la fiche de stock et l'écriture de variation.</p>
+          <div class="field">
+            <label>Méthode d'évaluation</label>
+            <div class="seg" id="fs-method">
+              <button type="button" data-m="cmup-entree" class="on-d">CMUP / entrée</button>
+              <button type="button" data-m="cmup-fin">CMUP fin période</button>
+              <button type="button" data-m="peps">PEPS (FIFO)</button>
+            </div>
+          </div>
+          <div class="field-row">
+            <div class="field"><label for="fs-date">Date</label><input class="input" id="fs-date" type="text" value="28/03"></div>
+            <div class="field"><label for="fs-type">Type</label>
+              <select class="input" id="fs-type">
+                <option value="in">Entrée (Achat)</option>
+                <option value="out">Sortie (Vente / Consom.)</option>
+              </select>
+            </div>
+          </div>
+          <div class="field-row">
+            <div class="field"><label for="fs-q">Quantité</label><input class="input" id="fs-q" type="number" min="1" value="50"></div>
+            <div class="field" id="fs-pu-wrap"><label for="fs-pu">Coût unitaire (F CFA)</label><input class="input" id="fs-pu" type="number" min="0" step="100" value="2500"></div>
+          </div>
+          <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:8px">
+            <button class="btn btn-primary btn-sm" id="fs-add" type="button">${icon("plus", "ic-sm")} Ajouter le mouvement</button>
+            <button class="btn btn-outline btn-sm" id="fs-reset" type="button">${icon("refresh", "ic-sm")} Exemple par défaut</button>
+          </div>
+          <div id="fs-list" style="margin-top:16px;display:flex;flex-direction:column;gap:6px"></div>
+        </div>
+
+        <div class="panel">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px">
+            <h2>Fiche de stock valorisée</h2>
+            <span class="pill brand" id="fs-badge"></span>
+          </div>
+          <div id="fs-table" style="overflow-x:auto"></div>
+          <div class="journal-box" style="margin-top:18px">
+            <h3>Écritures de variation de stock (Inventaire intermittent)</h3>
+            <div id="fs-journal"></div>
+          </div>
+        </div>
+      </div>`;
+
+    const compute = () => {
+      const si = moves[0] || { q: 0, pu: 0 };
+      const valSI = si.q * si.pu;
+      let rowsHtml = "";
+      let sfQ = 0, sfVal = 0;
+
+      if (method === "cmup-entree") {
+        let curQ = 0, curVal = 0;
+        moves.forEach(m => {
+          if (m.type === "si" || m.type === "in") {
+            const mt = m.q * m.pu;
+            curQ += m.q; curVal += mt;
+            const cmup = curQ > 0 ? curVal / curQ : 0;
+            rowsHtml += `<tr><td>${esc(m.date)}</td><td>${esc(m.label)}</td><td class="num">${m.q}</td><td class="num">${fmt(m.pu)}</td><td class="num">${fmt(mt)}</td><td class="num">-</td><td class="num">-</td><td class="num">-</td><td class="num"><b>${curQ}</b></td><td class="num">${fmt(cmup)}</td><td class="num"><b>${fmt(curVal)}</b></td></tr>`;
+          } else {
+            const cmup = curQ > 0 ? curVal / curQ : 0;
+            const qOut = Math.min(m.q, curQ);
+            const mt = qOut * cmup;
+            curQ -= qOut; curVal = Math.max(0, curVal - mt);
+            rowsHtml += `<tr><td>${esc(m.date)}</td><td>${esc(m.label)}</td><td class="num">-</td><td class="num">-</td><td class="num">-</td><td class="num">${qOut}</td><td class="num">${fmt(cmup)}</td><td class="num">${fmt(mt)}</td><td class="num"><b>${curQ}</b></td><td class="num">${fmt(cmup)}</td><td class="num"><b>${fmt(curVal)}</b></td></tr>`;
+          }
+        });
+        sfQ = curQ; sfVal = curVal;
+        $("#fs-badge").textContent = `CMUP après entrée · SF = ${fmt(sfVal)} F`;
+      } else if (method === "cmup-fin") {
+        let totInQ = 0, totInVal = 0;
+        moves.forEach(m => { if (m.type === "si" || m.type === "in") { totInQ += m.q; totInVal += m.q * m.pu; } });
+        const cmupFin = totInQ > 0 ? totInVal / totInQ : 0;
+        let curQ = 0;
+        moves.forEach(m => {
+          if (m.type === "si" || m.type === "in") {
+            curQ += m.q;
+            rowsHtml += `<tr><td>${esc(m.date)}</td><td>${esc(m.label)}</td><td class="num">${m.q}</td><td class="num">${fmt(m.pu)}</td><td class="num">${fmt(m.q * m.pu)}</td><td class="num">-</td><td class="num">-</td><td class="num">-</td><td class="num"><b>${curQ}</b></td><td class="num">-</td><td class="num">-</td></tr>`;
+          } else {
+            const qOut = Math.min(m.q, curQ);
+            curQ -= qOut;
+            rowsHtml += `<tr><td>${esc(m.date)}</td><td>${esc(m.label)}</td><td class="num">-</td><td class="num">-</td><td class="num">-</td><td class="num">${qOut}</td><td class="num">${fmt(cmupFin)}</td><td class="num">${fmt(qOut * cmupFin)}</td><td class="num"><b>${curQ}</b></td><td class="num">${fmt(cmupFin)}</td><td class="num"><b>${fmt(curQ * cmupFin)}</b></td></tr>`;
+          }
+        });
+        sfQ = curQ; sfVal = curQ * cmupFin;
+        $("#fs-badge").textContent = `CMUP fin = ${fmt(cmupFin)} F · SF = ${fmt(sfVal)} F`;
+      } else {
+        // PEPS / FIFO
+        const lots = [];
+        const totalStock = () => ({ q: lots.reduce((a, l) => a + l.q, 0), v: lots.reduce((a, l) => a + l.q * l.pu, 0) });
+        moves.forEach(m => {
+          if (m.type === "si" || m.type === "in") {
+            lots.push({ q: m.q, pu: m.pu });
+            const st = totalStock();
+            rowsHtml += `<tr><td>${esc(m.date)}</td><td>${esc(m.label)}</td><td class="num">${m.q}</td><td class="num">${fmt(m.pu)}</td><td class="num">${fmt(m.q * m.pu)}</td><td class="num">-</td><td class="num">-</td><td class="num">-</td><td class="num"><b>${st.q}</b></td><td class="num">PEPS</td><td class="num"><b>${fmt(st.v)}</b></td></tr>`;
+          } else {
+            let rem = m.q, outQ = 0, outVal = 0;
+            while (rem > 0 && lots.length) {
+              const take = Math.min(rem, lots[0].q);
+              outQ += take; outVal += take * lots[0].pu;
+              lots[0].q -= take; rem -= take;
+              if (lots[0].q <= 0) lots.shift();
+            }
+            const st = totalStock();
+            rowsHtml += `<tr><td>${esc(m.date)}</td><td>${esc(m.label)}</td><td class="num">-</td><td class="num">-</td><td class="num">-</td><td class="num">${outQ}</td><td class="num">${outQ ? fmt(outVal / outQ) : "-"}</td><td class="num">${fmt(outVal)}</td><td class="num"><b>${st.q}</b></td><td class="num">PEPS</td><td class="num"><b>${fmt(st.v)}</b></td></tr>`;
+          }
+        });
+        const st = totalStock();
+        sfQ = st.q; sfVal = st.v;
+        $("#fs-badge").textContent = `PEPS (FIFO) · SF = ${sfQ} u. (${fmt(sfVal)} F)`;
+      }
+
+      $("#fs-table").innerHTML = `
+        <table class="journal-table" style="min-width:680px;font-size:12.5px">
+          <thead>
+            <tr>
+              <th rowspan="2">Date</th><th rowspan="2">Libellé</th>
+              <th colspan="3" style="text-align:center;background:var(--ok-soft)">Entrées</th>
+              <th colspan="3" style="text-align:center;background:var(--bad-soft)">Sorties</th>
+              <th colspan="3" style="text-align:center;background:var(--brand-soft)">Stock</th>
+            </tr>
+            <tr>
+              <th style="text-align:right">Q</th><th style="text-align:right">PU</th><th style="text-align:right">Mt</th>
+              <th style="text-align:right">Q</th><th style="text-align:right">PU</th><th style="text-align:right">Mt</th>
+              <th style="text-align:right">Q</th><th style="text-align:right">PU</th><th style="text-align:right">Mt</th>
+            </tr>
+          </thead>
+          <tbody>${rowsHtml}</tbody>
+        </table>`;
+
+      $("#fs-journal").innerHTML = `
+        <table class="journal-table">
+          <thead><tr><th>Compte</th><th>Intitulé</th><th style="text-align:right">Débit</th><th style="text-align:right">Crédit</th></tr></thead>
+          <tbody>
+            <tr><td class="acc">6031</td><td>Variations des stocks de marchandises (annulation SI)</td><td class="num">${fmt(valSI)}</td><td class="num"></td></tr>
+            <tr class="cr"><td class="acc">31</td><td>Marchandises (Stock initial)</td><td class="num"></td><td class="num">${fmt(valSI)}</td></tr>
+            <tr><td class="acc">31</td><td>Marchandises (Constatation Stock final)</td><td class="num">${fmt(sfVal)}</td><td class="num"></td></tr>
+            <tr class="cr"><td class="acc">6031</td><td>Variations des stocks de marchandises</td><td class="num"></td><td class="num">${fmt(sfVal)}</td></tr>
+          </tbody>
+        </table>`;
+
+      $("#fs-list").innerHTML = moves.map((m, idx) => `
+        <div style="display:flex;justify-content:space-between;align-items:center;padding:6px 10px;border:1px solid var(--line);border-radius:8px;font-size:13px">
+          <span><strong>${esc(m.date)}</strong> · ${esc(m.label)} (${m.q} u.${m.type !== "out" ? " × " + fmt(m.pu) + " F" : ""})</span>
+          ${idx > 0 ? `<button class="icon-btn" data-del-fs="${idx}" type="button" style="width:28px;height:28px" aria-label="Supprimer">${icon("trash", "ic-sm")}</button>` : `<span class="pill" style="font-size:10px">SI</span>`}
+        </div>`).join("");
+
+      $$("#fs-method button").forEach(b => b.classList.toggle("on-d", b.dataset.m === method));
+    };
+
+    $("#fs-method").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) { method = b.dataset.m; compute(); } });
+    $("#fs-type").addEventListener("change", (e) => { $("#fs-pu-wrap").style.display = e.target.value === "in" ? "block" : "none"; });
+    $("#fs-add").addEventListener("click", () => {
+      const type = $("#fs-type").value;
+      const date = $("#fs-date").value.trim() || "30/03";
+      const q = Math.max(1, num($("#fs-q").value));
+      const pu = type === "in" ? Math.max(0, num($("#fs-pu").value)) : 0;
+      moves.push({ date, type, label: type === "in" ? "Entrée" : "Sortie", q, pu });
+      compute();
+    });
+    $("#fs-reset").addEventListener("click", () => { moves = JSON.parse(JSON.stringify(DEFAULT_MOVES)); compute(); });
+    $("#fs-list").addEventListener("click", (e) => {
+      const b = e.target.closest("[data-del-fs]");
+      if (b) { moves.splice(+b.dataset.delFs, 1); compute(); }
+    });
+    compute();
+  }
+
+  /* ── Calculateur de SIG & CAFG (SYSCOHADA révisé) ──────────── */
+  function toolSig(el) {
+    let s = {
+      vMarch: 45000000, aMarch: 26000000, varStock: -1500000,
+      vProd: 12000000, autresCharges: 9500000, impots: 1200000,
+      personnel: 11000000, dotations: 3500000, reprises: 500000,
+      prodFin: 800000, chFin: 1400000, prodHao: 1000000, chHao: 600000, impRes: 2200000
+    };
+
+    el.innerHTML = `
+      <div class="tool">
+        <div class="panel">
+          <h2>Postes du Compte de Résultat (2e / 3e année)</h2>
+          <p class="sub">Saisissez les soldes annuels (F CFA) pour calculer en cascade les Soldes Intermédiaires de Gestion (SIG) et la CAFG.</p>
+          <div class="field-row">
+            <div class="field"><label for="sg-vm">Ventes marchandises (701)</label><input class="input" id="sg-vm" type="number" step="500000" value="${s.vMarch}"></div>
+            <div class="field"><label for="sg-am">Achats marchandises (601)</label><input class="input" id="sg-am" type="number" step="500000" value="${s.aMarch}"></div>
+          </div>
+          <div class="field-row">
+            <div class="field"><label for="sg-vs">Variation stock m/ses (6031)</label><input class="input" id="sg-vs" type="number" step="100000" value="${s.varStock}"></div>
+            <div class="field"><label for="sg-vp">Ventes services/prod. (702-706)</label><input class="input" id="sg-vp" type="number" step="500000" value="${s.vProd}"></div>
+          </div>
+          <div class="field-row">
+            <div class="field"><label for="sg-ac">Autres achats &amp; serv. ext. (604-63)</label><input class="input" id="sg-ac" type="number" step="500000" value="${s.autresCharges}"></div>
+            <div class="field"><label for="sg-it">Impôts et taxes (64)</label><input class="input" id="sg-it" type="number" step="100000" value="${s.impots}"></div>
+          </div>
+          <div class="field-row">
+            <div class="field"><label for="sg-pe">Charges de personnel (66)</label><input class="input" id="sg-pe" type="number" step="500000" value="${s.personnel}"></div>
+            <div class="field"><label for="sg-do">Dotations amort. &amp; prov. (681/691)</label><input class="input" id="sg-do" type="number" step="100000" value="${s.dotations}"></div>
+          </div>
+          <div class="field-row">
+            <div class="field"><label for="sg-re">Reprises d'exploitation (791)</label><input class="input" id="sg-re" type="number" step="100000" value="${s.reprises}"></div>
+            <div class="field"><label for="sg-pf">Produits financiers (77)</label><input class="input" id="sg-pf" type="number" step="100000" value="${s.prodFin}"></div>
+          </div>
+          <div class="field-row">
+            <div class="field"><label for="sg-cf">Charges financières (67)</label><input class="input" id="sg-cf" type="number" step="100000" value="${s.chFin}"></div>
+            <div class="field"><label for="sg-ir">Impôt sur le résultat (89)</label><input class="input" id="sg-ir" type="number" step="100000" value="${s.impRes}"></div>
+          </div>
+          <div class="field-row">
+            <div class="field"><label for="sg-ph">Produits HAO (82/84/86)</label><input class="input" id="sg-ph" type="number" step="100000" value="${s.prodHao}"></div>
+            <div class="field"><label for="sg-ch">Charges HAO (81/83/85)</label><input class="input" id="sg-ch" type="number" step="100000" value="${s.chHao}"></div>
+          </div>
+        </div>
+
+        <div class="panel">
+          <h2>Cascade des SIG &amp; CAFG (SYSCOHADA)</h2>
+          <div class="invoice" id="sg-out" style="margin-top:12px"></div>
+        </div>
+      </div>`;
+
+    const compute = () => {
+      const mc = s.vMarch - s.aMarch - s.varStock;
+      const ca = s.vMarch + s.vProd;
+      const va = mc + s.vProd - s.autresCharges - s.impots;
+      const ebe = va - s.personnel;
+      const re = ebe + s.reprises - s.dotations;
+      const rf = s.prodFin - s.chFin;
+      const rao = re + rf;
+      const rhao = s.prodHao - s.chHao;
+      const rn = rao + rhao - s.impRes;
+      const cafg = ebe + s.prodFin - s.chFin - s.impRes + (s.prodHao - s.chHao);
+
+      const row = (cls, lbl, val, sub = "") => `<div class="invoice-row ${cls}"><span class="lbl">${lbl}${sub ? `<small>${sub}</small>` : ""}</span><span class="val" style="color:${val < 0 ? 'var(--bad)' : ''}">${fmt(val)}</span></div>`;
+      $("#sg-out").innerHTML =
+        row("total", "1. Marge Commerciale (MC)", mc, "701 − 601 − 6031") +
+        row("", "2. Chiffre d'Affaires (CA)", ca, "701 + 702 à 706") +
+        row("total", "3. Valeur Ajoutée (VA)", va, "MC + Produits − Consommations intermédiaires − Impôts") +
+        row("total", "4. Excédent Brut d'Exploitation (EBE)", ebe, "VA − Charges de personnel (66)") +
+        row("", "5. Résultat d'Exploitation (RE)", re, "EBE + Reprises (791) − Dotations (681/691)") +
+        row("", "6. Résultat Financier (RF)", rf, "Produits financiers (77) − Charges financières (67)") +
+        row("total", "7. Résultat des Activités Ordinaires (RAO)", rao, "RE + RF") +
+        row("", "8. Résultat Hors Activités Ordinaires (RHAO)", rhao, "Produits HAO − Charges HAO") +
+        row("nap", "9. Résultat Net de l'Exercice (131 / 139)", rn, "RAO + RHAO − Impôt sur le résultat (89)") +
+        row("total", "Capacité d'Autofinancement Globale (CAFG)", cafg, "RN + Dotations − Reprises (flux de trésorerie potentiel)");
+    };
+
+    [["sg-vm","vMarch"],["sg-am","aMarch"],["sg-vs","varStock"],["sg-vp","vProd"],["sg-ac","autresCharges"],["sg-it","impots"],["sg-pe","personnel"],["sg-do","dotations"],["sg-re","reprises"],["sg-pf","prodFin"],["sg-cf","chFin"],["sg-ph","prodHao"],["sg-ch","chHao"],["sg-ir","impRes"]]
+      .forEach(([id, key]) => $("#" + id).addEventListener("input", (e) => { s[key] = num(e.target.value); compute(); }));
+    compute();
+  }
+
+  /* ── Simulateur de Rapprochement Bancaire ──────────────────── */
+  function toolRapprochement(el) {
+    let soldeCompta = 3450000; // Débiteur chez l'entreprise
+    let soldeBanque = 4120000; // Créditeur sur le relevé bancaire
+    let opsCompta = [
+      { label: "Virement direct du client Koffi", sens: "d", mt: 850000, acc: "411" },
+      { label: "Frais et agios bancaires TTC", sens: "c", mt: 30000, acc: "631" }
+    ];
+    let opsBanque = [
+      { label: "Chèque n°412 remis au fournisseur (non encaissé)", sens: "d", mt: 450000 },
+      { label: "Remise de chèque client en cours d'encaissement", sens: "c", mt: 600000 }
+    ];
+
+    el.innerHTML = `
+      <div class="tool">
+        <div class="panel">
+          <h2>Soldes &amp; Opérations en suspens</h2>
+          <p class="sub">Complétez les opérations figurant sur un seul document pour rapprocher le compte 521 et le relevé bancaire.</p>
+          <div class="field-row">
+            <div class="field"><label for="rb-sc">Solde compte 521 (Débiteur)</label><input class="input" id="rb-sc" type="number" step="50000" value="${soldeCompta}"></div>
+            <div class="field"><label for="rb-sb">Solde relevé bancaire (Créditeur)</label><input class="input" id="rb-sb" type="number" step="50000" value="${soldeBanque}"></div>
+          </div>
+          <div style="border-top:1px dashed var(--line);margin-top:14px;padding-top:12px">
+            <strong style="font-size:13.5px;display:block;margin-bottom:8px">Ajouter une opération à régulariser</strong>
+            <div class="field"><label for="rb-side">Document à ajuster</label>
+              <select class="input" id="rb-side">
+                <option value="compta">Chez l'entreprise (Compte 521)</option>
+                <option value="banque">Chez la banque (Relevé bancaire)</option>
+              </select>
+            </div>
+            <div class="field"><label for="rb-lbl">Libellé de l'opération</label><input class="input" id="rb-lbl" type="text" placeholder="Ex : Virement client, agios, chèque non débité..."></div>
+            <div class="field-row">
+              <div class="field"><label for="rb-sens">Sens</label>
+                <select class="input" id="rb-sens">
+                  <option value="d">Débit</option>
+                  <option value="c">Crédit</option>
+                </select>
+              </div>
+              <div class="field"><label for="rb-mt">Montant (F CFA)</label><input class="input" id="rb-mt" type="number" min="0" step="10000" value="100000"></div>
+            </div>
+            <button class="btn btn-primary btn-sm" id="rb-add" type="button">${icon("plus", "ic-sm")} Ajouter au rapprochement</button>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:12px">
+            <h2>État de rapprochement bancaire</h2>
+            <span class="pill" id="rb-status"></span>
+          </div>
+          <div id="rb-tables"></div>
+          <div class="journal-box" style="margin-top:18px">
+            <h3>Écritures de régularisation (chez l'entreprise)</h3>
+            <div id="rb-journal"></div>
+          </div>
+        </div>
+      </div>`;
+
+    const draw = () => {
+      const cD = soldeCompta + opsCompta.filter(o => o.sens === "d").reduce((a, o) => a + o.mt, 0);
+      const cC = opsCompta.filter(o => o.sens === "c").reduce((a, o) => a + o.mt, 0);
+      const soldeRappCompta = cD - cC;
+
+      const bC = soldeBanque + opsBanque.filter(o => o.sens === "c").reduce((a, o) => a + o.mt, 0);
+      const bD = opsBanque.filter(o => o.sens === "d").reduce((a, o) => a + o.mt, 0);
+      const soldeRappBanque = bC - bD;
+
+      const ok = Math.abs(soldeRappCompta - soldeRappBanque) < 1;
+      const st = $("#rb-status");
+      st.className = "pill " + (ok ? "ok" : "ko");
+      st.textContent = ok ? `Soldes rapprochés concordants (${fmt(soldeRappCompta)} F)` : `Écart de ${fmt(Math.abs(soldeRappCompta - soldeRappBanque))} F`;
+
+      $("#rb-tables").innerHTML = `
+        <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(260px, 1fr));gap:14px">
+          <div>
+            <span class="pill brand" style="font-size:11px;margin-bottom:6px">1. Compte 521 chez l'entreprise</span>
+            <table class="journal-table" style="font-size:12.5px">
+              <thead><tr><th>Libellé</th><th style="text-align:right">Débit</th><th style="text-align:right">Crédit</th><th></th></tr></thead>
+              <tbody>
+                <tr><td>Solde avant rapprochement</td><td class="num">${fmt(soldeCompta)}</td><td class="num"></td><td></td></tr>
+                ${opsCompta.map((o, i) => `<tr><td>${esc(o.label)}</td><td class="num">${o.sens === "d" ? fmt(o.mt) : ""}</td><td class="num">${o.sens === "c" ? fmt(o.mt) : ""}</td><td><button class="icon-btn" data-rb-del="c-${i}" type="button" style="width:24px;height:24px">${icon("trash", "ic-sm")}</button></td></tr>`).join("")}
+                <tr style="background:var(--bg-subtle);font-weight:700"><td>Solde rapproché (Débiteur)</td><td class="num" colspan="2">${fmt(soldeRappCompta)}</td><td></td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div>
+            <span class="pill ok" style="font-size:11px;margin-bottom:6px">2. Compte Entreprise à la banque</span>
+            <table class="journal-table" style="font-size:12.5px">
+              <thead><tr><th>Libellé</th><th style="text-align:right">Débit</th><th style="text-align:right">Crédit</th><th></th></tr></thead>
+              <tbody>
+                <tr><td>Solde relevé bancaire</td><td class="num"></td><td class="num">${fmt(soldeBanque)}</td><td></td></tr>
+                ${opsBanque.map((o, i) => `<tr><td>${esc(o.label)}</td><td class="num">${o.sens === "d" ? fmt(o.mt) : ""}</td><td class="num">${o.sens === "c" ? fmt(o.mt) : ""}</td><td><button class="icon-btn" data-rb-del="b-${i}" type="button" style="width:24px;height:24px">${icon("trash", "ic-sm")}</button></td></tr>`).join("")}
+                <tr style="background:var(--bg-subtle);font-weight:700"><td>Solde rapproché (Créditeur)</td><td class="num" colspan="2">${fmt(soldeRappBanque)}</td><td></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>`;
+
+      $("#rb-journal").innerHTML = opsCompta.length ? `
+        <table class="journal-table">
+          <thead><tr><th>Compte</th><th>Intitulé</th><th style="text-align:right">Débit</th><th style="text-align:right">Crédit</th></tr></thead>
+          <tbody>
+            ${opsCompta.map(o => o.sens === "d"
+              ? `<tr><td class="acc">521</td><td>Banques (${esc(o.label)})</td><td class="num">${fmt(o.mt)}</td><td class="num"></td></tr>
+                 <tr class="cr"><td class="acc">${o.acc || "411"}</td><td>Contrepartie tiers / produit</td><td class="num"></td><td class="num">${fmt(o.mt)}</td></tr>`
+              : `<tr><td class="acc">${o.acc || "631"}</td><td>${esc(o.label)}</td><td class="num">${fmt(o.mt)}</td><td class="num"></td></tr>
+                 <tr class="cr"><td class="acc">521</td><td>Banques</td><td class="num"></td><td class="num">${fmt(o.mt)}</td></tr>`
+            ).join("")}
+          </tbody>
+        </table>` : `<p class="t-empty">Aucune écriture de régularisation à passer.</p>`;
+    };
+
+    $("#rb-sc").addEventListener("input", (e) => { soldeCompta = num(e.target.value); draw(); });
+    $("#rb-sb").addEventListener("input", (e) => { soldeBanque = num(e.target.value); draw(); });
+    $("#rb-add").addEventListener("click", () => {
+      const side = $("#rb-side").value;
+      const label = $("#rb-lbl").value.trim() || "Opération en suspens";
+      const sens = $("#rb-sens").value;
+      const mt = Math.max(0, num($("#rb-mt").value));
+      if (!mt) return;
+      if (side === "compta") opsCompta.push({ label, sens, mt, acc: sens === "d" ? "411" : "631" });
+      else opsBanque.push({ label, sens, mt });
+      $("#rb-lbl").value = "";
+      draw();
+    });
+    $("#rb-tables").addEventListener("click", (e) => {
+      const b = e.target.closest("[data-rb-del]");
+      if (!b) return;
+      const [side, idx] = b.dataset.rbDel.split("-");
+      if (side === "c") opsCompta.splice(+idx, 1);
+      else opsBanque.splice(+idx, 1);
+      draw();
+    });
+    draw();
   }
 
   /* ── Calculateur d'Affectation du Résultat (3e année) ──────── */
@@ -4199,6 +4659,21 @@
           </div>
         </div>
 
+        <!-- Planificateur de révisions (Compte à rebours avant examen) -->
+        <div class="panel fade-in" style="margin-bottom:28px">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;margin-bottom:14px">
+            <div>
+              <h2 style="margin:0;font-size:20px">Planificateur de Révisions (Compte à rebours)</h2>
+              <p class="sub" style="margin:4px 0 0 0">Indiquez la date de votre prochain examen pour générer un planning quotidien automatique.</p>
+            </div>
+            <div style="display:flex;gap:8px;align-items:center">
+              <input class="input" id="exam-target-date" type="date" value="${esc(state.examDate || "")}" style="width:auto">
+              <button class="btn btn-outline btn-sm" id="btn-clear-plan" type="button">Effacer</button>
+            </div>
+          </div>
+          <div id="revision-plan-out"></div>
+        </div>
+
         <!-- Historique des examens blancs en ligne -->
         <div class="panel fade-in" style="margin-bottom:28px">
           <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px">
@@ -4245,6 +4720,59 @@
           </div>
         </div>
       </div>`;
+
+    // Planificateur de révisions (Compte à rebours)
+    const renderRevisionPlan = () => {
+      const out = $("#revision-plan-out");
+      if (!out) return;
+      if (!state.examDate) {
+        out.innerHTML = `<p style="color:var(--muted);font-size:14px;margin:0">Choisissez une date d'examen ci-dessus pour obtenir votre programme jour par jour.</p>`;
+        return;
+      }
+      const today = new Date(); today.setHours(0, 0, 0, 0);
+      const target = new Date(state.examDate + "T00:00:00");
+      const diffDays = Math.ceil((target - today) / (1000 * 60 * 60 * 24));
+      if (!isFinite(diffDays) || diffDays < 0) {
+        out.innerHTML = `<p style="color:var(--bad);font-size:14px;margin:0">La date choisie est déjà passée. Sélectionnez une date future.</p>`;
+        return;
+      }
+      const unread = C.chapters.filter(c => !state.read.has(c.id));
+      const todoEx = (C.exercises || []).filter(e => !state.exDone.has(e.id));
+      const tasks = [
+        ...unread.map(c => ({ label: `Étudier le chapitre : ${c.title}`, href: `#/cours/${c.id}`, tag: "Cours" })),
+        ...todoEx.map(e => ({ label: `Résoudre l'exercice : ${e.title}`, href: `#/exercices/${e.id}`, tag: "Exercice" })),
+        { label: "Composer un examen blanc en ligne (/20)", href: "#/quiz", tag: "Examen" },
+        { label: "Relire l'Antisèche officielle A4 et les pièges", href: "#/fiches", tag: "Synthèse" }
+      ];
+      const days = Math.max(1, Math.min(diffDays || 1, tasks.length));
+      const perDay = Math.ceil(tasks.length / days);
+      const schedule = [];
+      for (let d = 0; d < days; d++) {
+        const chunk = tasks.slice(d * perDay, (d + 1) * perDay);
+        if (!chunk.length) break;
+        const dt = new Date(today.getTime() + d * 86400000);
+        schedule.push({ dayLabel: dt.toLocaleDateString("fr-FR", { weekday: "short", day: "numeric", month: "short" }), chunk });
+      }
+      out.innerHTML = `
+        <div style="display:flex;align-items:center;gap:12px;margin-bottom:14px;flex-wrap:wrap">
+          <span class="pill brand" style="font-size:14px;font-weight:700;padding:6px 14px">${diffDays === 0 ? "Jour J !" : "J − " + diffDays + " jour" + (diffDays > 1 ? "s" : "")}</span>
+          <span style="font-size:14px;color:var(--muted)">${unread.length} chapitre${unread.length > 1 ? "s" : ""} restant${unread.length > 1 ? "s" : ""} · ${todoEx.length} exercice${todoEx.length > 1 ? "s" : ""} à valider</span>
+        </div>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(240px, 1fr));gap:10px">
+          ${schedule.slice(0, 12).map((s, idx) => `
+            <div style="padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--surface-2)">
+              <strong style="font-size:13px;color:var(--brand);display:block;margin-bottom:6px">Jour ${idx + 1} — ${esc(s.dayLabel)}</strong>
+              <ul style="margin:0;padding-left:16px;font-size:13px;line-height:1.5">
+                ${s.chunk.map(t => `<li><a href="${t.href}" style="color:var(--fg);text-decoration:underline">${esc(t.label)}</a></li>`).join("")}
+              </ul>
+            </div>`).join("")}
+        </div>`;
+    };
+    renderRevisionPlan();
+    const dateInput = $("#exam-target-date");
+    if (dateInput) dateInput.addEventListener("change", (e) => { state.examDate = e.target.value; saveExamDate(); renderRevisionPlan(); });
+    const btnClearPlan = $("#btn-clear-plan");
+    if (btnClearPlan) btnClearPlan.addEventListener("click", () => { state.examDate = ""; saveExamDate(); if (dateInput) dateInput.value = ""; renderRevisionPlan(); });
 
     // Gestion Export JSON
     $("#btn-export-json").addEventListener("click", () => {

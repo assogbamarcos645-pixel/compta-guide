@@ -23,22 +23,25 @@ Un sélecteur de niveau permanent permet de basculer à tout moment entre les 3 
 
 ---
 
-### 3. Outils et Simulateurs Interactifs (13 outils pour les 3 années)
+### 3. Outils et Simulateurs Interactifs (16 outils pour les 3 années)
 1. **Calculateur de Facture avec Vue Miroir** : Remises en cascade, escomptes, port, TVA et comparaison côte à côte acheteur / vendeur.
 2. **Simulateur de Compte en T** : Imputez des opérations au débit ou au crédit et observez l'évolution du solde.
 3. **Simulateur de Balance à 6 Colonnes** : Vérification de la double égalité fondamentale du SYSCOHADA.
 4. **Amortissement & Cession (2e année)** : Amortissement linéaire ou dégressif fiscal (coefficients 1,5 / 2 / 2,5), prorata temporis, bascule automatique en linéaire et écritures de cession (`812` / `822` / `485`).
-5. **Calculateur d'Affectation du Résultat (3e année)** : Réserve légale plafonnée à 20 % du capital, intérêt statutaire, superdividende, IRVM et écriture au journal (`1301`, `111`, `1181`, `121`, `465`, `447`).
-6. **Simulateur Capital & DPS / DA (3e année)** : Augmentation de capital en numéraire (prime d'émission `1051`, valeur après opération, DPS) ou par incorporation de réserves (DA).
-7. **Plan Comptable SYSCOHADA Filtrable** : Consultation de tous les comptes des 3 années, filtrables par classe, sens normal et mot-clé.
-8. **Guide Décisionnel du Numéro de Compte** : Arbre interactif pour identifier immédiatement le bon compte SYSCOHADA.
-9. **Détecteur d'Anomalies (« Trouver l'erreur »)** : Cas pratiques d'audit comptable.
-10. **Fiches Mémos 3D & SRS** : Flashcards avec répétition espacée.
-11. **Jeu de Tri du Bilan** : Classement actif / passif par glisser-déposer.
-12. **Bordereau de Déclaration de TVA** : Calcul mensuel TVA due (`4441`) ou crédit de TVA (`4449`).
-13. **Générateur Infini d'Exercices** : Montants aléatoires avec solution masquée jusqu'à validation.
-- **Carnet de Notes personnel** dans chaque chapitre (sauvegardé localement et inclus dans l'export/import JSON) et **Antisèche officielle A4 (PDF)** adaptée à chacune des 3 années.
-- **Examen Blanc Interactif en Ligne (/20)** : Épreuve chronométrée combinant QCM, Vrai/Faux, Questions de cours et Calculs, avec historique des notes sur le tableau de bord.
+5. **Simulateur de Fiche de Stock (CMUP & PEPS/FIFO)** : Valorisation des entrées/sorties selon les 3 méthodes et écritures de variation de stock (`6031` / `31`).
+6. **Calculateur de SIG & CAFG** : Cascade complète des Soldes Intermédiaires de Gestion SYSCOHADA et Capacité d'Autofinancement Globale.
+7. **Simulateur de Rapprochement Bancaire** : État de rapprochement entre compte `521` et relevé bancaire avec écritures de régularisation.
+8. **Calculateur d'Affectation du Résultat (3e année)** : Réserve légale plafonnée à 20 % du capital, intérêt statutaire, superdividende, IRVM et écriture au journal (`1301`, `111`, `1181`, `121`, `465`, `447`).
+9. **Simulateur Capital & DPS / DA (3e année)** : Augmentation de capital en numéraire (prime d'émission `1051`, valeur après opération, DPS) ou par incorporation de réserves (DA).
+10. **Plan Comptable SYSCOHADA Filtrable** : Consultation de tous les comptes des 3 années, filtrables par classe, sens normal et mot-clé.
+11. **Guide Décisionnel du Numéro de Compte** : Arbre interactif pour identifier immédiatement le bon compte SYSCOHADA.
+12. **Détecteur d'Anomalies (« Trouver l'erreur »)** : Cas pratiques d'audit comptable.
+13. **Fiches Mémos 3D & SRS** : Flashcards avec répétition espacée.
+14. **Jeu de Tri du Bilan** : Classement actif / passif par glisser-déposer.
+15. **Bordereau de Déclaration de TVA** : Calcul mensuel TVA due (`4441`) ou crédit de TVA (`4449`).
+16. **Générateur Infini d'Exercices** : Montants aléatoires avec solution masquée jusqu'à validation.
+- **Mode Audio / Lecture Vocale** (100 % hors-ligne, vitesses 1x / 1,25x / 1,5x) et **Carnet de Notes personnel** dans chaque chapitre.
+- **Planificateur de Révisions** (« Compte à rebours avant examen ») et **Examen Blanc Interactif en Ligne (/20)** avec historique des notes sur le tableau de bord.
 
 ---
 
