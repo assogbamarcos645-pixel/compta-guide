@@ -946,7 +946,7 @@
               </div>
             </div>
 
-            <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(320px, 1fr));gap:16px">
+            <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(min(100%, 290px), 1fr));gap:16px">
               ${filtered.map(item => `
                 <div class="panel" style="background:var(--card-bg);border:1px solid var(--border);border-radius:12px;padding:16px;display:flex;flex-direction:column;justify-content:space-between">
                   <div>
@@ -2126,7 +2126,7 @@
           <div class="journal-box">
             <div class="invoice-head" style="flex-wrap:wrap;gap:12px">
               <h3>Écriture au journal</h3>
-              <div class="seg" id="f-view" style="min-width:320px">
+              <div class="seg" id="f-view" style="width:100%;max-width:380px">
                 <button type="button" data-v="client">Chez le client</button>
                 <button type="button" data-v="fournisseur">Chez le fournisseur</button>
                 <button type="button" data-v="miroir">Vue Miroir (2 colonnes)</button>
@@ -2389,7 +2389,7 @@
               <option value="all">Toutes les classes</option>
               ${Object.entries(C.classNames).map(([k, v]) => `<option value="${k}">Classe ${k} — ${v}</option>`).join("")}
             </select>
-            <div class="seg" id="fc-mode" style="min-width:300px">
+            <div class="seg" id="fc-mode" style="width:100%;max-width:340px">
               <button type="button" data-m="n2l">Numéro → intitulé</button>
               <button type="button" data-m="l2n">Intitulé → numéro</button>
             </div>
@@ -3675,7 +3675,7 @@
         </div>
 
         <div id="trapsSection" class="fade-in" style="display:none">
-          <div class="traps-grid" style="display:grid;grid-template-columns:repeat(auto-fit, minmax(320px, 1fr));gap:16px">
+          <div class="traps-grid" style="display:grid;grid-template-columns:repeat(auto-fit, minmax(min(100%, 290px), 1fr));gap:16px">
             ${(C.traps || []).map((t, idx) => `
               <div class="panel trap-card" style="border-left:4px solid var(--bad);padding:20px;background:var(--card-bg)">
                 <div style="display:flex;align-items:center;gap:10px;margin-bottom:12px">
