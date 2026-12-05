@@ -6,6 +6,6 @@
    ============================================================ */
 
 window.SUPABASE_CONFIG = {
-  url: "VOTRE_SUPABASE_URL",
-  anonKey: "VOTRE_SUPABASE_ANON_KEY"
+  url: "https://rhjclhmccexvkdkawmgj.supabase.co",
+  anonKey: "sb_publishable_oH528YuCLm2_AL5qUGdOOg_JwwYPHuz"
 };
