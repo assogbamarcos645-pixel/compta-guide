@@ -290,6 +290,40 @@
         return null;
       }
     },
+    async syncLoadAll() {
+      if (!client || !currentUser) return {};
+      try {
+        const { data, error } = await client
+          .from("user_progress")
+          .select("level_id, data")
+          .eq("user_id", currentUser.id);
+        if (error || !Array.isArray(data)) return {};
+        const out = {};
+        data.forEach((row) => { out[row.level_id] = row.data || {}; });
+        return out;
+      } catch (e) {
+        return {};
+      }
+    },
+    async updateProfileName(fullName) {
+      if (!client || !currentUser) return { ok: false, error: "Non connecté" };
+      const clean = String(fullName || "").trim().slice(0, 80);
+      if (clean.length < 2) return { ok: false, error: "Nom trop court (2 caractères min.)." };
+      try {
+        const { error: pErr } = await client
+          .from("profiles")
+          .update({ full_name: clean, updated_at: new Date().toISOString() })
+          .eq("id", currentUser.id);
+        if (pErr) return { ok: false, error: pErr.message };
+        await client.auth.updateUser({ data: { full_name: clean } });
+        if (currentProfile) currentProfile.full_name = clean;
+        else currentProfile = { id: currentUser.id, full_name: clean, email: currentUser.email, plan: "free" };
+        updateTopbarUser();
+        return { ok: true };
+      } catch (e) {
+        return { ok: false, error: "Erreur réseau." };
+      }
+    },
     syncSave(levelId, payload) {
       if (!client || !currentUser) return;
       clearTimeout(saveTimers[levelId]);

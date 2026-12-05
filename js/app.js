@@ -90,18 +90,22 @@
   let C = LEVELS_MAP[currentLevelId];
 
   let isPullingCloud = false;
-  /* ── Stockage local (isolé par niveau, streak global) ────── */
+  const userScope = () => {
+    const u = window.AUTH && window.AUTH.getUser();
+    return u && u.id ? `u-${u.id.slice(0, 12)}-` : "";
+  };
+  /* ── Stockage local (isolé par utilisateur et par niveau) ── */
   const store = {
     get(k, d, lvl = currentLevelId) {
       try {
-        const key = (k === "streak" ? "cg1-" : levelPrefix(lvl)) + k;
+        const key = userScope() + (k === "streak" ? "cg1-" : levelPrefix(lvl)) + k;
         const v = localStorage.getItem(key);
         return v === null ? d : JSON.parse(v);
       } catch (e) { return d; }
     },
     set(k, v, lvl = currentLevelId) {
       try {
-        const key = (k === "streak" ? "cg1-" : levelPrefix(lvl)) + k;
+        const key = userScope() + (k === "streak" ? "cg1-" : levelPrefix(lvl)) + k;
         localStorage.setItem(key, JSON.stringify(v));
       } catch (e) {}
       if (!isPullingCloud && k !== "last" && k !== "streak" && typeof pushCloudProgress === "function") {
@@ -169,25 +173,41 @@
     });
   };
 
-  const pullCloudProgress = async (lvl = currentLevelId) => {
-    if (!window.AUTH || !window.AUTH.getUser()) return;
-    const cloud = await window.AUTH.syncLoad(lvl);
-    if (!cloud || typeof cloud !== "object" || lvl !== currentLevelId) return;
+  const applyCloudObject = (cloud, lvl) => {
+    if (!cloud || typeof cloud !== "object") return;
     isPullingCloud = true;
     try {
-      if (Array.isArray(cloud.read)) { state.read = new Set(cloud.read); store.set("read", cloud.read, lvl); }
-      if (cloud.best !== undefined) { state.best = cloud.best; store.set("best", cloud.best, lvl); }
-      if (typeof cloud.attempts === "number") { state.attempts = cloud.attempts; store.set("attempts", cloud.attempts, lvl); }
-      if (Array.isArray(cloud.wrongs)) { state.wrongs = cloud.wrongs; store.set("wrongs", cloud.wrongs, lvl); }
-      if (Array.isArray(cloud.exDone)) { state.exDone = new Set(cloud.exDone); store.set("exDone", cloud.exDone, lvl); }
-      if (Array.isArray(cloud.badges)) { state.badges = new Set(cloud.badges); store.set("badges", cloud.badges, lvl); }
-      if (cloud.cardReviews && typeof cloud.cardReviews === "object") { state.cardReviews = cloud.cardReviews; store.set("cardReviews", cloud.cardReviews, lvl); }
-      if (cloud.notes && typeof cloud.notes === "object") { state.notes = cloud.notes; store.set("notes", cloud.notes, lvl); }
-      if (Array.isArray(cloud.examHistory)) { state.examHistory = cloud.examHistory; store.set("examHistory", cloud.examHistory, lvl); }
-      if (typeof cloud.examDate === "string") { state.examDate = cloud.examDate; store.set("examDate", cloud.examDate, lvl); }
+      if (Array.isArray(cloud.read)) store.set("read", cloud.read, lvl);
+      if (cloud.best !== undefined) store.set("best", cloud.best, lvl);
+      if (typeof cloud.attempts === "number") store.set("attempts", cloud.attempts, lvl);
+      if (Array.isArray(cloud.wrongs)) store.set("wrongs", cloud.wrongs, lvl);
+      if (Array.isArray(cloud.exDone)) store.set("exDone", cloud.exDone, lvl);
+      if (Array.isArray(cloud.badges)) store.set("badges", cloud.badges, lvl);
+      if (cloud.cardReviews && typeof cloud.cardReviews === "object") store.set("cardReviews", cloud.cardReviews, lvl);
+      if (cloud.notes && typeof cloud.notes === "object") store.set("notes", cloud.notes, lvl);
+      if (Array.isArray(cloud.examHistory)) store.set("examHistory", cloud.examHistory, lvl);
+      if (typeof cloud.examDate === "string") store.set("examDate", cloud.examDate, lvl);
     } finally {
       isPullingCloud = false;
     }
+  };
+
+  const pullCloudProgress = async (lvl = currentLevelId) => {
+    if (!window.AUTH || !window.AUTH.getUser()) return;
+    const cloud = await window.AUTH.syncLoad(lvl);
+    if (cloud) {
+      applyCloudObject(cloud, lvl);
+      if (lvl === currentLevelId) state = loadLevelState();
+    }
+    render();
+  };
+
+  const pullAllCloudProgress = async () => {
+    if (!window.AUTH || !window.AUTH.getUser()) return;
+    const all = await window.AUTH.syncLoadAll();
+    Object.entries(all).forEach(([lvl, cloud]) => applyCloudObject(cloud, lvl));
+    state = loadLevelState();
+    checkStreak();
     render();
   };
 
@@ -4578,6 +4598,10 @@
      ============================================================ */
   function viewDashboard() {
     checkBadges(true);
+    const user = (window.AUTH && window.AUTH.getUser()) || null;
+    const displayName = (user && (user.fullName || user.email)) || "Étudiant";
+    const isPremium = !!(user && user.plan === "premium");
+    const notesCount = state.notes ? Object.keys(state.notes).length : 0;
     const unlockedCount = state.badges ? state.badges.size : 0;
     const totalBadges = (C.badges || []).length;
     const streakDays = (state.streak && state.streak.count) || 0;
@@ -4590,9 +4614,9 @@
         <div class="page-head fade-in">
           <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:16px">
             <div>
-              <span class="eyebrow">Mon Espace de Révision · ${esc(C.short)}</span>
-              <h1>Tableau de bord — ${esc(C.title)}</h1>
-              <p>Suivez vos compétences, trophées débloqués, régularité et exportez vos examens blancs d'entraînement.</p>
+              <span class="eyebrow">Espace Personnel · ${esc(C.short)}</span>
+              <h1>Bonjour, ${esc(displayName)}</h1>
+              <p>Tableau de bord de <strong>${esc(C.title)}</strong> : votre progression est synchronisée sur votre compte personnel.</p>
             </div>
             <div style="display:flex;gap:10px;flex-wrap:wrap">
               ${readCount >= totalChapters && bestPct >= 80 ? `
@@ -4613,6 +4637,49 @@
                 Nouveau tirage
               </button>
             </div>
+          </div>
+        </div>
+
+        <!-- Carte Profil Étudiant & Synchronisation Cloud -->
+        ${user ? `
+        <div class="panel fade-in" style="margin-bottom:24px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:16px">
+          <div style="display:flex;align-items:center;gap:14px;min-width:0">
+            <div style="width:48px;height:48px;border-radius:14px;background:var(--brand-grad);color:#fff;display:grid;place-items:center;font-family:var(--serif);font-size:20px;font-weight:700;flex-shrink:0">
+              ${esc(displayName.charAt(0).toUpperCase())}
+            </div>
+            <div style="min-width:0">
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+                <strong style="font-size:16px;color:var(--fg)">${esc(displayName)}</strong>
+                <span class="pill ${isPremium ? 'ok' : 'brand'}" style="font-size:11px;font-weight:700">${isPremium ? 'Accès Premium' : 'Compte Gratuit'}</span>
+                <span class="pill" style="font-size:11px;background:var(--ok-soft);color:var(--ok)">Cloud synchronisé</span>
+              </div>
+              <small style="color:var(--muted);display:block;margin-top:2px;overflow:hidden;text-overflow:ellipsis">${esc(user.email)} · ${notesCount} note${notesCount > 1 ? 's' : ''} personnelle${notesCount > 1 ? 's' : ''} sur ce niveau</small>
+            </div>
+          </div>
+          <form id="formProfileName" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+            <input class="input" id="profileNameInput" type="text" value="${esc(user.fullName || "")}" placeholder="Nom & Prénom(s)" style="height:38px;width:200px;font-size:13.5px" data-clarity-mask="true">
+            <button class="btn btn-outline btn-sm" id="btnSaveProfile" type="submit">Enregistrer le nom</button>
+          </form>
+        </div>` : ''}
+
+        <!-- Vue globale des 3 années de l'utilisateur -->
+        <div class="panel fade-in" style="margin-bottom:24px">
+          <h2 style="margin:0 0 12px 0;font-size:18px">Votre parcours sur les 3 années</h2>
+          <div class="level-cards-grid" style="margin-top:0">
+            ${LEVEL_ORDER.map((lvlId) => {
+              const lvl = LEVELS_MAP[lvlId];
+              const st = getLevelStats(lvlId);
+              const isCur = lvlId === currentLevelId;
+              return `
+                <button class="level-card ${isCur ? "active" : ""}" type="button" data-dash-level="${lvlId}">
+                  <div class="level-card-top">
+                    <span class="pill ${isCur ? "brand" : ""}">${esc(lvl.short)}</span>
+                    <span style="font-size:12px;font-weight:600;color:var(--muted)">${st.read}/${st.total} ch. · Quiz ${st.best ? st.best.pct + " %" : "—"}</span>
+                  </div>
+                  <strong style="font-size:15px;color:var(--fg)">${esc(lvl.title)}</strong>
+                  <div class="level-card-bar"><i style="width:${st.pct}%"></i></div>
+                </button>`;
+            }).join("")}
           </div>
         </div>
 
@@ -4938,11 +5005,53 @@
       reader.readAsText(file);
     });
 
-    // Réinitialisation
+    // Modification du nom de profil (Supabase)
+    const formProfile = $("#formProfileName");
+    if (formProfile && window.AUTH && window.AUTH.updateProfileName) {
+      formProfile.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const btn = $("#btnSaveProfile");
+        const val = $("#profileNameInput").value;
+        btn.disabled = true;
+        const res = await window.AUTH.updateProfileName(val);
+        btn.disabled = false;
+        if (res.ok) {
+          toast("Nom du profil mis à jour !");
+          viewDashboard();
+        } else {
+          toast(res.error || "Impossible de mettre à jour le profil.");
+        }
+      });
+    }
+
+    // Bascule rapide de niveau depuis le dashboard
+    $$("[data-dash-level]", app).forEach((btn) => {
+      btn.addEventListener("click", () => {
+        switchLevel(btn.dataset.dashLevel);
+        pullCloudProgress(currentLevelId);
+      });
+    });
+
+    // Réinitialisation (uniquement la progression du niveau actif de cet utilisateur)
     $("#btn-reset-data").addEventListener("click", () => {
-      if (confirm("Êtes-vous sûr de vouloir réinitialiser toutes vos données de progression ?")) {
-        localStorage.clear();
-        location.reload();
+      if (confirm(`Réinitialiser votre progression pour ${C.short} (${C.title}) ?`)) {
+        state = {
+          read: new Set(), best: null, attempts: 0, wrongs: [],
+          exDone: new Set(), badges: new Set(), streak: state.streak,
+          cardReviews: {}, notes: {}, examHistory: [], examDate: ""
+        };
+        store.set("read", []);
+        store.set("best", null);
+        store.set("attempts", 0);
+        store.set("wrongs", []);
+        store.set("exDone", []);
+        store.set("badges", []);
+        store.set("cardReviews", {});
+        store.set("notes", {});
+        store.set("examHistory", []);
+        store.set("examDate", "");
+        toast("Progression réinitialisée pour " + C.short + ".");
+        viewDashboard();
       }
     });
 
@@ -5032,10 +5141,15 @@
   });
   syncLevelUI();
 
-  // Synchronisation automatique dès qu'un utilisateur se connecte via Supabase
+  // Synchronisation automatique dès qu'un utilisateur se connecte ou change de compte
   if (window.AUTH && typeof window.AUTH.onAuthChange === "function") {
     window.AUTH.onAuthChange((user) => {
-      if (user) pullCloudProgress(currentLevelId);
+      state = loadLevelState();
+      if (user) {
+        pullAllCloudProgress();
+      } else {
+        render();
+      }
     });
   }
 
