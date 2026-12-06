@@ -8,6 +8,7 @@ use App\Http\Controllers\Api\V1\FicheController;
 use App\Http\Controllers\Api\V1\GlossaryTermController;
 use App\Http\Controllers\Api\V1\HealthController;
 use App\Http\Controllers\Api\V1\LevelBundleController;
+use App\Http\Controllers\Api\V1\MediaController;
 use App\Http\Controllers\Api\V1\QuizController;
 use App\Http\Controllers\Api\V1\QuizQuestionController;
 use App\Http\Resources\Api\V1\UserResource;
@@ -39,6 +40,7 @@ Route::prefix('v1')->group(function (): void {
     Route::get('/fiches', [FicheController::class, 'index'])->name('api.v1.fiches.index');
     Route::get('/fiches/{slug}', [FicheController::class, 'showBySlug'])->name('api.v1.fiches.show');
     Route::get('/fiches/{slug}/media/{media}', [FicheController::class, 'downloadMedia'])->name('api.v1.fiches.media.download');
+    Route::get('/media/{media}', [MediaController::class, 'download'])->name('api.v1.media.download');
     Route::get('/glossary', [GlossaryTermController::class, 'index'])->name('api.v1.glossary.index');
     Route::get('/glossary-terms', [GlossaryTermController::class, 'index'])->name('api.v1.glossary-terms.index');
     Route::get('/glossary-terms/{glossaryTerm}', [GlossaryTermController::class, 'show'])->name('api.v1.glossary-terms.show');
@@ -147,6 +149,13 @@ Route::prefix('v1')->group(function (): void {
             Route::patch('/glossary-terms/{glossaryTerm}', [GlossaryTermController::class, 'update'])->middleware('permission:glossaire.update');
             Route::post('/glossary-terms/{glossaryTerm}/publish', [GlossaryTermController::class, 'togglePublish'])->middleware('permission:glossaire.update')->name('api.v1.admin.glossary-terms.publish');
             Route::delete('/glossary-terms/{glossaryTerm}', [GlossaryTermController::class, 'destroy'])->middleware('permission:glossaire.delete');
+
+            // Bibliothèque Médias centralisée (permission: media.manage)
+            Route::get('/media', [MediaController::class, 'index'])->middleware('permission:media.manage')->name('api.v1.admin.media.index');
+            Route::post('/media', [MediaController::class, 'store'])->middleware('permission:media.manage')->name('api.v1.admin.media.store');
+            Route::get('/media/{media}', [MediaController::class, 'show'])->middleware('permission:media.manage')->name('api.v1.admin.media.show');
+            Route::patch('/media/{media}/attach', [MediaController::class, 'attach'])->middleware('permission:media.manage')->name('api.v1.admin.media.attach');
+            Route::delete('/media/{media}', [MediaController::class, 'destroy'])->middleware('permission:media.manage')->name('api.v1.admin.media.destroy');
 
             // Utilisateurs (permission: users.manage)
             Route::get('/users', static fn (): JsonResponse => response()->json([

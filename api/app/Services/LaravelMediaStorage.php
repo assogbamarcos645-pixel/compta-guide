@@ -11,10 +11,22 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class LaravelMediaStorage implements MediaStorageInterface
 {
+    /**
+     * Extension physique strictement dérivée du MIME réel (jamais du nom client).
+     */
+    private const MIME_TO_EXTENSION = [
+        'application/pdf' => 'pdf',
+        'image/png' => 'png',
+        'image/jpeg' => 'jpg',
+        'image/webp' => 'webp',
+    ];
+
     public function store(UploadedFile $file, string $directory, string $visibility = 'private'): array
     {
         $disk = (string) config('filesystems.media_disk', config('filesystems.default', 'local'));
-        $ext = strtolower($file->getClientOriginalExtension() ?: $file->guessExtension() ?: 'bin');
+        $mime = (string) ($file->getMimeType() ?: $file->getClientMimeType() ?: 'application/octet-stream');
+        $ext = self::MIME_TO_EXTENSION[$mime] ?? strtolower($file->guessExtension() ?: 'bin');
+
         $filename = Str::uuid()->toString().'.'.$ext;
         $cleanDir = trim($directory, '/');
 
@@ -25,8 +37,8 @@ class LaravelMediaStorage implements MediaStorageInterface
         return [
             'disk' => $disk,
             'path' => (string) $path,
-            'original_name' => $file->getClientOriginalName(),
-            'mime_type' => (string) ($file->getClientMimeType() ?: $file->getMimeType() ?: 'application/octet-stream'),
+            'original_name' => $this->sanitizeDisplayName($file->getClientOriginalName(), $ext),
+            'mime_type' => $mime,
             'size_bytes' => (int) ($file->getSize() ?: 0),
         ];
     }
@@ -42,6 +54,21 @@ class LaravelMediaStorage implements MediaStorageInterface
     {
         return Storage::disk($media->disk)->download($media->path, $media->original_name, [
             'Content-Type' => $media->mime_type,
+            'X-Content-Type-Options' => 'nosniff',
         ]);
+    }
+
+    private function sanitizeDisplayName(string $rawName, string $fallbackExt): string
+    {
+        $base = basename(str_replace('\\', '/', $rawName));
+        $base = preg_replace('/[\x00-\x1F\x7F]+/', '', $base) ?? '';
+        $base = preg_replace('/[^A-Za-z0-9._ -]/', '_', $base) ?? '';
+        $base = trim($base, " .\t\n\r\0\x0B");
+
+        if ($base === '') {
+            return 'document.'.$fallbackExt;
+        }
+
+        return mb_substr($base, 0, 120);
     }
 }
