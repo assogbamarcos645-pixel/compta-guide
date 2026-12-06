@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="bgGrad" x1="6" y1="4" x2="58" y2="60" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#4f46e5"/>
+      <stop offset="52%" stop-color="#667eea"/>
+      <stop offset="100%" stop-color="#764ba2"/>
+    </linearGradient>
+    <linearGradient id="goldGrad" x1="12" y1="12" x2="52" y2="52" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#fcd34d"/>
+      <stop offset="100%" stop-color="#f59e0b"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Fond squircle dégradé indigo-violet -->
+  <rect x="2" y="2" width="60" height="60" rx="16" fill="url(#bgGrad)"/>
+  <!-- Cadre intérieur doré subtil -->
+  <rect x="4.5" y="4.5" width="55" height="55" rx="13.5" stroke="url(#goldGrad)" stroke-opacity="0.55" stroke-width="1.5"/>
+
+  <!-- Barre dorée supérieure (symbole d'équilibre) -->
+  <rect x="14" y="15" width="36" height="4.5" rx="2.25" fill="url(#goldGrad)"/>
+
+  <!-- Compte en T principal (blanc net) -->
+  <path d="M16 23.5H48" stroke="#ffffff" stroke-width="4" stroke-linecap="round"/>
+  <path d="M32 23.5V49" stroke="#ffffff" stroke-width="4" stroke-linecap="round"/>
+
+  <!-- Lignes symétriques Débit (gauche) / Crédit (droite) -->
+  <path d="M17.5 32.5H26.5M17.5 39.5H24.5" stroke="#ffffff" stroke-opacity="0.88" stroke-width="2.6" stroke-linecap="round"/>
+  <path d="M37.5 32.5H46.5M39.5 39.5H46.5" stroke="#ffffff" stroke-opacity="0.88" stroke-width="2.6" stroke-linecap="round"/>
+
+  <!-- Point d'équilibre final Débit = Crédit -->
+  <circle cx="32" cy="49" r="3" fill="url(#goldGrad)"/>
+</svg>
