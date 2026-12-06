@@ -1,4 +1,4 @@
-const CACHE_NAME = 'compta-admin-v2';
+const CACHE_NAME = 'compta-admin-v3';
 const ASSETS = [
   './',
   './index.html',

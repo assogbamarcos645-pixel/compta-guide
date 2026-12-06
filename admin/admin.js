@@ -155,6 +155,44 @@
       </div>`;
   };
 
+  /* Composants réutilisables : erreurs de formulaire, sections pliables, taxonomie */
+  function setFormErrors(form, errorsMap) {
+    $$(".field-err", form).forEach((el) => { el.textContent = ""; el.hidden = true; });
+    $$(".input-invalid", form).forEach((el) => el.classList.remove("input-invalid"));
+    Object.entries(errorsMap || {}).forEach(([field, msgs]) => {
+      const msg = Array.isArray(msgs) ? msgs[0] : String(msgs);
+      const errEl = $(`[data-err="${field}"]`, form);
+      const inp = $(`[name="${field}"]`, form);
+      if (errEl) { errEl.textContent = msg; errEl.hidden = false; }
+      if (inp) inp.classList.add("input-invalid");
+    });
+  }
+
+  function formSection(title, badge, bodyHtml, open = true) {
+    return `
+      <details class="form-section" ${open ? "open" : ""}>
+        <summary>
+          <span>${esc(title)}</span>
+          ${badge ? `<span class="pill">${esc(badge)}</span>` : ""}
+        </summary>
+        <div class="form-section-body">${bodyHtml}</div>
+      </details>`;
+  }
+
+  let taxonomyCache = null;
+  async function loadTaxonomy() {
+    if (taxonomyCache) return taxonomyCache;
+    const [lvlRes, catRes] = await Promise.all([
+      apiRequest("/levels", { auth: false }),
+      apiRequest("/categories", { auth: false })
+    ]);
+    taxonomyCache = {
+      levels: (lvlRes.ok && Array.isArray(lvlRes.data)) ? lvlRes.data : [],
+      categories: (catRes.ok && Array.isArray(catRes.data)) ? catRes.data : []
+    };
+    return taxonomyCache;
+  }
+
   /* ── Tiroir mobile & Navigation ─────────────────────────── */
   const setDrawer = (open) => {
     $("#sidebar").classList.toggle("open", open);
@@ -730,17 +768,17 @@
   }
 
   /* ============================================================
-     ÉCRAN 4 : EXERCICES
+     ÉCRAN 4 : EXERCICES (CRUD complet, sections pliables, aperçu)
      ============================================================ */
-  function screenExercises(root) {
-    let page = 1, q = "", levelId = "l1", editing = null;
+  async function screenExercises(root) {
+    let page = 1, q = "", levelId = "l1", catSlug = "", typeFilter = "", statusFilter = "", editing = null;
     root.innerHTML = `
       <div class="page-head">
-        <div><span class="eyebrow">Pédagogie</span><h1>Exercices</h1></div>
+        <div><span class="eyebrow">Pédagogie</span><h1>Exercices</h1><p>Gérez les énoncés, corrections privées/publiques et statuts.</p></div>
         <div class="page-actions"><button class="btn btn-primary" id="btnNew" type="button">Nouvel exercice</button></div>
       </div>
       <div class="split-layout">
-        <div class="panel" id="formPanel"></div>
+        <div class="panel" id="formPanel">${renderLoading(2)}</div>
         <div>
           <div class="filter-bar">
             <input class="input" id="fSearch" type="search" placeholder="Rechercher un exercice..." />
@@ -749,54 +787,121 @@
               <option value="l2">2e année (L2)</option>
               <option value="l3">3e année (L3)</option>
             </select>
+            <select class="input" id="fCategory"><option value="">Toutes catégories</option></select>
+            <select class="input" id="fType">
+              <option value="">Tous les types</option>
+              <option value="journal">Journal</option>
+              <option value="facture">Facture</option>
+              <option value="compte">Compte</option>
+              <option value="bilan">Bilan</option>
+            </select>
+            <select class="input" id="fStatus">
+              <option value="">Tous statuts</option>
+              <option value="published">Publiés</option>
+              <option value="draft">Brouillons</option>
+              <option value="archived">Archivés</option>
+            </select>
           </div>
-          <div id="listBox"></div>
+          <div id="listBox">${renderLoading(3)}</div>
         </div>
       </div>`;
 
+    const { categories } = await loadTaxonomy();
+    if (!root.isConnected) return;
+    const fCat = $("#fCategory", root);
+    if (fCat) fCat.innerHTML = `<option value="">Toutes catégories</option>` + categories.map((c) => `<option value="${esc(c.slug)}">${esc(c.name)}</option>`).join("");
+
     const drawForm = () => {
+      const panel = $("#formPanel", root);
+      if (!panel) return;
       const ex = editing;
-      $("#formPanel", root).innerHTML = `
-        <h2>${ex ? "Modifier l'exercice" : "Créer un exercice"}</h2>
-        <form id="crudForm" class="stack">
-          <div class="field"><label for="iTitle">Titre</label><input class="input" id="iTitle" required value="${esc(ex ? ex.title : "")}" /></div>
-          <div class="form-row">
-            <div class="field"><label for="iType">Type</label>
-              <select class="input" id="iType">
-                ${["journal", "bilan", "compte", "facture"].map((t) => `<option value="${t}" ${ex && ex.type === t ? "selected" : ""}>${t}</option>`).join("")}
-              </select>
-            </div>
-            <div class="field"><label for="iDiff">Difficulté</label><input class="input" id="iDiff" value="${esc(ex ? ex.difficulty : "Intermédiaire")}" /></div>
+      const sec1 = `
+        <div class="field">
+          <label for="iTitle">Titre de l'exercice *</label>
+          <input class="input" id="iTitle" name="title" required value="${esc(ex ? ex.title : "")}" placeholder="Ex : Facture avec remise et escompte" />
+          <span class="field-err" data-err="title" hidden></span>
+        </div>
+        <div class="form-row">
+          <div class="field"><label for="iType">Type *</label>
+            <select class="input" id="iType" name="type">
+              ${["journal", "bilan", "compte", "facture"].map((t) => `<option value="${t}" ${ex && ex.type === t ? "selected" : ""}>${t}</option>`).join("")}
+            </select>
           </div>
-          <div class="field"><label for="iStmt">Énoncé (HTML ou texte)</label><textarea class="input" id="iStmt">${esc(ex ? ex.statement_html : "")}</textarea></div>
-          <div class="field"><label for="iCorr">Correction</label><textarea class="input" id="iCorr">${esc(ex ? ex.correction_html : "")}</textarea></div>
-          <label class="check-label"><input type="checkbox" id="iCorrPub" ${ex && ex.correction_public ? "checked" : ""} /> Rendre la correction publique</label>
-          <label class="check-label"><input type="checkbox" id="iPub" ${!ex || ex.published ? "checked" : ""} /> Publié</label>
-          <div class="page-actions">
-            <button class="btn btn-primary" type="submit">${ex ? "Enregistrer" : "Créer"}</button>
-            ${ex ? `<button class="btn btn-outline" type="button" id="btnCancel">Annuler</button>` : ""}
+          <div class="field"><label for="iDiff">Difficulté</label><input class="input" id="iDiff" name="difficulty" value="${esc(ex ? ex.difficulty : "Intermédiaire")}" /></div>
+        </div>
+        <div class="form-row">
+          <div class="field"><label for="iCat">Catégorie</label>
+            <select class="input" id="iCat" name="category_id">
+              <option value="">Sans catégorie</option>
+              ${categories.map((c) => `<option value="${esc(c.id)}" ${ex && ex.category_id === c.id ? "selected" : ""}>${esc(c.name)}</option>`).join("")}
+            </select>
+          </div>
+          <div class="field"><label for="iPos">Ordre</label><input class="input" id="iPos" type="number" min="0" value="${ex ? ex.position : 0}" /></div>
+        </div>`;
+
+      const sec2 = `
+        <div class="field"><label for="iStmt">Énoncé (HTML ou texte)</label><textarea class="input" id="iStmt" name="statement_html" rows="4">${esc(ex ? ex.statement_html : "")}</textarea></div>
+        <div class="field"><label for="iCorr">Correction pédagogique</label><textarea class="input" id="iCorr" name="correction_html" rows="4">${esc(ex ? ex.correction_html : "")}</textarea></div>
+        <label class="check-label"><input type="checkbox" id="iCorrPub" ${ex && ex.correction_public ? "checked" : ""} /> Rendre la correction visible côté public</label>`;
+
+      const sec3 = `
+        <div class="field"><label for="iStatus">Statut de publication</label>
+          <select class="input" id="iStatus" name="status">
+            <option value="draft" ${!ex || ex.status === "draft" ? "selected" : ""}>Brouillon</option>
+            <option value="published" ${ex && ex.status === "published" ? "selected" : ""}>Publié</option>
+            <option value="archived" ${ex && ex.status === "archived" ? "selected" : ""}>Archivé</option>
+          </select>
+        </div>`;
+
+      panel.innerHTML = `
+        <h2>${ex ? "Modifier l'exercice" : "Créer un exercice"}</h2>
+        <form id="crudForm" class="stack" novalidate>
+          ${formSection("1. Informations générales", "Requis", sec1, true)}
+          ${formSection("2. Énoncé & Correction", ex && ex.correction_public ? "Correction publique" : "Correction privée", sec2, true)}
+          ${formSection("3. Statut & Publication", "", sec3, false)}
+          <div class="page-actions sticky-actions">
+            <button class="btn btn-primary" id="btnExSubmit" type="submit">${ex ? "Enregistrer" : "Créer l'exercice"}</button>
+            ${ex ? `<button class="btn btn-ghost" type="button" id="btnCancel">Annuler</button>` : ""}
           </div>
         </form>`;
-      $("#crudForm", root).addEventListener("submit", async (e) => {
+
+      const form = $("#crudForm", panel);
+      form.addEventListener("submit", async (e) => {
         e.preventDefault();
+        const title = $("#iTitle", form).value.trim();
+        if (title.length < 3) {
+          setFormErrors(form, { title: "Le titre doit contenir au moins 3 caractères." });
+          toast("Veuillez corriger les champs signalés.", "err");
+          return;
+        }
+        setFormErrors(form, {});
         const payload = {
           level_id: levelId,
-          title: $("#iTitle", root).value,
-          type: $("#iType", root).value,
-          difficulty: $("#iDiff", root).value,
-          statement_html: $("#iStmt", root).value,
-          correction_html: $("#iCorr", root).value,
-          correction_public: $("#iCorrPub", root).checked,
-          published: $("#iPub", root).checked
+          category_id: $("#iCat", form).value || null,
+          title,
+          type: $("#iType", form).value,
+          difficulty: $("#iDiff", form).value.trim() || "Intermédiaire",
+          position: Number($("#iPos", form).value) || 0,
+          statement_html: $("#iStmt", form).value,
+          correction_html: $("#iCorr", form).value,
+          correction_public: $("#iCorrPub", form).checked,
+          status: $("#iStatus", form).value
         };
+        const btn = $("#btnExSubmit", form);
+        btn.disabled = true;
         const res = ex
           ? await apiRequest(`/admin/exercises/${ex.id}`, { method: "PATCH", body: payload })
           : await apiRequest("/admin/exercises", { method: "POST", body: payload });
-        if (!res.ok) { toast(res.message, "err"); return; }
+        btn.disabled = false;
+        if (!res.ok) {
+          if (res.error && res.error.details) setFormErrors(form, res.error.details);
+          toast(res.message, "err");
+          return;
+        }
         toast(ex ? "Exercice mis à jour." : "Exercice créé.", "ok");
         editing = null; drawForm(); load();
       });
-      const cancel = $("#btnCancel", root);
+      const cancel = $("#btnCancel", panel);
       if (cancel) cancel.addEventListener("click", () => { editing = null; drawForm(); });
     };
 
@@ -806,6 +911,10 @@
       box.innerHTML = renderLoading(3);
       const params = new URLSearchParams({ level_id: levelId, page: String(page), per_page: "10" });
       if (q) params.set("q", q);
+      if (catSlug) params.set("category", catSlug);
+      if (typeFilter) params.set("type", typeFilter);
+      if (statusFilter) params.set("status", statusFilter);
+
       const res = await apiRequest(`/admin/exercises?${params.toString()}`);
       if (!box.isConnected) return;
       if (!res.ok) { box.innerHTML = renderError(res.message); const r = $("#btnRetry", box); if (r) r.addEventListener("click", load); return; }
@@ -814,18 +923,36 @@
       box.innerHTML = `<div class="item-list">${rows.map((it) => `
         <div class="item-card">
           <div class="item-head"><strong>${esc(it.title)}</strong>${statusPill(it.status)}</div>
-          <div class="item-meta">${esc(it.type)} · ${esc(it.difficulty)} · Correction : ${it.correction_public ? "Publique" : "Masquée"}</div>
+          <div class="item-meta">${esc(it.type)} · ${esc(it.difficulty)}${it.category ? " · " + esc(it.category.name) : ""} · Correction : ${it.correction_public ? "Publique" : "Privée"}</div>
           <div class="item-actions">
+            <button class="btn btn-outline btn-sm" data-preview="${it.id}">Aperçu</button>
             <button class="btn btn-outline btn-sm" data-edit="${it.id}">Modifier</button>
-            ${it.status !== "published" ? `<button class="btn btn-outline btn-sm" data-pub="${it.id}">Publier</button>` : ""}
+            ${it.status !== "published"
+              ? `<button class="btn btn-outline btn-sm" data-pub="${it.id}">Publier</button>`
+              : `<button class="btn btn-outline btn-sm" data-unpub="${it.id}">Dépublier</button>`}
             <button class="btn btn-ghost btn-sm" style="color:var(--bad)" data-del="${it.id}">Supprimer</button>
           </div>
         </div>`).join("")}</div>${renderPager(res.meta)}`;
 
+      $$("[data-preview]", box).forEach((b) => b.addEventListener("click", () => {
+        const it = rows.find((x) => x.id === b.dataset.preview);
+        if (!it) return;
+        openPreview("Aperçu de l'exercice", it.title, `
+          <div class="preview-meta">${statusPill(it.status)}<span class="pill pill-brand">${esc(it.type)}</span><span class="pill">${esc(it.difficulty)}</span><span class="pill ${it.correction_public ? "pill-ok" : "pill-warn"}">${it.correction_public ? "Correction publique" : "Correction privée"}</span></div>
+          <strong>Énoncé</strong>
+          <div class="preview-prose">${it.statement_html || "<p><em>Aucun énoncé.</em></p>"}</div>
+          <strong style="display:block;margin-top:12px">Correction</strong>
+          <div class="preview-prose">${it.correction_html || "<p><em>Aucune correction.</em></p>"}</div>`);
+      }));
       $$("[data-edit]", box).forEach((b) => b.addEventListener("click", () => { editing = rows.find((x) => x.id === b.dataset.edit); drawForm(); window.scrollTo({ top: 0, behavior: "smooth" }); }));
       $$("[data-pub]", box).forEach((b) => b.addEventListener("click", async () => {
         const r = await apiRequest(`/admin/exercises/${b.dataset.pub}/publish`, { method: "POST" });
         toast(r.ok ? "Exercice publié." : r.message, r.ok ? "ok" : "err");
+        if (r.ok) load();
+      }));
+      $$("[data-unpub]", box).forEach((b) => b.addEventListener("click", async () => {
+        const r = await apiRequest(`/admin/exercises/${b.dataset.unpub}`, { method: "PATCH", body: { status: "draft" } });
+        toast(r.ok ? "Exercice passé en brouillon." : r.message, r.ok ? "ok" : "err");
         if (r.ok) load();
       }));
       $$("[data-del]", box).forEach((b) => b.addEventListener("click", async () => {
@@ -837,106 +964,418 @@
       $$("[data-page]", box).forEach((b) => b.addEventListener("click", () => { page = Number(b.dataset.page); load(); }));
     };
 
-    $("#btnNew", root).addEventListener("click", () => { editing = null; drawForm(); });
+    $("#btnNew", root).addEventListener("click", () => { editing = null; drawForm(); window.scrollTo({ top: 0, behavior: "smooth" }); });
     $("#fSearch", root).addEventListener("input", (e) => { q = e.target.value.trim(); page = 1; load(); });
     $("#fLevel", root).addEventListener("change", (e) => { levelId = e.target.value; page = 1; load(); });
+    if (fCat) fCat.addEventListener("change", (e) => { catSlug = e.target.value; page = 1; load(); });
+    $("#fType", root).addEventListener("change", (e) => { typeFilter = e.target.value; page = 1; load(); });
+    $("#fStatus", root).addEventListener("change", (e) => { statusFilter = e.target.value; page = 1; load(); });
     drawForm(); load();
   }
 
   /* ============================================================
-     ÉCRAN 5 : QUIZ (Quiz -> Questions -> Réponses)
+     ÉCRAN 5 : QUIZ + GESTION QUESTIONS, RÉPONSES & RÉORGANISATION
      ============================================================ */
   function screenQuizzes(root) {
-    let page = 1, q = "", editing = null;
-    root.innerHTML = `
-      <div class="page-head">
-        <div><span class="eyebrow">Évaluation</span><h1>Quiz</h1></div>
-        <div class="page-actions"><button class="btn btn-primary" id="btnNew" type="button">Nouveau quiz</button></div>
-      </div>
-      <div class="split-layout">
-        <div class="panel" id="formPanel"></div>
-        <div>
-          <div class="filter-bar"><input class="input" id="fSearch" type="search" placeholder="Rechercher un quiz..." /></div>
-          <div id="listBox"></div>
+    let page = 1, q = "", statusFilter = "", editingQuiz = null;
+    let activeQuizId = null;
+
+    const renderQuizListScreen = () => {
+      root.innerHTML = `
+        <div class="page-head">
+          <div><span class="eyebrow">Évaluation</span><h1>Quiz & Questions</h1><p>Créez vos quiz, ajoutez questions/réponses et réorganisez l'ordre.</p></div>
+          <div class="page-actions"><button class="btn btn-primary" id="btnNew" type="button">Nouveau quiz</button></div>
         </div>
-      </div>`;
-
-    const drawForm = () => {
-      const qz = editing;
-      $("#formPanel", root).innerHTML = `
-        <h2>${qz ? "Modifier le quiz" : "Créer un quiz"}</h2>
-        <form id="crudForm" class="stack">
-          <div class="field"><label for="iTitle">Titre</label><input class="input" id="iTitle" required value="${esc(qz ? qz.title : "")}" placeholder="Ex : Quiz TVA & Facturation" /></div>
-          <div class="form-row">
-            <div class="field"><label for="iDur">Durée (min)</label><input class="input" id="iDur" type="number" min="1" value="${qz ? qz.duration_minutes : 20}" /></div>
-            <div class="field"><label for="iPass">Seuil réussite (%)</label><input class="input" id="iPass" type="number" min="0" max="100" value="${qz ? qz.passing_score : 60}" /></div>
+        <div class="split-layout">
+          <div class="panel" id="formPanel"></div>
+          <div>
+            <div class="filter-bar">
+              <input class="input" id="fSearch" type="search" placeholder="Rechercher un quiz..." value="${esc(q)}" />
+              <select class="input" id="fStatus">
+                <option value="" ${statusFilter === "" ? "selected" : ""}>Tous les statuts</option>
+                <option value="published" ${statusFilter === "published" ? "selected" : ""}>Publiés</option>
+                <option value="draft" ${statusFilter === "draft" ? "selected" : ""}>Brouillons</option>
+                <option value="archived" ${statusFilter === "archived" ? "selected" : ""}>Archivés</option>
+              </select>
+            </div>
+            <div id="listBox"></div>
           </div>
-          <div class="field"><label for="iDesc">Description</label><textarea class="input" id="iDesc">${esc(qz ? qz.description : "")}</textarea></div>
+        </div>`;
+
+      const drawForm = () => {
+        const qz = editingQuiz;
+        const panel = $("#formPanel", root);
+        if (!panel) return;
+        panel.innerHTML = `
+          <h2>${qz ? "Modifier le quiz" : "Créer un quiz"}</h2>
+          <form id="crudForm" class="stack" novalidate>
+            <div class="field">
+              <label for="iTitle">Titre du quiz *</label>
+              <input class="input" id="iTitle" name="title" required value="${esc(qz ? qz.title : "")}" placeholder="Ex : Quiz TVA & Facturation" />
+              <span class="field-err" data-err="title" hidden></span>
+            </div>
+            <div class="form-row">
+              <div class="field"><label for="iDur">Durée (min)</label><input class="input" id="iDur" name="duration_minutes" type="number" min="1" value="${qz ? qz.duration_minutes : 20}" /></div>
+              <div class="field"><label for="iPass">Seuil réussite (%)</label><input class="input" id="iPass" name="passing_score" type="number" min="0" max="100" value="${qz ? qz.passing_score : 60}" /></div>
+            </div>
+            <div class="field"><label for="iDesc">Description</label><textarea class="input" id="iDesc" name="description">${esc(qz ? qz.description : "")}</textarea></div>
+            <div class="page-actions">
+              <button class="btn btn-primary" id="btnQuizSubmit" type="submit">${qz ? "Enregistrer" : "Créer le quiz"}</button>
+              ${qz ? `<button class="btn btn-ghost" type="button" id="btnCancel">Annuler</button>` : ""}
+            </div>
+          </form>`;
+
+        const form = $("#crudForm", panel);
+        form.addEventListener("submit", async (e) => {
+          e.preventDefault();
+          const title = $("#iTitle", form).value.trim();
+          if (title.length < 3) {
+            setFormErrors(form, { title: "Le titre doit contenir au moins 3 caractères." });
+            return;
+          }
+          setFormErrors(form, {});
+          const payload = {
+            title,
+            duration_minutes: Number($("#iDur", form).value) || 20,
+            passing_score: Number($("#iPass", form).value) || 60,
+            description: $("#iDesc", form).value.trim()
+          };
+          const btn = $("#btnQuizSubmit", form);
+          btn.disabled = true;
+          const res = qz
+            ? await apiRequest(`/admin/quizzes/${qz.id}`, { method: "PATCH", body: payload })
+            : await apiRequest("/admin/quizzes", { method: "POST", body: payload });
+          btn.disabled = false;
+          if (!res.ok) {
+            if (res.error && res.error.details) setFormErrors(form, res.error.details);
+            toast(res.message, "err");
+            return;
+          }
+          toast(qz ? "Quiz mis à jour." : "Quiz créé.", "ok");
+          editingQuiz = null; drawForm(); load();
+        });
+        const cancel = $("#btnCancel", panel);
+        if (cancel) cancel.addEventListener("click", () => { editingQuiz = null; drawForm(); });
+      };
+
+      const load = async () => {
+        const box = $("#listBox", root);
+        if (!box) return;
+        box.innerHTML = renderLoading(3);
+        const params = new URLSearchParams({ page: String(page), per_page: "10" });
+        if (q) params.set("q", q);
+        if (statusFilter) params.set("status", statusFilter);
+        const res = await apiRequest(`/admin/quizzes?${params.toString()}`);
+        if (!box.isConnected) return;
+        if (!res.ok) { box.innerHTML = renderError(res.message); const r = $("#btnRetry", box); if (r) r.addEventListener("click", load); return; }
+        const rows = res.data || [];
+        if (!rows.length) { box.innerHTML = renderEmpty("Aucun quiz", "Créez un quiz puis ajoutez vos questions."); return; }
+        box.innerHTML = `<div class="item-list">${rows.map((it) => `
+          <div class="item-card">
+            <div class="item-head"><strong>${esc(it.title)}</strong>${statusPill(it.status)}</div>
+            <div class="item-meta">${it.questions_count ?? 0} question(s) · ${it.duration_minutes} min · Seuil ${it.passing_score} %</div>
+            <div class="item-actions">
+              <button class="btn btn-primary btn-sm" data-manage="${it.id}">Questions (${it.questions_count ?? 0})</button>
+              <button class="btn btn-outline btn-sm" data-edit="${it.id}">Modifier</button>
+              <button class="btn btn-outline btn-sm" data-pub="${it.id}" data-ispub="${it.status === "published" ? "1" : "0"}">${it.status === "published" ? "Dépublier" : "Publier"}</button>
+              <button class="btn btn-ghost btn-sm" style="color:var(--bad)" data-del="${it.id}">Supprimer</button>
+            </div>
+          </div>`).join("")}</div>${renderPager(res.meta)}`;
+
+        $$("[data-manage]", box).forEach((b) => b.addEventListener("click", () => {
+          activeQuizId = b.dataset.manage;
+          renderQuestionsManager(activeQuizId);
+        }));
+        $$("[data-edit]", box).forEach((b) => b.addEventListener("click", () => { editingQuiz = rows.find((x) => x.id === b.dataset.edit); drawForm(); window.scrollTo({ top: 0, behavior: "smooth" }); }));
+        $$("[data-pub]", box).forEach((b) => b.addEventListener("click", async () => {
+          const nextPub = b.dataset.ispub !== "1";
+          const r = await apiRequest(`/admin/quizzes/${b.dataset.pub}/publish`, { method: "POST", body: { published: nextPub } });
+          toast(r.ok ? (nextPub ? "Quiz publié." : "Quiz dépublié.") : r.message, r.ok ? "ok" : "err");
+          if (r.ok) load();
+        }));
+        $$("[data-del]", box).forEach((b) => b.addEventListener("click", async () => {
+          if (!await confirmAction("Supprimer ce quiz ?", "Le quiz sera archivé.")) return;
+          const del = await apiRequest(`/admin/quizzes/${b.dataset.del}`, { method: "DELETE" });
+          toast(del.ok ? "Quiz archivé." : del.message, del.ok ? "ok" : "err");
+          if (del.ok) load();
+        }));
+        $$("[data-page]", box).forEach((b) => b.addEventListener("click", () => { page = Number(b.dataset.page); load(); }));
+      };
+
+      $("#btnNew", root).addEventListener("click", () => { editingQuiz = null; drawForm(); });
+      $("#fSearch", root).addEventListener("input", (e) => { q = e.target.value.trim(); page = 1; load(); });
+      $("#fStatus", root).addEventListener("change", (e) => { statusFilter = e.target.value; page = 1; load(); });
+      drawForm(); load();
+    };
+
+    /* Sous-écran mobile-first : Questions, Réponses & Réorganisation */
+    const renderQuestionsManager = async (quizId) => {
+      let quizData = null;
+      let editingQuestion = null;
+      let draftAnswers = [
+        { label: "", is_correct: true },
+        { label: "", is_correct: false }
+      ];
+
+      root.innerHTML = `
+        <div class="page-head">
+          <div>
+            <span class="eyebrow">Quiz · Questions & Réponses</span>
+            <h1 id="qmTitle">Chargement du quiz...</h1>
+            <p id="qmMeta"></p>
+          </div>
           <div class="page-actions">
-            <button class="btn btn-primary" type="submit">${qz ? "Enregistrer" : "Créer"}</button>
-            ${qz ? `<button class="btn btn-outline" type="button" id="btnCancel">Annuler</button>` : ""}
+            <button class="btn btn-outline" id="btnBackQuizzes" type="button">Retour aux quiz</button>
+            <button class="btn btn-outline" id="btnToggleQuizPub" type="button">Publier</button>
           </div>
-        </form>`;
-      $("#crudForm", root).addEventListener("submit", async (e) => {
-        e.preventDefault();
-        const payload = {
-          title: $("#iTitle", root).value,
-          duration_minutes: Number($("#iDur", root).value) || 20,
-          passing_score: Number($("#iPass", root).value) || 60,
-          description: $("#iDesc", root).value
+        </div>
+        <div class="split-layout">
+          <div class="panel" id="qFormPanel">${renderLoading(2)}</div>
+          <div id="qListBox">${renderLoading(3)}</div>
+        </div>`;
+
+      $("#btnBackQuizzes", root).addEventListener("click", () => { activeQuizId = null; renderQuizListScreen(); });
+
+      const resetAnswersForType = (type) => {
+        if (type === "true_false") {
+          draftAnswers = [{ label: "Vrai", is_correct: true }, { label: "Faux", is_correct: false }];
+        } else if (type === "direct" || type === "calc") {
+          draftAnswers = [{ label: "", is_correct: true }];
+        } else {
+          draftAnswers = [{ label: "", is_correct: true }, { label: "", is_correct: false }];
+        }
+      };
+
+      const drawAnswersList = (container) => {
+        container.innerHTML = draftAnswers.map((a, idx) => `
+          <div class="answer-row" data-ans-idx="${idx}">
+            <div class="answer-row-top">
+              <label class="check-label" style="min-height:36px">
+                <input type="checkbox" data-ans-correct="${idx}" ${a.is_correct ? "checked" : ""} />
+                <span>Bonne réponse</span>
+              </label>
+              ${draftAnswers.length > 1 ? `<button class="btn btn-ghost btn-sm" type="button" style="color:var(--bad)" data-ans-rm="${idx}">Retirer</button>` : ""}
+            </div>
+            <input class="input" type="text" data-ans-label="${idx}" value="${esc(a.label)}" placeholder="Texte de la réponse ${idx + 1}" required />
+          </div>`).join("");
+
+        $$("[data-ans-label]", container).forEach((inp) => inp.addEventListener("input", () => {
+          draftAnswers[Number(inp.dataset.ansLabel)].label = inp.value;
+        }));
+        $$("[data-ans-correct]", container).forEach((chk) => chk.addEventListener("change", () => {
+          draftAnswers[Number(chk.dataset.ansCorrect)].is_correct = chk.checked;
+        }));
+        $$("[data-ans-rm]", container).forEach((btn) => btn.addEventListener("click", () => {
+          draftAnswers.splice(Number(btn.dataset.ansRm), 1);
+          drawAnswersList(container);
+        }));
+      };
+
+      const drawQuestionForm = () => {
+        const panel = $("#qFormPanel", root);
+        if (!panel) return;
+        const eq = editingQuestion;
+        const curType = eq ? eq.type : "mcq";
+
+        const secQ = `
+          <div class="form-row">
+            <div class="field">
+              <label for="qType">Type de question</label>
+              <select class="input" id="qType" name="type">
+                <option value="mcq" ${curType === "mcq" ? "selected" : ""}>QCM (choix multiple)</option>
+                <option value="true_false" ${curType === "true_false" ? "selected" : ""}>Vrai / Faux</option>
+                <option value="calc" ${curType === "calc" ? "selected" : ""}>Calcul numérique</option>
+                <option value="direct" ${curType === "direct" ? "selected" : ""}>Réponse directe</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="qPoints">Points</label>
+              <input class="input" id="qPoints" name="points" type="number" min="1" max="20" value="${eq ? eq.points : 1}" />
+            </div>
+          </div>
+          <div class="field">
+            <label for="qPrompt">Texte de la question *</label>
+            <textarea class="input" id="qPrompt" name="prompt" rows="3" required placeholder="Saisissez l'énoncé de la question...">${esc(eq ? eq.prompt : "")}</textarea>
+            <span class="field-err" data-err="prompt" hidden></span>
+          </div>
+          <div class="field">
+            <label for="qExpl">Explication pédagogique (affichée après correction)</label>
+            <textarea class="input" id="qExpl" name="explanation" rows="2">${esc(eq ? eq.explanation : "")}</textarea>
+          </div>`;
+
+        const secA = `
+          <div class="answers-list" id="answersContainer"></div>
+          <span class="field-err" data-err="answers" hidden></span>
+          <button class="btn btn-outline btn-sm" id="btnAddAnswer" type="button">+ Ajouter une réponse</button>`;
+
+        panel.innerHTML = `
+          <h2>${eq ? "Modifier la question" : "Ajouter une question"}</h2>
+          <form id="qForm" class="stack" novalidate>
+            ${formSection("1. Question", curType.toUpperCase(), secQ, true)}
+            ${formSection("2. Réponses", `${draftAnswers.length} choix`, secA, true)}
+            <div class="page-actions sticky-actions">
+              <button class="btn btn-primary" id="btnQSubmit" type="submit">${eq ? "Enregistrer la question" : "Ajouter la question"}</button>
+              ${eq ? `<button class="btn btn-ghost" type="button" id="btnQCancel">Annuler</button>` : ""}
+            </div>
+          </form>`;
+
+        const ansContainer = $("#answersContainer", panel);
+        drawAnswersList(ansContainer);
+
+        $("#qType", panel).addEventListener("change", (e) => {
+          if (!editingQuestion) {
+            resetAnswersForType(e.target.value);
+            drawAnswersList(ansContainer);
+          }
+        });
+
+        $("#btnAddAnswer", panel).addEventListener("click", () => {
+          if (draftAnswers.length >= 8) { toast("Maximum 8 réponses par question.", "err"); return; }
+          draftAnswers.push({ label: "", is_correct: false });
+          drawAnswersList(ansContainer);
+        });
+
+        const form = $("#qForm", panel);
+        form.addEventListener("submit", async (e) => {
+          e.preventDefault();
+          const prompt = $("#qPrompt", form).value.trim();
+          const cleanAnswers = draftAnswers.map((a, idx) => ({
+            label: (a.label || "").trim(),
+            is_correct: !!a.is_correct,
+            position: idx + 1
+          })).filter((a) => a.label !== "");
+
+          const clientErrs = {};
+          if (prompt.length < 3) clientErrs.prompt = "La question doit contenir au moins 3 caractères.";
+          if (!cleanAnswers.some((a) => a.is_correct)) clientErrs.answers = "Indiquez au moins une bonne réponse.";
+          if (Object.keys(clientErrs).length) {
+            setFormErrors(form, clientErrs);
+            toast("Vérifiez la question et les réponses.", "err");
+            return;
+          }
+          setFormErrors(form, {});
+
+          const payload = {
+            type: $("#qType", form).value,
+            prompt,
+            points: Number($("#qPoints", form).value) || 1,
+            explanation: $("#qExpl", form).value.trim(),
+            answers: cleanAnswers
+          };
+
+          const btn = $("#btnQSubmit", form);
+          btn.disabled = true;
+          const res = eq
+            ? await apiRequest(`/admin/quizzes/${quizId}/questions/${eq.id}`, { method: "PATCH", body: payload })
+            : await apiRequest(`/admin/quizzes/${quizId}/questions`, { method: "POST", body: payload });
+          btn.disabled = false;
+
+          if (!res.ok) {
+            if (res.error && res.error.details) setFormErrors(form, res.error.details);
+            toast(res.message, "err");
+            return;
+          }
+          toast(eq ? "Question mise à jour." : "Question ajoutée.", "ok");
+          editingQuestion = null;
+          resetAnswersForType("mcq");
+          await loadQuizDetail();
+        });
+
+        const cancel = $("#btnQCancel", panel);
+        if (cancel) cancel.addEventListener("click", () => {
+          editingQuestion = null;
+          resetAnswersForType("mcq");
+          drawQuestionForm();
+        });
+      };
+
+      const renderQuestionsList = () => {
+        const box = $("#qListBox", root);
+        if (!box || !quizData) return;
+        const questions = quizData.questions || [];
+        if (!questions.length) {
+          box.innerHTML = renderEmpty("Aucune question", "Ajoutez votre première question via le formulaire.");
+          return;
+        }
+        box.innerHTML = `<div class="item-list">${questions.map((item, idx) => `
+          <div class="item-card" data-qid="${item.id}">
+            <div class="item-head">
+              <strong>${idx + 1}. ${esc(item.prompt)}</strong>
+              <span class="pill pill-brand">${esc(item.type)} · ${item.points} pt${item.points > 1 ? "s" : ""}</span>
+            </div>
+            <div class="item-meta">
+              ${(item.answers || []).map((a) => `<span class="pill ${a.is_correct ? "pill-ok" : ""}" style="margin:2px 4px 2px 0">${a.is_correct ? "[OK] " : ""}${esc(a.label)}</span>`).join("")}
+            </div>
+            <div class="item-actions">
+              <div class="reorder-bar">
+                <button class="btn btn-outline btn-sm" data-move-up="${idx}" ${idx === 0 ? "disabled" : ""} aria-label="Monter">Monter</button>
+                <button class="btn btn-outline btn-sm" data-move-down="${idx}" ${idx === questions.length - 1 ? "disabled" : ""} aria-label="Descendre">Descendre</button>
+              </div>
+              <button class="btn btn-outline btn-sm" data-q-edit="${item.id}">Modifier</button>
+              <button class="btn btn-ghost btn-sm" style="color:var(--bad)" data-q-del="${item.id}">Supprimer</button>
+            </div>
+          </div>`).join("")}</div>`;
+
+        const reorder = async (fromIdx, toIdx) => {
+          const ids = questions.map((x) => x.id);
+          const [moved] = ids.splice(fromIdx, 1);
+          ids.splice(toIdx, 0, moved);
+          const r = await apiRequest(`/admin/quizzes/${quizId}/questions/reorder`, { method: "POST", body: { order: ids } });
+          if (!r.ok) { toast(r.message, "err"); return; }
+          toast("Ordre des questions mis à jour.", "ok");
+          quizData.questions = r.data || [];
+          renderQuestionsList();
         };
-        const res = qz
-          ? await apiRequest(`/admin/quizzes/${qz.id}`, { method: "PATCH", body: payload })
-          : await apiRequest("/admin/quizzes", { method: "POST", body: payload });
-        if (!res.ok) { toast(res.message, "err"); return; }
-        toast(qz ? "Quiz mis à jour." : "Quiz créé.", "ok");
-        editing = null; drawForm(); load();
-      });
-      const cancel = $("#btnCancel", root);
-      if (cancel) cancel.addEventListener("click", () => { editing = null; drawForm(); });
-    };
 
-    const load = async () => {
-      const box = $("#listBox", root);
-      if (!box) return;
-      box.innerHTML = renderLoading(3);
-      const params = new URLSearchParams({ page: String(page), per_page: "10" });
-      if (q) params.set("q", q);
-      const res = await apiRequest(`/admin/quizzes?${params.toString()}`);
-      if (!box.isConnected) return;
-      if (!res.ok) { box.innerHTML = renderError(res.message); const r = $("#btnRetry", box); if (r) r.addEventListener("click", load); return; }
-      const rows = res.data || [];
-      if (!rows.length) { box.innerHTML = renderEmpty("Aucun quiz", "Créez un quiz puis ajoutez vos questions."); return; }
-      box.innerHTML = `<div class="item-list">${rows.map((it) => `
-        <div class="item-card">
-          <div class="item-head"><strong>${esc(it.title)}</strong>${statusPill(it.status)}</div>
-          <div class="item-meta">${it.questions_count ?? 0} question(s) · ${it.duration_minutes} min · Seuil ${it.passing_score} %</div>
-          <div class="item-actions">
-            <button class="btn btn-outline btn-sm" data-edit="${it.id}">Modifier</button>
-            <button class="btn btn-outline btn-sm" data-pub="${it.id}" data-ispub="${it.status === "published" ? "1" : "0"}">${it.status === "published" ? "Dépublier" : "Publier"}</button>
-            <button class="btn btn-ghost btn-sm" style="color:var(--bad)" data-del="${it.id}">Supprimer</button>
-          </div>
-        </div>`).join("")}</div>${renderPager(res.meta)}`;
+        $$("[data-move-up]", box).forEach((b) => b.addEventListener("click", () => reorder(Number(b.dataset.moveUp), Number(b.dataset.moveUp) - 1)));
+        $$("[data-move-down]", box).forEach((b) => b.addEventListener("click", () => reorder(Number(b.dataset.moveDown), Number(b.dataset.moveDown) + 1)));
 
-      $$("[data-edit]", box).forEach((b) => b.addEventListener("click", () => { editing = rows.find((x) => x.id === b.dataset.edit); drawForm(); window.scrollTo({ top: 0, behavior: "smooth" }); }));
-      $$("[data-pub]", box).forEach((b) => b.addEventListener("click", async () => {
-        const nextPub = b.dataset.ispub !== "1";
-        const r = await apiRequest(`/admin/quizzes/${b.dataset.pub}/publish`, { method: "POST", body: { published: nextPub } });
+        $$("[data-q-edit]", box).forEach((b) => b.addEventListener("click", () => {
+          const found = questions.find((x) => x.id === b.dataset.qEdit);
+          if (!found) return;
+          editingQuestion = found;
+          draftAnswers = (found.answers || []).map((a) => ({ label: a.label, is_correct: !!a.is_correct }));
+          if (!draftAnswers.length) resetAnswersForType(found.type);
+          drawQuestionForm();
+          window.scrollTo({ top: 0, behavior: "smooth" });
+        }));
+
+        $$("[data-q-del]", box).forEach((b) => b.addEventListener("click", async () => {
+          if (!await confirmAction("Supprimer cette question ?", "La question et toutes ses réponses seront supprimées définitivement.")) return;
+          const del = await apiRequest(`/admin/quizzes/${quizId}/questions/${b.dataset.qDel}`, { method: "DELETE" });
+          toast(del.ok ? "Question supprimée." : del.message, del.ok ? "ok" : "err");
+          if (del.ok) loadQuizDetail();
+        }));
+      };
+
+      const loadQuizDetail = async () => {
+        const res = await apiRequest(`/admin/quizzes/${quizId}`);
+        if (!root.isConnected) return;
+        if (!res.ok || !res.data) {
+          $("#qListBox", root).innerHTML = renderError(res.message || "Quiz introuvable.");
+          return;
+        }
+        quizData = res.data;
+        $("#qmTitle", root).textContent = quizData.title;
+        $("#qmMeta", root).innerHTML = `${statusPill(quizData.status)} · ${(quizData.questions || []).length} question(s) · ${quizData.duration_minutes} min`;
+        const pubBtn = $("#btnToggleQuizPub", root);
+        pubBtn.textContent = quizData.status === "published" ? "Dépublier le quiz" : "Publier le quiz";
+        drawQuestionForm();
+        renderQuestionsList();
+      };
+
+      $("#btnToggleQuizPub", root).addEventListener("click", async () => {
+        if (!quizData) return;
+        const nextPub = quizData.status !== "published";
+        const r = await apiRequest(`/admin/quizzes/${quizId}/publish`, { method: "POST", body: { published: nextPub } });
         toast(r.ok ? (nextPub ? "Quiz publié." : "Quiz dépublié.") : r.message, r.ok ? "ok" : "err");
-        if (r.ok) load();
-      }));
-      $$("[data-del]", box).forEach((b) => b.addEventListener("click", async () => {
-        if (!await confirmAction("Supprimer ce quiz ?", "Le quiz sera archivé.")) return;
-        const del = await apiRequest(`/admin/quizzes/${b.dataset.del}`, { method: "DELETE" });
-        toast(del.ok ? "Quiz archivé." : del.message, del.ok ? "ok" : "err");
-        if (del.ok) load();
-      }));
-      $$("[data-page]", box).forEach((b) => b.addEventListener("click", () => { page = Number(b.dataset.page); load(); }));
+        if (r.ok) loadQuizDetail();
+      });
+
+      await loadQuizDetail();
     };
 
-    $("#btnNew", root).addEventListener("click", () => { editing = null; drawForm(); });
-    $("#fSearch", root).addEventListener("input", (e) => { q = e.target.value.trim(); page = 1; load(); });
-    drawForm(); load();
+    renderQuizListScreen();
   }
 
   /* ============================================================
