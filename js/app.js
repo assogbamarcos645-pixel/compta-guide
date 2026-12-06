@@ -557,6 +557,114 @@
     });
   }
 
+  /* Schémas pédagogiques SVG intégrés en code */
+  function renderChapterSchema(chId) {
+    if (chId === "partie-double" || chId === "compte") {
+      return `
+        <figure class="schema-card" aria-label="Schéma de la partie double">
+          <div class="schema-head">
+            <strong>Schéma repère : Principe de la Partie Double</strong>
+            <span>Emplois = Ressources</span>
+          </div>
+          <svg class="schema-svg" viewBox="0 0 640 190" fill="none" role="img" aria-label="Équilibre Débit égal Crédit">
+            <rect x="20" y="24" width="230" height="142" rx="12" fill="var(--brand-soft)" stroke="var(--debit)" stroke-width="1.8"/>
+            <text x="135" y="54" text-anchor="middle" fill="var(--debit)" font-family="Inter, sans-serif" font-size="14" font-weight="700">DÉBIT (Emploi)</text>
+            <line x1="40" y1="68" x2="230" y2="68" stroke="var(--line)" stroke-width="1.2"/>
+            <text x="135" y="96" text-anchor="middle" fill="var(--ink)" font-family="Inter, sans-serif" font-size="12.5">Destination du flux</text>
+            <text x="135" y="118" text-anchor="middle" fill="var(--muted)" font-family="Inter, sans-serif" font-size="11.5">+ Actif · + Charges (Cl. 2, 3, 6)</text>
+            <text x="135" y="142" text-anchor="middle" fill="var(--muted)" font-family="Inter, sans-serif" font-size="11.5">- Passif · - Produits</text>
+
+            <circle cx="320" cy="95" r="28" fill="var(--surface-2)" stroke="var(--gold)" stroke-width="2"/>
+            <text x="320" y="102" text-anchor="middle" fill="var(--gold)" font-family="Inter, sans-serif" font-size="24" font-weight="700">=</text>
+            <path d="M255 95H286M354 95H385" stroke="var(--muted)" stroke-width="2" stroke-linecap="round"/>
+
+            <rect x="390" y="24" width="230" height="142" rx="12" fill="var(--bad-soft)" stroke="var(--credit)" stroke-width="1.8"/>
+            <text x="505" y="54" text-anchor="middle" fill="var(--credit)" font-family="Inter, sans-serif" font-size="14" font-weight="700">CRÉDIT (Ressource)</text>
+            <line x1="410" y1="68" x2="600" y2="68" stroke="var(--line)" stroke-width="1.2"/>
+            <text x="505" y="96" text-anchor="middle" fill="var(--ink)" font-family="Inter, sans-serif" font-size="12.5">Origine du flux</text>
+            <text x="505" y="118" text-anchor="middle" fill="var(--muted)" font-family="Inter, sans-serif" font-size="11.5">+ Passif · + Produits (Cl. 1, 7)</text>
+            <text x="505" y="142" text-anchor="middle" fill="var(--muted)" font-family="Inter, sans-serif" font-size="11.5">- Actif · - Charges</text>
+          </svg>
+        </figure>`;
+    }
+    if (chId === "bilan" || chId === "cadre") {
+      return `
+        <figure class="schema-card" aria-label="Structure du Bilan SYSCOHADA">
+          <div class="schema-head">
+            <strong>Schéma repère : Structure du Bilan SYSCOHADA</strong>
+            <span>Total Actif = Total Passif</span>
+          </div>
+          <svg class="schema-svg" viewBox="0 0 640 215" fill="none" role="img" aria-label="Grandes masses du Bilan SYSCOHADA">
+            <rect x="18" y="16" width="290" height="32" rx="8" fill="var(--debit)"/>
+            <text x="163" y="37" text-anchor="middle" fill="#ffffff" font-family="Inter, sans-serif" font-size="13" font-weight="700">ACTIF (Emplois)</text>
+
+            <rect x="332" y="16" width="290" height="32" rx="8" fill="var(--credit)"/>
+            <text x="477" y="37" text-anchor="middle" fill="#ffffff" font-family="Inter, sans-serif" font-size="13" font-weight="700">PASSIF (Ressources)</text>
+
+            <rect x="18" y="56" width="290" height="46" rx="8" fill="var(--brand-soft)" stroke="var(--line)"/>
+            <text x="32" y="76" fill="var(--ink)" font-family="Inter, sans-serif" font-size="12.5" font-weight="700">Actif Immobilisé (Classe 2)</text>
+            <text x="32" y="93" fill="var(--muted)" font-family="Inter, sans-serif" font-size="11">Biens durables : terrains, matériel, titres</text>
+
+            <rect x="18" y="108" width="290" height="46" rx="8" fill="var(--surface-2)" stroke="var(--line)"/>
+            <text x="32" y="128" fill="var(--ink)" font-family="Inter, sans-serif" font-size="12.5" font-weight="700">Actif Circulant (Classes 3 &amp; 4)</text>
+            <text x="32" y="145" fill="var(--muted)" font-family="Inter, sans-serif" font-size="11">Stocks, créances clients (411)</text>
+
+            <rect x="18" y="160" width="290" height="40" rx="8" fill="var(--ok-soft)" stroke="var(--line)"/>
+            <text x="32" y="185" fill="var(--ok)" font-family="Inter, sans-serif" font-size="12.5" font-weight="700">Trésorerie-Actif (Classe 5 : Banque, Caisse)</text>
+
+            <rect x="332" y="56" width="290" height="58" rx="8" fill="var(--gold-soft)" stroke="var(--line)"/>
+            <text x="346" y="79" fill="var(--ink)" font-family="Inter, sans-serif" font-size="12.5" font-weight="700">Ressources Stables (Classe 1)</text>
+            <text x="346" y="98" fill="var(--muted)" font-family="Inter, sans-serif" font-size="11">Capitaux propres (10-13) + Emprunts (16)</text>
+
+            <rect x="332" y="120" width="290" height="36" rx="8" fill="var(--surface-2)" stroke="var(--line)"/>
+            <text x="346" y="143" fill="var(--ink)" font-family="Inter, sans-serif" font-size="12.5" font-weight="700">Passif Circulant (Classe 4 : Fourn., État)</text>
+
+            <rect x="332" y="162" width="290" height="38" rx="8" fill="var(--bad-soft)" stroke="var(--line)"/>
+            <text x="346" y="186" fill="var(--credit)" font-family="Inter, sans-serif" font-size="12.5" font-weight="700">Trésorerie-Passif (Classe 5 : Découverts)</text>
+          </svg>
+        </figure>`;
+    }
+    if (chId === "facture" || chId === "tva") {
+      return `
+        <figure class="schema-card" aria-label="Circuit de calcul d'une facture">
+          <div class="schema-head">
+            <strong>Schéma repère : Cascade de la Facture de Doit</strong>
+            <span>TVA Bénin : 18 %</span>
+          </div>
+          <svg class="schema-svg" viewBox="0 0 640 130" fill="none" role="img" aria-label="Brut moins réductions commerciales donne Net Commercial moins escompte donne Net Financier plus TVA 18% donne Net à Payer">
+            <rect x="14" y="34" width="102" height="62" rx="10" fill="var(--surface-2)" stroke="var(--line)"/>
+            <text x="65" y="61" text-anchor="middle" fill="var(--ink)" font-family="Inter, sans-serif" font-size="12" font-weight="700">Montant Brut</text>
+            <text x="65" y="79" text-anchor="middle" fill="var(--muted)" font-family="Inter, sans-serif" font-size="10.5">- RRR</text>
+
+            <path d="M120 65H136" stroke="var(--muted)" stroke-width="2" stroke-linecap="round"/>
+
+            <rect x="140" y="34" width="114" height="62" rx="10" fill="var(--brand-soft)" stroke="var(--brand)"/>
+            <text x="197" y="61" text-anchor="middle" fill="var(--brand)" font-family="Inter, sans-serif" font-size="12" font-weight="700">Net Commercial</text>
+            <text x="197" y="79" text-anchor="middle" fill="var(--muted)" font-family="Inter, sans-serif" font-size="10.5">- Escompte</text>
+
+            <path d="M258 65H274" stroke="var(--muted)" stroke-width="2" stroke-linecap="round"/>
+
+            <rect x="278" y="34" width="108" height="62" rx="10" fill="var(--surface-2)" stroke="var(--line)"/>
+            <text x="332" y="61" text-anchor="middle" fill="var(--ink)" font-family="Inter, sans-serif" font-size="12" font-weight="700">Net Financier</text>
+            <text x="332" y="79" text-anchor="middle" fill="var(--muted)" font-family="Inter, sans-serif" font-size="10.5">+ Port HT</text>
+
+            <path d="M390 65H406" stroke="var(--muted)" stroke-width="2" stroke-linecap="round"/>
+
+            <rect x="410" y="34" width="96" height="62" rx="10" fill="var(--gold-soft)" stroke="var(--gold)"/>
+            <text x="458" y="61" text-anchor="middle" fill="var(--gold)" font-family="Inter, sans-serif" font-size="12" font-weight="700">+ TVA 18 %</text>
+            <text x="458" y="79" text-anchor="middle" fill="var(--muted)" font-family="Inter, sans-serif" font-size="10.5">+ Emballages</text>
+
+            <path d="M510 65H526" stroke="var(--muted)" stroke-width="2" stroke-linecap="round"/>
+
+            <rect x="530" y="34" width="96" height="62" rx="10" fill="var(--ok-soft)" stroke="var(--ok)" stroke-width="1.6"/>
+            <text x="578" y="61" text-anchor="middle" fill="var(--ok)" font-family="Inter, sans-serif" font-size="12" font-weight="700">Net à Payer</text>
+            <text x="578" y="79" text-anchor="middle" fill="var(--muted)" font-family="Inter, sans-serif" font-size="10.5">TTC (411/401)</text>
+          </svg>
+        </figure>`;
+    }
+    return "";
+  }
+
   /* ============================================================
      COURS
      ============================================================ */
@@ -604,14 +712,20 @@
                   <option value="1.25">1,25x</option>
                   <option value="1.5">1,5x</option>
                 </select>
-                <button class="btn btn-outline btn-sm" id="btn-zen-mode" type="button" title="Activer / désactiver le mode lecture zen sans distraction">
+                <div class="font-size-ctrl" role="group" aria-label="Taille du texte">
+                  <button type="button" id="btn-font-dec" title="Réduire la taille du texte">A-</button>
+                  <span class="font-scale-val" id="font-scale-label">100%</span>
+                  <button type="button" id="btn-font-inc" title="Agrandir la taille du texte">A+</button>
+                </div>
+                <button class="btn btn-outline btn-sm" id="btn-zen-mode" type="button" title="Activer / désactiver le mode focus sans distraction">
                   <svg class="ic" viewBox="0 0 24 24"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
-                  <span id="zen-text">Mode Zen</span>
+                  <span id="zen-text">Mode Focus</span>
                 </button>
               </div>
             </div>
           </header>
 
+          ${renderChapterSchema(ch.id)}
           <div class="prose" id="prose">${ch.content}</div>
 
           <section class="panel notes-panel" style="margin:28px 0 20px 0;padding:18px 20px;border:1px solid var(--line);border-radius:14px;background:var(--surface)">
@@ -753,14 +867,53 @@
       });
     }
 
-    // Mode lecture Zen
+    // Réglage de la taille du texte (A- / A+) mémorisé par utilisateur
+    const FONT_STEPS = [0.9, 1, 1.12, 1.25];
+    let fontScale = Number(store.get("fontScale", 1));
+    if (!FONT_STEPS.includes(fontScale)) fontScale = 1;
+    const applyFontScale = () => {
+      const proseEl = $("#prose");
+      if (proseEl) proseEl.style.setProperty("--prose-scale", String(fontScale));
+      const lbl = $("#font-scale-label");
+      if (lbl) lbl.textContent = Math.round(fontScale * 100) + "%";
+      const dec = $("#btn-font-dec");
+      const inc = $("#btn-font-inc");
+      const idx = FONT_STEPS.indexOf(fontScale);
+      if (dec) dec.disabled = idx <= 0;
+      if (inc) inc.disabled = idx >= FONT_STEPS.length - 1;
+    };
+    applyFontScale();
+    const btnFontDec = $("#btn-font-dec");
+    const btnFontInc = $("#btn-font-inc");
+    if (btnFontDec) {
+      btnFontDec.addEventListener("click", () => {
+        const idx = FONT_STEPS.indexOf(fontScale);
+        if (idx > 0) {
+          fontScale = FONT_STEPS[idx - 1];
+          store.set("fontScale", fontScale);
+          applyFontScale();
+        }
+      });
+    }
+    if (btnFontInc) {
+      btnFontInc.addEventListener("click", () => {
+        const idx = FONT_STEPS.indexOf(fontScale);
+        if (idx < FONT_STEPS.length - 1) {
+          fontScale = FONT_STEPS[idx + 1];
+          store.set("fontScale", fontScale);
+          applyFontScale();
+        }
+      });
+    }
+
+    // Mode Focus (lecture sans distraction)
     let isZen = false;
     const btnZen = $("#btn-zen-mode");
     if (btnZen) {
       btnZen.addEventListener("click", () => {
         isZen = !isZen;
         document.body.classList.toggle("zen-mode", isZen);
-        $("#zen-text").textContent = isZen ? "Quitter Zen" : "Mode Zen";
+        $("#zen-text").textContent = isZen ? "Quitter Focus" : "Mode Focus";
         btnZen.classList.toggle("btn-primary", isZen);
         btnZen.classList.toggle("btn-outline", !isZen);
       });
@@ -4662,6 +4815,26 @@
           </form>
         </div>` : ''}
 
+        <!-- Reprendre là où je m'étais arrêté -->
+        ${(() => {
+          const lastId = store.get("last", "");
+          const idx = chapterIndex(lastId);
+          const resumeCh = idx >= 0 ? C.chapters[idx] : C.chapters[0];
+          const resumeNum = (idx >= 0 ? idx : 0) + 1;
+          const isStarted = idx >= 0;
+          return resumeCh ? `
+        <div class="resume-card fade-in">
+          <div class="resume-card-info">
+            <span class="eyebrow">${isStarted ? "Reprendre votre lecture" : "Commencer le programme"} · ${esc(C.short)}</span>
+            <strong>Chapitre ${resumeNum} : ${esc(resumeCh.title)}</strong>
+            <small>${resumeCh.minutes} min de lecture · ${state.read.has(resumeCh.id) ? "Déjà lu (révision)" : "En cours d'étude"}</small>
+          </div>
+          <a class="btn btn-primary" href="#/cours/${resumeCh.id}">
+            ${isStarted ? "Reprendre le chapitre" : "Démarrer le chapitre 1"}
+          </a>
+        </div>` : "";
+        })()}
+
         <!-- Vue globale des 3 années de l'utilisateur -->
         <div class="panel fade-in" style="margin-bottom:24px">
           <h2 style="margin:0 0 12px 0;font-size:18px">Votre parcours sur les 3 années</h2>
@@ -4670,6 +4843,8 @@
               const lvl = LEVELS_MAP[lvlId];
               const st = getLevelStats(lvlId);
               const isCur = lvlId === currentLevelId;
+              const masteryLabel = st.pct >= 100 ? "Maîtrisé" : st.pct >= 50 ? "Avancé" : st.pct > 0 ? "En cours" : "Non commencé";
+              const masteryCls = st.pct >= 100 ? "is-done" : st.pct > 0 ? "is-active" : "";
               return `
                 <button class="level-card ${isCur ? "active" : ""}" type="button" data-dash-level="${lvlId}">
                   <div class="level-card-top">
@@ -4678,6 +4853,10 @@
                   </div>
                   <strong style="font-size:15px;color:var(--fg)">${esc(lvl.title)}</strong>
                   <div class="level-card-bar"><i style="width:${st.pct}%"></i></div>
+                  <div class="level-mastery ${masteryCls}">
+                    <b>${masteryLabel}</b>
+                    <span>${st.pct} % du programme</span>
+                  </div>
                 </button>`;
             }).join("")}
           </div>
@@ -5084,7 +5263,7 @@
     const parts = location.hash.replace(/^#\/?/, "").split("/");
     const route = ["cours", "exercices", "outils", "quiz", "fiches", "glossaire", "dashboard"].includes(parts[0]) ? parts[0] : "home";
 
-    $$(".nav a").forEach((a) => {
+    $$(".nav a, #mobileTabbar a").forEach((a) => {
       const on = a.dataset.route === route;
       a.classList.toggle("active", on);
       if (on) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
@@ -5153,12 +5332,87 @@
     });
   }
 
-  // Thème clair / sombre
-  $("#themeToggle").addEventListener("click", () => {
-    const next = document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark";
-    document.documentElement.setAttribute("data-theme", next);
-    try { localStorage.setItem("cg1-theme", next); } catch (e) {}
-  });
+  // Sélecteur de thèmes (Clair, Sombre, Papier, Contraste élevé)
+  const themeToggleBtn = $("#themeToggle");
+  const themeMenu = $("#themeMenu");
+  const syncThemeMenu = () => {
+    const cur = document.documentElement.getAttribute("data-theme") || "light";
+    $$(".theme-opt").forEach((opt) => {
+      const active = opt.dataset.themeOpt === cur;
+      opt.classList.toggle("active", active);
+      opt.setAttribute("aria-checked", active ? "true" : "false");
+    });
+  };
+  const closeThemeMenu = () => {
+    if (!themeMenu || !themeToggleBtn) return;
+    themeMenu.hidden = true;
+    themeToggleBtn.setAttribute("aria-expanded", "false");
+  };
+  syncThemeMenu();
+  if (themeToggleBtn && themeMenu) {
+    themeToggleBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const willOpen = themeMenu.hidden;
+      themeMenu.hidden = !willOpen;
+      themeToggleBtn.setAttribute("aria-expanded", willOpen ? "true" : "false");
+      if (willOpen) syncThemeMenu();
+    });
+    themeMenu.addEventListener("click", (e) => {
+      const btn = e.target.closest(".theme-opt");
+      if (!btn) return;
+      const next = btn.dataset.themeOpt;
+      document.documentElement.setAttribute("data-theme", next);
+      try { localStorage.setItem("cg1-theme", next); } catch (err) {}
+      syncThemeMenu();
+      closeThemeMenu();
+    });
+    document.addEventListener("click", (e) => {
+      if (!themeMenu.hidden && !e.target.closest("#themeMenuWrap")) closeThemeMenu();
+    });
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && !themeMenu.hidden) closeThemeMenu();
+    });
+  }
+
+  // Bouton discret Retour en haut
+  const backToTopBtn = $("#backToTop");
+  if (backToTopBtn) {
+    const toggleBackTop = () => { backToTopBtn.hidden = window.scrollY < 420; };
+    window.addEventListener("scroll", toggleBackTop, { passive: true });
+    toggleBackTop();
+    backToTopBtn.addEventListener("click", () => {
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    });
+  }
+
+  // Pastille de statut hors-ligne / synchronisé
+  const syncPill = $("#syncStatusPill");
+  const syncText = $("#syncStatusText");
+  const setSyncUI = (mode) => {
+    if (!syncPill || !syncText) return;
+    syncPill.classList.remove("is-synced", "is-syncing", "is-offline");
+    if (!navigator.onLine || mode === "offline") {
+      syncPill.classList.add("is-offline");
+      syncText.textContent = "Hors-ligne";
+      syncPill.title = "Mode hors-ligne : vos données sont conservées sur cet appareil";
+    } else if (mode === "syncing") {
+      syncPill.classList.add("is-syncing");
+      syncText.textContent = "Synchro...";
+      syncPill.title = "Synchronisation avec votre compte en cours";
+    } else {
+      const hasUser = !!(window.AUTH && window.AUTH.getUser && window.AUTH.getUser());
+      syncPill.classList.add("is-synced");
+      syncText.textContent = hasUser ? "Synchronisé" : "En ligne";
+      syncPill.title = hasUser ? "Progression synchronisée sur votre compte" : "Connecté au réseau";
+    }
+  };
+  setSyncUI();
+  window.addEventListener("online", () => setSyncUI("synced"));
+  window.addEventListener("offline", () => setSyncUI("offline"));
+  window.addEventListener("auth:sync", (e) => setSyncUI(e.detail && e.detail.state));
+  if (window.AUTH && typeof window.AUTH.onAuthChange === "function") {
+    window.AUTH.onAuthChange(() => setSyncUI("synced"));
+  }
 
   // Menu mobile
   $("#menuToggle").addEventListener("click", () => {

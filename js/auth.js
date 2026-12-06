@@ -293,15 +293,21 @@
     async syncLoadAll() {
       if (!client || !currentUser) return {};
       try {
+        window.dispatchEvent(new CustomEvent("auth:sync", { detail: { state: "syncing" } }));
         const { data, error } = await client
           .from("user_progress")
           .select("level_id, data")
           .eq("user_id", currentUser.id);
-        if (error || !Array.isArray(data)) return {};
+        if (error || !Array.isArray(data)) {
+          window.dispatchEvent(new CustomEvent("auth:sync", { detail: { state: "synced" } }));
+          return {};
+        }
         const out = {};
         data.forEach((row) => { out[row.level_id] = row.data || {}; });
+        window.dispatchEvent(new CustomEvent("auth:sync", { detail: { state: "synced" } }));
         return out;
       } catch (e) {
+        window.dispatchEvent(new CustomEvent("auth:sync", { detail: { state: "offline" } }));
         return {};
       }
     },
@@ -327,9 +333,10 @@
     syncSave(levelId, payload) {
       if (!client || !currentUser) return;
       clearTimeout(saveTimers[levelId]);
+      window.dispatchEvent(new CustomEvent("auth:sync", { detail: { state: "syncing" } }));
       saveTimers[levelId] = setTimeout(async () => {
         try {
-          await client
+          const { error } = await client
             .from("user_progress")
             .upsert(
               {
@@ -340,7 +347,10 @@
               },
               { onConflict: "user_id,level_id" }
             );
-        } catch (e) {}
+          window.dispatchEvent(new CustomEvent("auth:sync", { detail: { state: error ? "offline" : "synced" } }));
+        } catch (e) {
+          window.dispatchEvent(new CustomEvent("auth:sync", { detail: { state: "offline" } }));
+        }
       }, 900);
     }
   };
