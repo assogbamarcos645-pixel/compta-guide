@@ -1,0 +1,36 @@
+{
+  "name": "Compta Guide — Administration",
+  "short_name": "Compta Admin",
+  "description": "Dashboard d'administration mobile-first de la plateforme pédagogique Compta Guide (SYSCOHADA).",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#f8fafc",
+  "theme_color": "#667eea",
+  "lang": "fr",
+  "icons": [
+    {
+      "src": "../assets/icons/logo.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "../assets/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "../assets/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    },
+    {
+      "src": "../assets/icons/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

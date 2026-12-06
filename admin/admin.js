@@ -1,0 +1,1140 @@
+/* ============================================================
+   admin.js — Compta Guide Administration Mobile-First PWA
+   12 écrans connectés à l'API REST Laravel /api/v1 (Sanctum)
+   ============================================================ */
+
+(() => {
+  "use strict";
+
+  const $ = (s, r = document) => r.querySelector(s);
+  const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
+  const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+  const STORAGE_TOKEN = "cg-admin-token";
+  const STORAGE_API = "cg-admin-api-url";
+  const STORAGE_THEME = "cg-admin-theme";
+
+  const defaultApiUrl = () => {
+    try {
+      const saved = localStorage.getItem(STORAGE_API);
+      if (saved) return saved.replace(/\/+$/, "");
+    } catch (e) {}
+    return "http://127.0.0.1:8000/api/v1";
+  };
+
+  let apiBase = defaultApiUrl();
+  let authToken = (() => { try { return localStorage.getItem(STORAGE_TOKEN) || ""; } catch (e) { return ""; } })();
+  let currentUser = null;
+
+  /* ── Toast & Confirmation Modal ─────────────────────────── */
+  let toastTimer = null;
+  function toast(msg, type = "") {
+    const el = $("#toast");
+    if (!el) return;
+    el.textContent = msg;
+    el.className = "toast show" + (type ? " " + type : "");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { el.className = "toast"; }, 3200);
+  }
+
+  function confirmAction(title, message, confirmLabel = "Supprimer") {
+    return new Promise((resolve) => {
+      const modal = $("#confirmModal");
+      $("#confirmTitle").textContent = title;
+      $("#confirmMessage").textContent = message;
+      $("#btnConfirmOk").textContent = confirmLabel;
+      modal.hidden = false;
+
+      const finish = (val) => {
+        modal.hidden = true;
+        $("#btnConfirmOk").removeEventListener("click", onOk);
+        $("#btnConfirmCancel").removeEventListener("click", onCancel);
+        $("#confirmBackdrop").removeEventListener("click", onCancel);
+        resolve(val);
+      };
+      const onOk = () => finish(true);
+      const onCancel = () => finish(false);
+      $("#btnConfirmOk").addEventListener("click", onOk);
+      $("#btnConfirmCancel").addEventListener("click", onCancel);
+      $("#confirmBackdrop").addEventListener("click", onCancel);
+    });
+  }
+
+  /* ── Client HTTP /api/v1 (Sanctum Bearer) ───────────────── */
+  async function apiRequest(path, { method = "GET", body = null, isForm = false, auth = true } = {}) {
+    const headers = { Accept: "application/json" };
+    if (auth && authToken) headers.Authorization = "Bearer " + authToken;
+    if (body && !isForm) headers["Content-Type"] = "application/json";
+
+    let res;
+    try {
+      res = await fetch(apiBase + path, {
+        method,
+        headers,
+        body: body ? (isForm ? body : JSON.stringify(body)) : null
+      });
+    } catch (e) {
+      return { ok: false, status: 0, code: "NETWORK_ERROR", message: "Impossible de joindre l'API (" + apiBase + ").", data: null };
+    }
+
+    let json = null;
+    try { json = await res.json(); } catch (e) {}
+
+    if (res.status === 401 && auth) {
+      clearSession();
+      showLogin("Session expirée ou invalide. Veuillez vous reconnecter.");
+    }
+
+    if (!res.ok) {
+      const errObj = (json && json.error) || {};
+      let msg = errObj.message || (json && json.message) || ("Erreur HTTP " + res.status);
+      if (errObj.details && typeof errObj.details === "object") {
+        const first = Object.values(errObj.details).flat()[0];
+        if (first) msg = String(first);
+      }
+      return { ok: false, status: res.status, code: errObj.code || "HTTP_ERROR", message: msg, error: errObj, data: json };
+    }
+
+    return { ok: true, status: res.status, data: json ? json.data : null, meta: json ? json.meta : null, raw: json };
+  }
+
+  function saveSession(token, user) {
+    authToken = token;
+    currentUser = user;
+    try { localStorage.setItem(STORAGE_TOKEN, token); } catch (e) {}
+  }
+
+  function clearSession() {
+    authToken = "";
+    currentUser = null;
+    try { localStorage.removeItem(STORAGE_TOKEN); } catch (e) {}
+  }
+
+  /* ── États UI réutilisables ─────────────────────────────── */
+  const renderLoading = (n = 3) => `<div class="item-list">${Array.from({ length: n }, () => '<div class="skeleton"></div>').join("")}</div>`;
+  const renderEmpty = (title, desc) => `<div class="state-box"><strong>${esc(title)}</strong><span>${esc(desc)}</span></div>`;
+  const renderError = (msg, retryId = "btnRetry") => `
+    <div class="state-box">
+      <strong style="color:var(--bad)">Erreur de chargement</strong>
+      <p style="margin:6px 0 12px">${esc(msg)}</p>
+      <button class="btn btn-outline btn-sm" id="${retryId}" type="button">Réessayer</button>
+    </div>`;
+
+  const statusPill = (st) => {
+    const map = { published: ["Publié", "pill-ok"], draft: ["Brouillon", "pill-warn"], archived: ["Archivé", "pill-bad"] };
+    const [lbl, cls] = map[st] || [st || "—", ""];
+    return `<span class="pill ${cls}">${esc(lbl)}</span>`;
+  };
+
+  const renderPager = (meta) => {
+    if (!meta || (meta.last_page || 1) <= 1) return "";
+    return `
+      <div class="pager">
+        <button class="btn btn-outline btn-sm" data-page="${meta.current_page - 1}" ${meta.current_page <= 1 ? "disabled" : ""}>Précédent</button>
+        <span class="pager-info">Page ${meta.current_page} / ${meta.last_page} (${meta.total} au total)</span>
+        <button class="btn btn-outline btn-sm" data-page="${meta.current_page + 1}" ${meta.current_page >= meta.last_page ? "disabled" : ""}>Suivant</button>
+      </div>`;
+  };
+
+  /* ── Tiroir mobile & Navigation ─────────────────────────── */
+  const setDrawer = (open) => {
+    $("#sidebar").classList.toggle("open", open);
+    $("#drawerBackdrop").hidden = !open;
+    $("#btnDrawerToggle").setAttribute("aria-expanded", open ? "true" : "false");
+  };
+
+  const SCREENS = {
+    dashboard: { title: "Tableau de bord", fn: screenDashboard },
+    courses: { title: "Cours", fn: screenCourses },
+    chapters: { title: "Chapitres", fn: screenChapters },
+    exercises: { title: "Exercices", fn: screenExercises },
+    quizzes: { title: "Quiz", fn: screenQuizzes },
+    fiches: { title: "Fiches", fn: screenFiches },
+    glossary: { title: "Glossaire", fn: screenGlossary },
+    media: { title: "Médias", fn: screenMedia },
+    users: { title: "Utilisateurs", fn: screenUsers },
+    logs: { title: "Journal d'activité", fn: screenLogs },
+    settings: { title: "Paramètres", fn: screenSettings }
+  };
+
+  function showLogin(errMsg = "") {
+    $("#adminShell").hidden = true;
+    $("#loginScreen").hidden = false;
+    $("#loginApiUrl").value = apiBase;
+    const err = $("#loginError");
+    if (errMsg) { err.textContent = errMsg; err.hidden = false; }
+    else { err.hidden = true; err.textContent = ""; }
+  }
+
+  function showShell() {
+    $("#loginScreen").hidden = true;
+    $("#adminShell").hidden = false;
+    if (currentUser) {
+      const name = currentUser.name || currentUser.email || "Admin";
+      $("#sidebarUserName").textContent = name;
+      $("#sidebarUserEmail").textContent = currentUser.email || "";
+      $("#sidebarAvatar").textContent = name.charAt(0).toUpperCase();
+      $("#topbarRole").textContent = currentUser.role || "admin";
+    }
+    route();
+  }
+
+  function route() {
+    if (!authToken || !currentUser) { showLogin(); return; }
+    const key = (location.hash.replace(/^#\/?/, "").split("/")[0]) || "dashboard";
+    const screenKey = SCREENS[key] ? key : "dashboard";
+    const def = SCREENS[screenKey];
+
+    $("#topbarTitle").textContent = def.title;
+    document.title = `${def.title} — Compta Guide Admin`;
+    $$("#sideNav a, #bottomNav a").forEach((a) => a.classList.toggle("active", a.dataset.screen === screenKey));
+    setDrawer(false);
+    window.scrollTo({ top: 0, behavior: "instant" });
+    def.fn($("#mainView"));
+  }
+
+  /* ============================================================
+     ÉCRAN 1 : TABLEAU DE BORD
+     ============================================================ */
+  async function screenDashboard(root) {
+    root.innerHTML = `
+      <div class="page-head">
+        <div>
+          <span class="eyebrow">Vue d'ensemble</span>
+          <h1>Bonjour, ${esc(currentUser.name || "Administrateur")}</h1>
+          <p>Pilotez les contenus pédagogiques et suivez l'état de l'API.</p>
+        </div>
+        <div class="page-actions">
+          <a class="btn btn-primary" href="#/chapters">Nouveau chapitre</a>
+          <a class="btn btn-outline" href="#/media">Uploader un média</a>
+        </div>
+      </div>
+      <div id="dashBody">${renderLoading(4)}</div>`;
+
+    const [health, courses, chapters, exercises, quizzes, fiches, glossary, media] = await Promise.all([
+      apiRequest("/health", { auth: false }),
+      apiRequest("/admin/courses?per_page=1"),
+      apiRequest("/admin/chapters?per_page=1"),
+      apiRequest("/admin/exercises?per_page=1"),
+      apiRequest("/admin/quizzes?per_page=1"),
+      apiRequest("/admin/fiches?per_page=1"),
+      apiRequest("/admin/glossary-terms?per_page=1"),
+      apiRequest("/admin/media?per_page=1")
+    ]);
+
+    const countOf = (r) => (r.ok && r.meta && typeof r.meta.total === "number") ? r.meta.total : (r.ok && Array.isArray(r.data) ? r.data.length : "—");
+    const dbOk = health.ok && health.data && health.data.status === "ok";
+    const dashBody = $("#dashBody", root);
+    if (!dashBody) return;
+
+    dashBody.innerHTML = `
+      <div class="panel">
+        <div class="item-head">
+          <div>
+            <strong>État du serveur API</strong>
+            <div class="item-meta mono">${esc(apiBase)}</div>
+          </div>
+          <span class="pill ${dbOk ? "pill-ok" : "pill-bad"}">${dbOk ? "API & BDD opérationnelles" : "API indisponible"}</span>
+        </div>
+      </div>
+
+      <div class="kpi-grid">
+        <a class="kpi-card" href="#/courses"><span class="kpi-val">${countOf(courses)}</span><span class="kpi-lbl">Cours</span></a>
+        <a class="kpi-card" href="#/chapters"><span class="kpi-val">${countOf(chapters)}</span><span class="kpi-lbl">Chapitres</span></a>
+        <a class="kpi-card" href="#/exercises"><span class="kpi-val">${countOf(exercises)}</span><span class="kpi-lbl">Exercices</span></a>
+        <a class="kpi-card" href="#/quizzes"><span class="kpi-val">${countOf(quizzes)}</span><span class="kpi-lbl">Quiz</span></a>
+        <a class="kpi-card" href="#/fiches"><span class="kpi-val">${countOf(fiches)}</span><span class="kpi-lbl">Fiches</span></a>
+        <a class="kpi-card" href="#/glossary"><span class="kpi-val">${countOf(glossary)}</span><span class="kpi-lbl">Glossaire</span></a>
+        <a class="kpi-card" href="#/media"><span class="kpi-val">${countOf(media)}</span><span class="kpi-lbl">Médias</span></a>
+        <a class="kpi-card" href="#/logs"><span class="kpi-val">${esc((currentUser.permissions || []).length)}</span><span class="kpi-lbl">Permissions actives</span></a>
+      </div>
+
+      <div class="panel">
+        <h2>Votre session</h2>
+        <div class="item-meta">Rôle(s) : <strong>${esc((currentUser.roles || [currentUser.role]).join(", "))}</strong></div>
+        <div class="item-meta" style="margin-top:6px">Permissions : ${esc((currentUser.permissions || []).slice(0, 12).join(", "))}${(currentUser.permissions || []).length > 12 ? "..." : ""}</div>
+      </div>`;
+  }
+
+  /* ============================================================
+     ÉCRAN 2 : COURS
+     ============================================================ */
+  function screenCourses(root) {
+    let page = 1, q = "", status = "", editing = null;
+    root.innerHTML = `
+      <div class="page-head">
+        <div><span class="eyebrow">Pédagogie</span><h1>Cours</h1></div>
+        <div class="page-actions"><button class="btn btn-primary" id="btnNew" type="button">Nouveau cours</button></div>
+      </div>
+      <div class="split-layout">
+        <div class="panel" id="formPanel"></div>
+        <div>
+          <div class="filter-bar">
+            <input class="input" id="fSearch" type="search" placeholder="Rechercher un cours..." />
+            <select class="input" id="fStatus">
+              <option value="">Tous les statuts</option>
+              <option value="published">Publiés</option>
+              <option value="draft">Brouillons</option>
+              <option value="archived">Archivés</option>
+            </select>
+          </div>
+          <div id="listBox"></div>
+        </div>
+      </div>`;
+
+    const drawForm = () => {
+      const c = editing;
+      $("#formPanel", root).innerHTML = `
+        <h2>${c ? "Modifier le cours" : "Créer un cours"}</h2>
+        <form id="crudForm" class="stack">
+          <div class="field"><label for="iTitle">Titre</label><input class="input" id="iTitle" required value="${esc(c ? c.title : "")}" placeholder="Ex : Comptabilité Générale I" /></div>
+          <div class="form-row">
+            <div class="field"><label for="iLevelId">UUID Niveau (level_id)</label><input class="input mono" id="iLevelId" required value="${esc(c ? c.level_id : "")}" placeholder="UUID du niveau" /></div>
+            <div class="field"><label for="iStatus">Statut</label>
+              <select class="input" id="iStatus">
+                <option value="draft" ${!c || c.status === "draft" ? "selected" : ""}>Brouillon</option>
+                <option value="published" ${c && c.status === "published" ? "selected" : ""}>Publié</option>
+                <option value="archived" ${c && c.status === "archived" ? "selected" : ""}>Archivé</option>
+              </select>
+            </div>
+          </div>
+          <div class="field"><label for="iDesc">Description</label><textarea class="input" id="iDesc">${esc(c ? c.description : "")}</textarea></div>
+          <div class="field"><label for="iContent">Contenu HTML</label><textarea class="input" id="iContent">${esc(c ? c.content_html : "")}</textarea></div>
+          <div class="page-actions">
+            <button class="btn btn-primary" type="submit">${c ? "Enregistrer" : "Créer"}</button>
+            ${c ? `<button class="btn btn-outline" type="button" id="btnCancel">Annuler</button>` : ""}
+          </div>
+        </form>`;
+      $("#crudForm", root).addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const payload = {
+          title: $("#iTitle", root).value,
+          level_id: $("#iLevelId", root).value.trim(),
+          status: $("#iStatus", root).value,
+          description: $("#iDesc", root).value,
+          content_html: $("#iContent", root).value
+        };
+        const res = c
+          ? await apiRequest(`/admin/courses/${c.id}`, { method: "PATCH", body: payload })
+          : await apiRequest("/admin/courses", { method: "POST", body: payload });
+        if (!res.ok) { toast(res.message, "err"); return; }
+        toast(c ? "Cours mis à jour." : "Cours créé.", "ok");
+        editing = null; drawForm(); load();
+      });
+      const cancel = $("#btnCancel", root);
+      if (cancel) cancel.addEventListener("click", () => { editing = null; drawForm(); });
+    };
+
+    const load = async () => {
+      const box = $("#listBox", root);
+      if (!box) return;
+      box.innerHTML = renderLoading(3);
+      const params = new URLSearchParams({ page: String(page), per_page: "10" });
+      if (q) params.set("q", q);
+      if (status) params.set("status", status);
+      const res = await apiRequest(`/admin/courses?${params.toString()}`);
+      if (!box.isConnected) return;
+      if (!res.ok) {
+        box.innerHTML = renderError(res.message);
+        const retry = $("#btnRetry", box); if (retry) retry.addEventListener("click", load);
+        return;
+      }
+      const rows = res.data || [];
+      if (!rows.length) { box.innerHTML = renderEmpty("Aucun cours", "Créez votre premier cours avec le formulaire."); return; }
+      box.innerHTML = `<div class="item-list">${rows.map((it) => `
+        <div class="item-card">
+          <div class="item-head"><strong>${esc(it.title)}</strong>${statusPill(it.status)}</div>
+          <div class="item-meta">Slug : ${esc(it.slug)} · ${it.chapters_count ?? 0} chapitre(s)</div>
+          <div class="item-actions">
+            <button class="btn btn-outline btn-sm" data-edit="${it.id}">Modifier</button>
+            <button class="btn btn-ghost btn-sm" style="color:var(--bad)" data-del="${it.id}">Supprimer</button>
+          </div>
+        </div>`).join("")}</div>${renderPager(res.meta)}`;
+
+      $$("[data-edit]", box).forEach((b) => b.addEventListener("click", () => { editing = rows.find((x) => x.id === b.dataset.edit); drawForm(); window.scrollTo({ top: 0, behavior: "smooth" }); }));
+      $$("[data-del]", box).forEach((b) => b.addEventListener("click", async () => {
+        if (!await confirmAction("Archiver ce cours ?", "Le cours sera archivé et masqué du site public.")) return;
+        let del = await apiRequest(`/admin/courses/${b.dataset.del}`, { method: "DELETE" });
+        if (!del.ok && del.status === 409) {
+          if (await confirmAction("Cours contenant des chapitres", del.message, "Confirmer l'archivage")) {
+            del = await apiRequest(`/admin/courses/${b.dataset.del}?force=1`, { method: "DELETE" });
+          } else return;
+        }
+        toast(del.ok ? "Cours archivé." : del.message, del.ok ? "ok" : "err");
+        if (del.ok) load();
+      }));
+      $$("[data-page]", box).forEach((b) => b.addEventListener("click", () => { page = Number(b.dataset.page); load(); }));
+    };
+
+    $("#btnNew", root).addEventListener("click", () => { editing = null; drawForm(); });
+    $("#fSearch", root).addEventListener("input", (e) => { q = e.target.value.trim(); page = 1; load(); });
+    $("#fStatus", root).addEventListener("change", (e) => { status = e.target.value; page = 1; load(); });
+    drawForm(); load();
+  }
+
+  /* ============================================================
+     ÉCRAN 3 : CHAPITRES
+     ============================================================ */
+  function screenChapters(root) {
+    let page = 1, q = "", levelId = "l1", editing = null;
+    root.innerHTML = `
+      <div class="page-head">
+        <div><span class="eyebrow">Pédagogie</span><h1>Chapitres</h1></div>
+        <div class="page-actions"><button class="btn btn-primary" id="btnNew" type="button">Nouveau chapitre</button></div>
+      </div>
+      <div class="split-layout">
+        <div class="panel" id="formPanel"></div>
+        <div>
+          <div class="filter-bar">
+            <input class="input" id="fSearch" type="search" placeholder="Rechercher un chapitre..." />
+            <select class="input" id="fLevel">
+              <option value="l1">1re année (L1)</option>
+              <option value="l2">2e année (L2)</option>
+              <option value="l3">3e année (L3)</option>
+            </select>
+          </div>
+          <div id="listBox"></div>
+        </div>
+      </div>`;
+
+    const drawForm = () => {
+      const c = editing;
+      $("#formPanel", root).innerHTML = `
+        <h2>${c ? "Modifier le chapitre" : "Créer un chapitre"}</h2>
+        <form id="crudForm" class="stack">
+          <div class="field"><label for="iTitle">Titre</label><input class="input" id="iTitle" required value="${esc(c ? c.title : "")}" placeholder="Ex : Le Bilan SYSCOHADA" /></div>
+          <div class="form-row">
+            <div class="field"><label for="iLevel">Niveau</label>
+              <select class="input" id="iLevel">
+                <option value="l1" ${(c ? c.level_id : levelId) === "l1" ? "selected" : ""}>1re année</option>
+                <option value="l2" ${(c ? c.level_id : levelId) === "l2" ? "selected" : ""}>2e année</option>
+                <option value="l3" ${(c ? c.level_id : levelId) === "l3" ? "selected" : ""}>3e année</option>
+              </select>
+            </div>
+            <div class="field"><label for="iPos">Ordre</label><input class="input" id="iPos" type="number" min="0" value="${c ? c.position : 0}" /></div>
+          </div>
+          <div class="field"><label for="iSummary">Résumé</label><input class="input" id="iSummary" value="${esc(c ? c.summary : "")}" /></div>
+          <div class="field"><label for="iContent">Contenu HTML</label><textarea class="input" id="iContent">${esc(c ? c.content_html : "")}</textarea></div>
+          <label class="check-label"><input type="checkbox" id="iPub" ${!c || c.published ? "checked" : ""} /> Publié</label>
+          <div class="page-actions">
+            <button class="btn btn-primary" type="submit">${c ? "Enregistrer" : "Créer"}</button>
+            ${c ? `<button class="btn btn-outline" type="button" id="btnCancel">Annuler</button>` : ""}
+          </div>
+        </form>`;
+      $("#crudForm", root).addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const payload = {
+          level_id: $("#iLevel", root).value,
+          title: $("#iTitle", root).value,
+          position: Number($("#iPos", root).value) || 0,
+          summary: $("#iSummary", root).value,
+          content_html: $("#iContent", root).value,
+          published: $("#iPub", root).checked
+        };
+        const res = c
+          ? await apiRequest(`/admin/chapters/${c.id}`, { method: "PATCH", body: payload })
+          : await apiRequest("/admin/chapters", { method: "POST", body: payload });
+        if (!res.ok) { toast(res.message, "err"); return; }
+        toast(c ? "Chapitre mis à jour." : "Chapitre créé.", "ok");
+        editing = null; drawForm(); load();
+      });
+      const cancel = $("#btnCancel", root);
+      if (cancel) cancel.addEventListener("click", () => { editing = null; drawForm(); });
+    };
+
+    const load = async () => {
+      const box = $("#listBox", root);
+      if (!box) return;
+      box.innerHTML = renderLoading(3);
+      const params = new URLSearchParams({ level_id: levelId, page: String(page), per_page: "10" });
+      if (q) params.set("q", q);
+      const res = await apiRequest(`/admin/chapters?${params.toString()}`);
+      if (!box.isConnected) return;
+      if (!res.ok) { box.innerHTML = renderError(res.message); const r = $("#btnRetry", box); if (r) r.addEventListener("click", load); return; }
+      const rows = res.data || [];
+      if (!rows.length) { box.innerHTML = renderEmpty("Aucun chapitre", "Ajoutez un chapitre pour ce niveau."); return; }
+      box.innerHTML = `<div class="item-list">${rows.map((it) => `
+        <div class="item-card">
+          <div class="item-head"><strong>${esc(it.title)}</strong>${statusPill(it.status || (it.published ? "published" : "draft"))}</div>
+          <div class="item-meta">Ordre : ${it.position} · Slug : ${esc(it.slug)} · ${it.minutes} min</div>
+          <div class="item-actions">
+            <button class="btn btn-outline btn-sm" data-edit="${it.id}">Modifier</button>
+            <button class="btn btn-ghost btn-sm" style="color:var(--bad)" data-del="${it.id}">Supprimer</button>
+          </div>
+        </div>`).join("")}</div>${renderPager(res.meta)}`;
+
+      $$("[data-edit]", box).forEach((b) => b.addEventListener("click", () => { editing = rows.find((x) => x.id === b.dataset.edit); drawForm(); window.scrollTo({ top: 0, behavior: "smooth" }); }));
+      $$("[data-del]", box).forEach((b) => b.addEventListener("click", async () => {
+        if (!await confirmAction("Supprimer ce chapitre ?", "Le chapitre sera archivé.")) return;
+        const del = await apiRequest(`/admin/chapters/${b.dataset.del}`, { method: "DELETE" });
+        toast(del.ok ? "Chapitre supprimé." : del.message, del.ok ? "ok" : "err");
+        if (del.ok) load();
+      }));
+      $$("[data-page]", box).forEach((b) => b.addEventListener("click", () => { page = Number(b.dataset.page); load(); }));
+    };
+
+    $("#btnNew", root).addEventListener("click", () => { editing = null; drawForm(); });
+    $("#fSearch", root).addEventListener("input", (e) => { q = e.target.value.trim(); page = 1; load(); });
+    $("#fLevel", root).addEventListener("change", (e) => { levelId = e.target.value; page = 1; drawForm(); load(); });
+    drawForm(); load();
+  }
+
+  /* ============================================================
+     ÉCRAN 4 : EXERCICES
+     ============================================================ */
+  function screenExercises(root) {
+    let page = 1, q = "", levelId = "l1", editing = null;
+    root.innerHTML = `
+      <div class="page-head">
+        <div><span class="eyebrow">Pédagogie</span><h1>Exercices</h1></div>
+        <div class="page-actions"><button class="btn btn-primary" id="btnNew" type="button">Nouvel exercice</button></div>
+      </div>
+      <div class="split-layout">
+        <div class="panel" id="formPanel"></div>
+        <div>
+          <div class="filter-bar">
+            <input class="input" id="fSearch" type="search" placeholder="Rechercher un exercice..." />
+            <select class="input" id="fLevel">
+              <option value="l1">1re année (L1)</option>
+              <option value="l2">2e année (L2)</option>
+              <option value="l3">3e année (L3)</option>
+            </select>
+          </div>
+          <div id="listBox"></div>
+        </div>
+      </div>`;
+
+    const drawForm = () => {
+      const ex = editing;
+      $("#formPanel", root).innerHTML = `
+        <h2>${ex ? "Modifier l'exercice" : "Créer un exercice"}</h2>
+        <form id="crudForm" class="stack">
+          <div class="field"><label for="iTitle">Titre</label><input class="input" id="iTitle" required value="${esc(ex ? ex.title : "")}" /></div>
+          <div class="form-row">
+            <div class="field"><label for="iType">Type</label>
+              <select class="input" id="iType">
+                ${["journal", "bilan", "compte", "facture"].map((t) => `<option value="${t}" ${ex && ex.type === t ? "selected" : ""}>${t}</option>`).join("")}
+              </select>
+            </div>
+            <div class="field"><label for="iDiff">Difficulté</label><input class="input" id="iDiff" value="${esc(ex ? ex.difficulty : "Intermédiaire")}" /></div>
+          </div>
+          <div class="field"><label for="iStmt">Énoncé (HTML ou texte)</label><textarea class="input" id="iStmt">${esc(ex ? ex.statement_html : "")}</textarea></div>
+          <div class="field"><label for="iCorr">Correction</label><textarea class="input" id="iCorr">${esc(ex ? ex.correction_html : "")}</textarea></div>
+          <label class="check-label"><input type="checkbox" id="iCorrPub" ${ex && ex.correction_public ? "checked" : ""} /> Rendre la correction publique</label>
+          <label class="check-label"><input type="checkbox" id="iPub" ${!ex || ex.published ? "checked" : ""} /> Publié</label>
+          <div class="page-actions">
+            <button class="btn btn-primary" type="submit">${ex ? "Enregistrer" : "Créer"}</button>
+            ${ex ? `<button class="btn btn-outline" type="button" id="btnCancel">Annuler</button>` : ""}
+          </div>
+        </form>`;
+      $("#crudForm", root).addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const payload = {
+          level_id: levelId,
+          title: $("#iTitle", root).value,
+          type: $("#iType", root).value,
+          difficulty: $("#iDiff", root).value,
+          statement_html: $("#iStmt", root).value,
+          correction_html: $("#iCorr", root).value,
+          correction_public: $("#iCorrPub", root).checked,
+          published: $("#iPub", root).checked
+        };
+        const res = ex
+          ? await apiRequest(`/admin/exercises/${ex.id}`, { method: "PATCH", body: payload })
+          : await apiRequest("/admin/exercises", { method: "POST", body: payload });
+        if (!res.ok) { toast(res.message, "err"); return; }
+        toast(ex ? "Exercice mis à jour." : "Exercice créé.", "ok");
+        editing = null; drawForm(); load();
+      });
+      const cancel = $("#btnCancel", root);
+      if (cancel) cancel.addEventListener("click", () => { editing = null; drawForm(); });
+    };
+
+    const load = async () => {
+      const box = $("#listBox", root);
+      if (!box) return;
+      box.innerHTML = renderLoading(3);
+      const params = new URLSearchParams({ level_id: levelId, page: String(page), per_page: "10" });
+      if (q) params.set("q", q);
+      const res = await apiRequest(`/admin/exercises?${params.toString()}`);
+      if (!box.isConnected) return;
+      if (!res.ok) { box.innerHTML = renderError(res.message); const r = $("#btnRetry", box); if (r) r.addEventListener("click", load); return; }
+      const rows = res.data || [];
+      if (!rows.length) { box.innerHTML = renderEmpty("Aucun exercice", "Créez votre premier exercice."); return; }
+      box.innerHTML = `<div class="item-list">${rows.map((it) => `
+        <div class="item-card">
+          <div class="item-head"><strong>${esc(it.title)}</strong>${statusPill(it.status)}</div>
+          <div class="item-meta">${esc(it.type)} · ${esc(it.difficulty)} · Correction : ${it.correction_public ? "Publique" : "Masquée"}</div>
+          <div class="item-actions">
+            <button class="btn btn-outline btn-sm" data-edit="${it.id}">Modifier</button>
+            ${it.status !== "published" ? `<button class="btn btn-outline btn-sm" data-pub="${it.id}">Publier</button>` : ""}
+            <button class="btn btn-ghost btn-sm" style="color:var(--bad)" data-del="${it.id}">Supprimer</button>
+          </div>
+        </div>`).join("")}</div>${renderPager(res.meta)}`;
+
+      $$("[data-edit]", box).forEach((b) => b.addEventListener("click", () => { editing = rows.find((x) => x.id === b.dataset.edit); drawForm(); window.scrollTo({ top: 0, behavior: "smooth" }); }));
+      $$("[data-pub]", box).forEach((b) => b.addEventListener("click", async () => {
+        const r = await apiRequest(`/admin/exercises/${b.dataset.pub}/publish`, { method: "POST" });
+        toast(r.ok ? "Exercice publié." : r.message, r.ok ? "ok" : "err");
+        if (r.ok) load();
+      }));
+      $$("[data-del]", box).forEach((b) => b.addEventListener("click", async () => {
+        if (!await confirmAction("Supprimer cet exercice ?", "L'exercice sera archivé.")) return;
+        const del = await apiRequest(`/admin/exercises/${b.dataset.del}`, { method: "DELETE" });
+        toast(del.ok ? "Exercice archivé." : del.message, del.ok ? "ok" : "err");
+        if (del.ok) load();
+      }));
+      $$("[data-page]", box).forEach((b) => b.addEventListener("click", () => { page = Number(b.dataset.page); load(); }));
+    };
+
+    $("#btnNew", root).addEventListener("click", () => { editing = null; drawForm(); });
+    $("#fSearch", root).addEventListener("input", (e) => { q = e.target.value.trim(); page = 1; load(); });
+    $("#fLevel", root).addEventListener("change", (e) => { levelId = e.target.value; page = 1; load(); });
+    drawForm(); load();
+  }
+
+  /* ============================================================
+     ÉCRAN 5 : QUIZ (Quiz -> Questions -> Réponses)
+     ============================================================ */
+  function screenQuizzes(root) {
+    let page = 1, q = "", editing = null;
+    root.innerHTML = `
+      <div class="page-head">
+        <div><span class="eyebrow">Évaluation</span><h1>Quiz</h1></div>
+        <div class="page-actions"><button class="btn btn-primary" id="btnNew" type="button">Nouveau quiz</button></div>
+      </div>
+      <div class="split-layout">
+        <div class="panel" id="formPanel"></div>
+        <div>
+          <div class="filter-bar"><input class="input" id="fSearch" type="search" placeholder="Rechercher un quiz..." /></div>
+          <div id="listBox"></div>
+        </div>
+      </div>`;
+
+    const drawForm = () => {
+      const qz = editing;
+      $("#formPanel", root).innerHTML = `
+        <h2>${qz ? "Modifier le quiz" : "Créer un quiz"}</h2>
+        <form id="crudForm" class="stack">
+          <div class="field"><label for="iTitle">Titre</label><input class="input" id="iTitle" required value="${esc(qz ? qz.title : "")}" placeholder="Ex : Quiz TVA & Facturation" /></div>
+          <div class="form-row">
+            <div class="field"><label for="iDur">Durée (min)</label><input class="input" id="iDur" type="number" min="1" value="${qz ? qz.duration_minutes : 20}" /></div>
+            <div class="field"><label for="iPass">Seuil réussite (%)</label><input class="input" id="iPass" type="number" min="0" max="100" value="${qz ? qz.passing_score : 60}" /></div>
+          </div>
+          <div class="field"><label for="iDesc">Description</label><textarea class="input" id="iDesc">${esc(qz ? qz.description : "")}</textarea></div>
+          <div class="page-actions">
+            <button class="btn btn-primary" type="submit">${qz ? "Enregistrer" : "Créer"}</button>
+            ${qz ? `<button class="btn btn-outline" type="button" id="btnCancel">Annuler</button>` : ""}
+          </div>
+        </form>`;
+      $("#crudForm", root).addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const payload = {
+          title: $("#iTitle", root).value,
+          duration_minutes: Number($("#iDur", root).value) || 20,
+          passing_score: Number($("#iPass", root).value) || 60,
+          description: $("#iDesc", root).value
+        };
+        const res = qz
+          ? await apiRequest(`/admin/quizzes/${qz.id}`, { method: "PATCH", body: payload })
+          : await apiRequest("/admin/quizzes", { method: "POST", body: payload });
+        if (!res.ok) { toast(res.message, "err"); return; }
+        toast(qz ? "Quiz mis à jour." : "Quiz créé.", "ok");
+        editing = null; drawForm(); load();
+      });
+      const cancel = $("#btnCancel", root);
+      if (cancel) cancel.addEventListener("click", () => { editing = null; drawForm(); });
+    };
+
+    const load = async () => {
+      const box = $("#listBox", root);
+      if (!box) return;
+      box.innerHTML = renderLoading(3);
+      const params = new URLSearchParams({ page: String(page), per_page: "10" });
+      if (q) params.set("q", q);
+      const res = await apiRequest(`/admin/quizzes?${params.toString()}`);
+      if (!box.isConnected) return;
+      if (!res.ok) { box.innerHTML = renderError(res.message); const r = $("#btnRetry", box); if (r) r.addEventListener("click", load); return; }
+      const rows = res.data || [];
+      if (!rows.length) { box.innerHTML = renderEmpty("Aucun quiz", "Créez un quiz puis ajoutez vos questions."); return; }
+      box.innerHTML = `<div class="item-list">${rows.map((it) => `
+        <div class="item-card">
+          <div class="item-head"><strong>${esc(it.title)}</strong>${statusPill(it.status)}</div>
+          <div class="item-meta">${it.questions_count ?? 0} question(s) · ${it.duration_minutes} min · Seuil ${it.passing_score} %</div>
+          <div class="item-actions">
+            <button class="btn btn-outline btn-sm" data-edit="${it.id}">Modifier</button>
+            <button class="btn btn-outline btn-sm" data-pub="${it.id}" data-ispub="${it.status === "published" ? "1" : "0"}">${it.status === "published" ? "Dépublier" : "Publier"}</button>
+            <button class="btn btn-ghost btn-sm" style="color:var(--bad)" data-del="${it.id}">Supprimer</button>
+          </div>
+        </div>`).join("")}</div>${renderPager(res.meta)}`;
+
+      $$("[data-edit]", box).forEach((b) => b.addEventListener("click", () => { editing = rows.find((x) => x.id === b.dataset.edit); drawForm(); window.scrollTo({ top: 0, behavior: "smooth" }); }));
+      $$("[data-pub]", box).forEach((b) => b.addEventListener("click", async () => {
+        const nextPub = b.dataset.ispub !== "1";
+        const r = await apiRequest(`/admin/quizzes/${b.dataset.pub}/publish`, { method: "POST", body: { published: nextPub } });
+        toast(r.ok ? (nextPub ? "Quiz publié." : "Quiz dépublié.") : r.message, r.ok ? "ok" : "err");
+        if (r.ok) load();
+      }));
+      $$("[data-del]", box).forEach((b) => b.addEventListener("click", async () => {
+        if (!await confirmAction("Supprimer ce quiz ?", "Le quiz sera archivé.")) return;
+        const del = await apiRequest(`/admin/quizzes/${b.dataset.del}`, { method: "DELETE" });
+        toast(del.ok ? "Quiz archivé." : del.message, del.ok ? "ok" : "err");
+        if (del.ok) load();
+      }));
+      $$("[data-page]", box).forEach((b) => b.addEventListener("click", () => { page = Number(b.dataset.page); load(); }));
+    };
+
+    $("#btnNew", root).addEventListener("click", () => { editing = null; drawForm(); });
+    $("#fSearch", root).addEventListener("input", (e) => { q = e.target.value.trim(); page = 1; load(); });
+    drawForm(); load();
+  }
+
+  /* ============================================================
+     ÉCRAN 6 : FICHES PÉDAGOGIQUES
+     ============================================================ */
+  function screenFiches(root) {
+    let page = 1, q = "", editing = null;
+    root.innerHTML = `
+      <div class="page-head">
+        <div><span class="eyebrow">Pédagogie</span><h1>Fiches de synthèse</h1></div>
+        <div class="page-actions"><button class="btn btn-primary" id="btnNew" type="button">Nouvelle fiche</button></div>
+      </div>
+      <div class="split-layout">
+        <div class="panel" id="formPanel"></div>
+        <div>
+          <div class="filter-bar"><input class="input" id="fSearch" type="search" placeholder="Rechercher une fiche..." /></div>
+          <div id="listBox"></div>
+        </div>
+      </div>`;
+
+    const drawForm = () => {
+      const f = editing;
+      $("#formPanel", root).innerHTML = `
+        <h2>${f ? "Modifier la fiche" : "Créer une fiche"}</h2>
+        <form id="crudForm" class="stack">
+          <div class="field"><label for="iTitle">Titre</label><input class="input" id="iTitle" required value="${esc(f ? f.title : "")}" /></div>
+          <div class="field"><label for="iDesc">Description</label><textarea class="input" id="iDesc">${esc(f ? f.description : "")}</textarea></div>
+          <div class="field"><label for="iStatus">Statut</label>
+            <select class="input" id="iStatus">
+              <option value="draft" ${!f || f.status === "draft" ? "selected" : ""}>Brouillon</option>
+              <option value="published" ${f && f.status === "published" ? "selected" : ""}>Publiée</option>
+            </select>
+          </div>
+          <div class="page-actions">
+            <button class="btn btn-primary" type="submit">${f ? "Enregistrer" : "Créer"}</button>
+            ${f ? `<button class="btn btn-outline" type="button" id="btnCancel">Annuler</button>` : ""}
+          </div>
+        </form>`;
+      $("#crudForm", root).addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const payload = { title: $("#iTitle", root).value, description: $("#iDesc", root).value, status: $("#iStatus", root).value };
+        const res = f
+          ? await apiRequest(`/admin/fiches/${f.id}`, { method: "PATCH", body: payload })
+          : await apiRequest("/admin/fiches", { method: "POST", body: payload });
+        if (!res.ok) { toast(res.message, "err"); return; }
+        toast(f ? "Fiche mise à jour." : "Fiche créée.", "ok");
+        editing = null; drawForm(); load();
+      });
+      const cancel = $("#btnCancel", root);
+      if (cancel) cancel.addEventListener("click", () => { editing = null; drawForm(); });
+    };
+
+    const load = async () => {
+      const box = $("#listBox", root);
+      if (!box) return;
+      box.innerHTML = renderLoading(3);
+      const params = new URLSearchParams({ page: String(page), per_page: "10" });
+      if (q) params.set("q", q);
+      const res = await apiRequest(`/admin/fiches?${params.toString()}`);
+      if (!box.isConnected) return;
+      if (!res.ok) { box.innerHTML = renderError(res.message); const r = $("#btnRetry", box); if (r) r.addEventListener("click", load); return; }
+      const rows = res.data || [];
+      if (!rows.length) { box.innerHTML = renderEmpty("Aucune fiche", "Créez une fiche pédagogique puis associez un PDF."); return; }
+      box.innerHTML = `<div class="item-list">${rows.map((it) => `
+        <div class="item-card">
+          <div class="item-head"><strong>${esc(it.title)}</strong>${statusPill(it.status)}</div>
+          <div class="item-meta">${(it.media || []).length} fichier(s) joint(s) · Slug : ${esc(it.slug)}</div>
+          <div class="item-actions">
+            <button class="btn btn-outline btn-sm" data-edit="${it.id}">Modifier</button>
+            <button class="btn btn-outline btn-sm" data-pub="${it.id}" data-ispub="${it.status === "published" ? "1" : "0"}">${it.status === "published" ? "Dépublier" : "Publier"}</button>
+            <button class="btn btn-ghost btn-sm" style="color:var(--bad)" data-del="${it.id}">Supprimer</button>
+          </div>
+        </div>`).join("")}</div>${renderPager(res.meta)}`;
+
+      $$("[data-edit]", box).forEach((b) => b.addEventListener("click", () => { editing = rows.find((x) => x.id === b.dataset.edit); drawForm(); window.scrollTo({ top: 0, behavior: "smooth" }); }));
+      $$("[data-pub]", box).forEach((b) => b.addEventListener("click", async () => {
+        const nextPub = b.dataset.ispub !== "1";
+        const r = await apiRequest(`/admin/fiches/${b.dataset.pub}/publish`, { method: "POST", body: { published: nextPub } });
+        toast(r.ok ? (nextPub ? "Fiche publiée." : "Fiche dépubliée.") : r.message, r.ok ? "ok" : "err");
+        if (r.ok) load();
+      }));
+      $$("[data-del]", box).forEach((b) => b.addEventListener("click", async () => {
+        if (!await confirmAction("Supprimer cette fiche ?", "La fiche sera archivée.")) return;
+        const del = await apiRequest(`/admin/fiches/${b.dataset.del}`, { method: "DELETE" });
+        toast(del.ok ? "Fiche archivée." : del.message, del.ok ? "ok" : "err");
+        if (del.ok) load();
+      }));
+      $$("[data-page]", box).forEach((b) => b.addEventListener("click", () => { page = Number(b.dataset.page); load(); }));
+    };
+
+    $("#btnNew", root).addEventListener("click", () => { editing = null; drawForm(); });
+    $("#fSearch", root).addEventListener("input", (e) => { q = e.target.value.trim(); page = 1; load(); });
+    drawForm(); load();
+  }
+
+  /* ============================================================
+     ÉCRAN 7 : GLOSSAIRE
+     ============================================================ */
+  function screenGlossary(root) {
+    let page = 1, q = "", editing = null;
+    root.innerHTML = `
+      <div class="page-head">
+        <div><span class="eyebrow">Référentiel SYSCOHADA</span><h1>Glossaire</h1></div>
+        <div class="page-actions"><button class="btn btn-primary" id="btnNew" type="button">Nouveau terme</button></div>
+      </div>
+      <div class="split-layout">
+        <div class="panel" id="formPanel"></div>
+        <div>
+          <div class="filter-bar"><input class="input" id="fSearch" type="search" placeholder="Rechercher un terme ou compte..." /></div>
+          <div id="listBox"></div>
+        </div>
+      </div>`;
+
+    const drawForm = () => {
+      const g = editing;
+      $("#formPanel", root).innerHTML = `
+        <h2>${g ? "Modifier le terme" : "Ajouter un terme"}</h2>
+        <form id="crudForm" class="stack">
+          <div class="form-row">
+            <div class="field"><label for="iTerm">Terme</label><input class="input" id="iTerm" required value="${esc(g ? g.term : "")}" /></div>
+            <div class="field"><label for="iAcc">Compte SYSCOHADA</label><input class="input mono" id="iAcc" value="${esc(g ? g.account_ref : "")}" placeholder="Ex : 673" /></div>
+          </div>
+          <div class="field"><label for="iDef">Définition</label><textarea class="input" id="iDef" required>${esc(g ? g.definition : "")}</textarea></div>
+          <div class="field"><label for="iEx">Exemple</label><textarea class="input" id="iEx">${esc(g ? g.example : "")}</textarea></div>
+          <label class="check-label"><input type="checkbox" id="iPub" ${!g || g.published ? "checked" : ""} /> Publié</label>
+          <div class="page-actions">
+            <button class="btn btn-primary" type="submit">${g ? "Enregistrer" : "Créer"}</button>
+            ${g ? `<button class="btn btn-outline" type="button" id="btnCancel">Annuler</button>` : ""}
+          </div>
+        </form>`;
+      $("#crudForm", root).addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const payload = {
+          term: $("#iTerm", root).value,
+          account_ref: $("#iAcc", root).value,
+          definition: $("#iDef", root).value,
+          example: $("#iEx", root).value,
+          published: $("#iPub", root).checked
+        };
+        const res = g
+          ? await apiRequest(`/admin/glossary-terms/${g.id}`, { method: "PATCH", body: payload })
+          : await apiRequest("/admin/glossary-terms", { method: "POST", body: payload });
+        if (!res.ok) { toast(res.message, "err"); return; }
+        toast(g ? "Terme mis à jour." : "Terme ajouté.", "ok");
+        editing = null; drawForm(); load();
+      });
+      const cancel = $("#btnCancel", root);
+      if (cancel) cancel.addEventListener("click", () => { editing = null; drawForm(); });
+    };
+
+    const load = async () => {
+      const box = $("#listBox", root);
+      if (!box) return;
+      box.innerHTML = renderLoading(3);
+      const params = new URLSearchParams({ page: String(page), per_page: "15" });
+      if (q) params.set("q", q);
+      const res = await apiRequest(`/admin/glossary-terms?${params.toString()}`);
+      if (!box.isConnected) return;
+      if (!res.ok) { box.innerHTML = renderError(res.message); const r = $("#btnRetry", box); if (r) r.addEventListener("click", load); return; }
+      const rows = res.data || [];
+      if (!rows.length) { box.innerHTML = renderEmpty("Aucun terme", "Ajoutez un terme comptable au glossaire."); return; }
+      box.innerHTML = `<div class="item-list">${rows.map((it) => `
+        <div class="item-card">
+          <div class="item-head"><strong>${esc(it.term)}</strong>${statusPill(it.status)}</div>
+          <div class="item-meta">${it.account_ref ? "Compte " + esc(it.account_ref) + " · " : ""}${esc((it.definition || "").slice(0, 110))}</div>
+          <div class="item-actions">
+            <button class="btn btn-outline btn-sm" data-edit="${it.id}">Modifier</button>
+            <button class="btn btn-ghost btn-sm" style="color:var(--bad)" data-del="${it.id}">Supprimer</button>
+          </div>
+        </div>`).join("")}</div>${renderPager(res.meta)}`;
+
+      $$("[data-edit]", box).forEach((b) => b.addEventListener("click", () => { editing = rows.find((x) => x.id === b.dataset.edit); drawForm(); window.scrollTo({ top: 0, behavior: "smooth" }); }));
+      $$("[data-del]", box).forEach((b) => b.addEventListener("click", async () => {
+        if (!await confirmAction("Supprimer ce terme ?", "Le terme sera archivé.")) return;
+        const del = await apiRequest(`/admin/glossary-terms/${b.dataset.del}`, { method: "DELETE" });
+        toast(del.ok ? "Terme supprimé." : del.message, del.ok ? "ok" : "err");
+        if (del.ok) load();
+      }));
+      $$("[data-page]", box).forEach((b) => b.addEventListener("click", () => { page = Number(b.dataset.page); load(); }));
+    };
+
+    $("#btnNew", root).addEventListener("click", () => { editing = null; drawForm(); });
+    $("#fSearch", root).addEventListener("input", (e) => { q = e.target.value.trim(); page = 1; load(); });
+    drawForm(); load();
+  }
+
+  /* ============================================================
+     ÉCRAN 8 : MÉDIAS (Upload PDF / Images)
+     ============================================================ */
+  function screenMedia(root) {
+    let page = 1, kind = "", q = "";
+    root.innerHTML = `
+      <div class="page-head">
+        <div><span class="eyebrow">Stockage sécurisé</span><h1>Bibliothèque Médias</h1><p>Envoyez des PDF (10 Mo max) ou images (5 Mo max) depuis votre téléphone.</p></div>
+      </div>
+      <div class="split-layout">
+        <div class="panel">
+          <h2>Envoyer un fichier</h2>
+          <form id="mediaForm" class="stack">
+            <div class="field"><label for="mFile">Fichier (PDF, PNG, JPG, WEBP)</label><input class="input" id="mFile" type="file" accept=".pdf,image/png,image/jpeg,image/webp" required /></div>
+            <div class="field"><label for="mVis">Visibilité</label>
+              <select class="input" id="mVis">
+                <option value="private">Privé (URL signée temporaire)</option>
+                <option value="public">Public</option>
+              </select>
+            </div>
+            <button class="btn btn-primary btn-block" id="btnUpload" type="submit">Envoyer le fichier</button>
+          </form>
+        </div>
+        <div>
+          <div class="filter-bar">
+            <input class="input" id="fSearch" type="search" placeholder="Filtrer par nom..." />
+            <select class="input" id="fKind">
+              <option value="">Tous les types</option>
+              <option value="pdf">PDF</option>
+              <option value="image">Images</option>
+            </select>
+          </div>
+          <div id="listBox"></div>
+        </div>
+      </div>`;
+
+    const load = async () => {
+      const box = $("#listBox", root);
+      if (!box) return;
+      box.innerHTML = renderLoading(3);
+      const params = new URLSearchParams({ page: String(page), per_page: "12" });
+      if (kind) params.set("kind", kind);
+      if (q) params.set("q", q);
+      const res = await apiRequest(`/admin/media?${params.toString()}`);
+      if (!box.isConnected) return;
+      if (!res.ok) { box.innerHTML = renderError(res.message); const r = $("#btnRetry", box); if (r) r.addEventListener("click", load); return; }
+      const rows = res.data || [];
+      if (!rows.length) { box.innerHTML = renderEmpty("Aucun média", "Envoyez un PDF ou une image via le formulaire."); return; }
+      box.innerHTML = `<div class="item-list">${rows.map((m) => `
+        <div class="item-card">
+          <div class="item-head"><strong>${esc(m.original_name)}</strong><span class="pill ${m.visibility === "public" ? "pill-ok" : "pill-warn"}">${esc(m.visibility)}</span></div>
+          <div class="item-meta">${esc(m.mime_type)} · ${Math.max(1, Math.round((m.size_bytes || 0) / 1024))} Ko${m.resource_type ? " · Lié à " + esc(m.resource_type) : ""}</div>
+          <div class="item-actions">
+            <a class="btn btn-outline btn-sm" href="${esc(m.url)}" target="_blank" rel="noopener">Ouvrir</a>
+            <button class="btn btn-ghost btn-sm" style="color:var(--bad)" data-del="${m.id}">Supprimer</button>
+          </div>
+        </div>`).join("")}</div>${renderPager(res.meta)}`;
+
+      $$("[data-del]", box).forEach((b) => b.addEventListener("click", async () => {
+        if (!await confirmAction("Supprimer ce fichier ?", "Le fichier physique sera retiré du stockage.")) return;
+        let del = await apiRequest(`/admin/media/${b.dataset.del}`, { method: "DELETE" });
+        if (!del.ok && del.status === 409) {
+          if (await confirmAction("Média associé à un contenu", del.message, "Forcer la suppression")) {
+            del = await apiRequest(`/admin/media/${b.dataset.del}?force=1`, { method: "DELETE" });
+          } else return;
+        }
+        toast(del.ok ? "Média supprimé." : del.message, del.ok ? "ok" : "err");
+        if (del.ok) load();
+      }));
+      $$("[data-page]", box).forEach((b) => b.addEventListener("click", () => { page = Number(b.dataset.page); load(); }));
+    };
+
+    $("#mediaForm", root).addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const input = $("#mFile", root);
+      if (!input.files || !input.files[0]) return;
+      const fd = new FormData();
+      fd.append("file", input.files[0]);
+      fd.append("visibility", $("#mVis", root).value);
+      const btn = $("#btnUpload", root);
+      btn.disabled = true; btn.textContent = "Envoi en cours...";
+      const res = await apiRequest("/admin/media", { method: "POST", body: fd, isForm: true });
+      btn.disabled = false; btn.textContent = "Envoyer le fichier";
+      if (!res.ok) { toast(res.message, "err"); return; }
+      toast("Fichier envoyé avec succès.", "ok");
+      input.value = "";
+      load();
+    });
+    $("#fSearch", root).addEventListener("input", (e) => { q = e.target.value.trim(); page = 1; load(); });
+    $("#fKind", root).addEventListener("change", (e) => { kind = e.target.value; page = 1; load(); });
+    load();
+  }
+
+  /* ============================================================
+     ÉCRAN 9 : UTILISATEURS
+     ============================================================ */
+  async function screenUsers(root) {
+    root.innerHTML = `
+      <div class="page-head"><div><span class="eyebrow">Plateforme</span><h1>Utilisateurs</h1><p>Liste des comptes inscrits (permission users.manage).</p></div></div>
+      <div id="listBox">${renderLoading(3)}</div>`;
+    const res = await apiRequest("/admin/users");
+    const box = $("#listBox", root);
+    if (!box) return;
+    if (!res.ok) { box.innerHTML = renderError(res.message); const r = $("#btnRetry", box); if (r) r.addEventListener("click", () => screenUsers(root)); return; }
+    const rows = res.data || [];
+    if (!rows.length) { box.innerHTML = renderEmpty("Aucun utilisateur", "Aucun compte enregistré."); return; }
+    box.innerHTML = `<div class="item-list">${rows.map((u) => `
+      <div class="item-card">
+        <div class="item-head"><strong>${esc(u.name || "Sans nom")}</strong><span class="pill pill-brand">${esc(u.role)}</span></div>
+        <div class="item-meta">${esc(u.email)} · Plan : ${esc(u.plan || "free")}</div>
+      </div>`).join("")}</div>`;
+  }
+
+  /* ============================================================
+     ÉCRAN 10 : JOURNAL D'ACTIVITÉ
+     ============================================================ */
+  async function screenLogs(root) {
+    root.innerHTML = `
+      <div class="page-head"><div><span class="eyebrow">Sécurité & Audit</span><h1>Journal d'activité</h1><p>Traçabilité des actions d'administration (permission logs.view).</p></div></div>
+      <div id="listBox">${renderLoading(4)}</div>`;
+    const res = await apiRequest("/admin/activity-logs");
+    const box = $("#listBox", root);
+    if (!box) return;
+    if (!res.ok) { box.innerHTML = renderError(res.message); const r = $("#btnRetry", box); if (r) r.addEventListener("click", () => screenLogs(root)); return; }
+    const rows = res.data || [];
+    if (!rows.length) { box.innerHTML = renderEmpty("Journal vide", "Aucune action enregistrée pour l'instant."); return; }
+    box.innerHTML = `<div class="item-list">${rows.map((l) => `
+      <div class="item-card">
+        <div class="item-head"><strong class="mono" style="font-size:13.5px">${esc(l.action)}</strong><span class="pill">${l.created_at ? new Date(l.created_at).toLocaleString("fr-FR") : "—"}</span></div>
+        <div class="item-meta">${esc(l.description || "—")}${l.ip_address ? " · IP " + esc(l.ip_address) : ""}</div>
+      </div>`).join("")}</div>`;
+  }
+
+  /* ============================================================
+     ÉCRAN 11 : PARAMÈTRES
+     ============================================================ */
+  async function screenSettings(root) {
+    const curTheme = document.documentElement.getAttribute("data-theme") || "light";
+    root.innerHTML = `
+      <div class="page-head"><div><span class="eyebrow">Configuration</span><h1>Paramètres</h1><p>Apparence mobile, endpoint API et sécurité de session.</p></div></div>
+      <div class="split-layout">
+        <div class="panel">
+          <h2>Préférences locales</h2>
+          <form id="settingsForm" class="stack">
+            <div class="field">
+              <label for="sTheme">Thème d'affichage</label>
+              <select class="input" id="sTheme">
+                <option value="light" ${curTheme === "light" ? "selected" : ""}>Clair</option>
+                <option value="dark" ${curTheme === "dark" ? "selected" : ""}>Sombre</option>
+                <option value="paper" ${curTheme === "paper" ? "selected" : ""}>Papier · Lecture</option>
+                <option value="contrast" ${curTheme === "contrast" ? "selected" : ""}>Contraste élevé</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="sApiUrl">URL de l'API (/api/v1)</label>
+              <input class="input mono" id="sApiUrl" type="url" value="${esc(apiBase)}" required />
+            </div>
+            <button class="btn btn-primary" type="submit">Enregistrer</button>
+          </form>
+        </div>
+        <div class="stack">
+          <div class="panel" id="srvSettings"><h2>Configuration serveur</h2>${renderLoading(1)}</div>
+          <div class="panel">
+            <h2>Sécurité de la session</h2>
+            <p class="item-meta" style="margin-bottom:12px">En cas de perte de votre téléphone, révoquez immédiatement toutes vos sessions actives.</p>
+            <div class="page-actions">
+              <button class="btn btn-outline" id="btnLogoutHere" type="button">Déconnexion (cet appareil)</button>
+              <button class="btn btn-danger" id="btnLogoutAll" type="button">Déconnecter tous les appareils</button>
+            </div>
+          </div>
+        </div>
+      </div>`;
+
+    $("#settingsForm", root).addEventListener("submit", (e) => {
+      e.preventDefault();
+      const th = $("#sTheme", root).value;
+      document.documentElement.setAttribute("data-theme", th);
+      apiBase = $("#sApiUrl", root).value.trim().replace(/\/+$/, "");
+      try { localStorage.setItem(STORAGE_THEME, th); localStorage.setItem(STORAGE_API, apiBase); } catch (err) {}
+      toast("Paramètres enregistrés.", "ok");
+    });
+
+    $("#btnLogoutHere", root).addEventListener("click", doLogout);
+    $("#btnLogoutAll", root).addEventListener("click", async () => {
+      if (!await confirmAction("Déconnecter tous les appareils ?", "Tous vos tokens actifs seront révoqués immédiatement.", "Tout déconnecter")) return;
+      await apiRequest("/auth/logout-all", { method: "POST" });
+      clearSession();
+      toast("Toutes les sessions ont été révoquées.", "ok");
+      showLogin();
+    });
+
+    const srv = await apiRequest("/admin/settings");
+    const srvBox = $("#srvSettings", root);
+    if (!srvBox) return;
+    if (srv.ok && srv.data) {
+      srvBox.innerHTML = `<h2>Configuration serveur</h2>
+        <div class="item-meta">Application : <strong>${esc(srv.data.app_name)}</strong></div>
+        <div class="item-meta">Version API : <strong>${esc(srv.data.api_version)}</strong></div>
+        <div class="item-meta">Expiration token admin : <strong>${esc(srv.data.sanctum_admin_expiration)} min</strong></div>`;
+    } else {
+      srvBox.innerHTML = `<h2>Configuration serveur</h2><div class="item-meta">${esc(srv.message)}</div>`;
+    }
+  }
+
+  /* ── Connexion / Déconnexion / Boot ─────────────────────── */
+  async function doLogout() {
+    await apiRequest("/auth/logout", { method: "POST" });
+    clearSession();
+    toast("Déconnexion réussie.", "ok");
+    showLogin();
+  }
+
+  $("#loginForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const err = $("#loginError");
+    err.hidden = true;
+    apiBase = $("#loginApiUrl").value.trim().replace(/\/+$/, "");
+    try { localStorage.setItem(STORAGE_API, apiBase); } catch (ex) {}
+
+    const btn = $("#btnLoginSubmit");
+    btn.disabled = true; btn.textContent = "Connexion...";
+
+    const res = await apiRequest("/auth/admin/login", {
+      method: "POST",
+      auth: false,
+      body: {
+        email: $("#loginEmail").value.trim(),
+        password: $("#loginPassword").value,
+        device_name: /Android/i.test(navigator.userAgent) ? "android-admin-pwa" : "web-admin-pwa"
+      }
+    });
+
+    btn.disabled = false; btn.textContent = "Se connecter";
+    if (!res.ok || !res.data || !res.data.token) {
+      err.textContent = res.message || "Connexion refusée.";
+      err.hidden = false;
+      return;
+    }
+
+    saveSession(res.data.token, res.data.user);
+    $("#loginPassword").value = "";
+    toast("Connexion réussie.", "ok");
+    if (!location.hash) location.hash = "#/dashboard";
+    showShell();
+  });
+
+  $("#btnDrawerToggle").addEventListener("click", () => setDrawer(!$("#sidebar").classList.contains("open")));
+  $("#drawerBackdrop").addEventListener("click", () => setDrawer(false));
+  $("#btnBottomMore").addEventListener("click", () => setDrawer(true));
+  $("#btnQuickLogout").addEventListener("click", doLogout);
+  window.addEventListener("hashchange", route);
+
+  (async function boot() {
+    $("#loginApiUrl").value = apiBase;
+    if (!authToken) { showLogin(); return; }
+    const me = await apiRequest("/auth/me");
+    if (me.ok && me.data && me.data.user) {
+      currentUser = me.data.user;
+      showShell();
+    } else {
+      clearSession();
+      showLogin();
+    }
+  })();
+})();
