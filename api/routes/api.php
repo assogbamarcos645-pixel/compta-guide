@@ -7,6 +7,7 @@ use App\Http\Controllers\Api\V1\ExerciseController;
 use App\Http\Controllers\Api\V1\GlossaryTermController;
 use App\Http\Controllers\Api\V1\HealthController;
 use App\Http\Controllers\Api\V1\LevelBundleController;
+use App\Http\Controllers\Api\V1\QuizController;
 use App\Http\Controllers\Api\V1\QuizQuestionController;
 use App\Http\Resources\Api\V1\UserResource;
 use App\Models\ActivityLog;
@@ -29,6 +30,9 @@ Route::prefix('v1')->group(function (): void {
     Route::get('/exercises', [ExerciseController::class, 'index'])->name('api.v1.exercises.index');
     Route::get('/exercises/{exercise}', [ExerciseController::class, 'show'])->name('api.v1.exercises.show');
     Route::get('/exercises/{exercise}/correction', [ExerciseController::class, 'correction'])->name('api.v1.exercises.correction');
+    Route::get('/quizzes', [QuizController::class, 'index'])->name('api.v1.quizzes.index');
+    Route::get('/quizzes/{slug}', [QuizController::class, 'showBySlug'])->name('api.v1.quizzes.show');
+    Route::post('/quizzes/{slug}/submit', [QuizController::class, 'submit'])->name('api.v1.quizzes.submit');
     Route::get('/quiz-questions', [QuizQuestionController::class, 'index'])->name('api.v1.quiz-questions.index');
     Route::get('/quiz-questions/{quizQuestion}', [QuizQuestionController::class, 'show'])->name('api.v1.quiz-questions.show');
     Route::get('/glossary-terms', [GlossaryTermController::class, 'index'])->name('api.v1.glossary-terms.index');
@@ -95,7 +99,22 @@ Route::prefix('v1')->group(function (): void {
             Route::post('/exercises/{exercise}/publish', [ExerciseController::class, 'publish'])->middleware('permission:exercises.update')->name('api.v1.admin.exercises.publish');
             Route::delete('/exercises/{exercise}', [ExerciseController::class, 'destroy'])->middleware('permission:exercises.delete');
 
-            // Quiz
+            // Quiz complets (Quiz -> Questions -> Réponses)
+            Route::get('/quizzes', [QuizController::class, 'index'])->middleware('permission:quizzes.view')->name('api.v1.admin.quizzes.index');
+            Route::post('/quizzes', [QuizController::class, 'store'])->middleware('permission:quizzes.create')->name('api.v1.admin.quizzes.store');
+            Route::get('/quizzes/{quiz}', [QuizController::class, 'showAdmin'])->middleware('permission:quizzes.view')->name('api.v1.admin.quizzes.show');
+            Route::patch('/quizzes/{quiz}', [QuizController::class, 'update'])->middleware('permission:quizzes.update')->name('api.v1.admin.quizzes.update');
+            Route::put('/quizzes/{quiz}', [QuizController::class, 'update'])->middleware('permission:quizzes.update');
+            Route::post('/quizzes/{quiz}/publish', [QuizController::class, 'togglePublish'])->middleware('permission:quizzes.update')->name('api.v1.admin.quizzes.publish');
+            Route::delete('/quizzes/{quiz}', [QuizController::class, 'destroy'])->middleware('permission:quizzes.delete')->name('api.v1.admin.quizzes.destroy');
+
+            Route::post('/quizzes/{quiz}/questions', [QuizController::class, 'storeQuestion'])->middleware('permission:quizzes.create')->name('api.v1.admin.quizzes.questions.store');
+            Route::post('/quizzes/{quiz}/questions/reorder', [QuizController::class, 'reorderQuestions'])->middleware('permission:quizzes.update')->name('api.v1.admin.quizzes.questions.reorder');
+            Route::patch('/quizzes/{quiz}/questions/{question}', [QuizController::class, 'updateQuestion'])->middleware('permission:quizzes.update')->name('api.v1.admin.quizzes.questions.update');
+            Route::put('/quizzes/{quiz}/questions/{question}', [QuizController::class, 'updateQuestion'])->middleware('permission:quizzes.update');
+            Route::delete('/quizzes/{quiz}/questions/{question}', [QuizController::class, 'destroyQuestion'])->middleware('permission:quizzes.delete')->name('api.v1.admin.quizzes.questions.destroy');
+
+            // Quiz (questions simples héritées)
             Route::get('/quiz-questions', [QuizQuestionController::class, 'index'])->middleware('permission:quizzes.view');
             Route::get('/quiz-questions/{quizQuestion}', [QuizQuestionController::class, 'show'])->middleware('permission:quizzes.view');
             Route::post('/quiz-questions', [QuizQuestionController::class, 'store'])->middleware('permission:quizzes.create');
