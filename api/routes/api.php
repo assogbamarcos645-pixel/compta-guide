@@ -28,6 +28,7 @@ Route::prefix('v1')->group(function (): void {
     Route::get('/chapters/{chapter}', [ChapterController::class, 'show'])->name('api.v1.chapters.show');
     Route::get('/exercises', [ExerciseController::class, 'index'])->name('api.v1.exercises.index');
     Route::get('/exercises/{exercise}', [ExerciseController::class, 'show'])->name('api.v1.exercises.show');
+    Route::get('/exercises/{exercise}/correction', [ExerciseController::class, 'correction'])->name('api.v1.exercises.correction');
     Route::get('/quiz-questions', [QuizQuestionController::class, 'index'])->name('api.v1.quiz-questions.index');
     Route::get('/quiz-questions/{quizQuestion}', [QuizQuestionController::class, 'show'])->name('api.v1.quiz-questions.show');
     Route::get('/glossary-terms', [GlossaryTermController::class, 'index'])->name('api.v1.glossary-terms.index');
@@ -91,6 +92,7 @@ Route::prefix('v1')->group(function (): void {
             Route::post('/exercises', [ExerciseController::class, 'store'])->middleware('permission:exercises.create');
             Route::put('/exercises/{exercise}', [ExerciseController::class, 'update'])->middleware('permission:exercises.update');
             Route::patch('/exercises/{exercise}', [ExerciseController::class, 'update'])->middleware('permission:exercises.update');
+            Route::post('/exercises/{exercise}/publish', [ExerciseController::class, 'publish'])->middleware('permission:exercises.update')->name('api.v1.admin.exercises.publish');
             Route::delete('/exercises/{exercise}', [ExerciseController::class, 'destroy'])->middleware('permission:exercises.delete');
 
             // Quiz
