@@ -319,8 +319,3 @@ create policy "glossary_update_admin" on public.glossary_terms
   for update to authenticated using (public.is_admin()) with check (public.is_admin());
 create policy "glossary_delete_admin" on public.glossary_terms
   for delete to authenticated using (public.is_admin());
-
--- ============================================================
--- POUR PROMOUVOIR VOTRE COMPTE EN ADMINISTRATEUR :
--- update public.profiles set role = 'admin' where lower(email) = lower('votre@email.com');
--- ============================================================
