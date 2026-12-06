@@ -3,6 +3,8 @@
 -- Exécutez ce script dans : Supabase Dashboard -> SQL Editor
 -- ============================================================
 
+create extension if not exists pgcrypto;
+
 -- 1. Table des profils utilisateurs (liée à auth.users)
 create table if not exists public.profiles (
   id uuid primary key references auth.users(id) on delete cascade,
@@ -19,15 +21,20 @@ create table if not exists public.profiles (
 -- Migration additive sécurisée si la table profiles existe déjà
 alter table public.profiles
   add column if not exists role text not null default 'student';
+
 do $$
 begin
   if not exists (
-    select 1 from pg_constraint where conname = 'profiles_role_check'
+    select 1
+    from pg_constraint
+    where conname = 'profiles_role_check'
+      and conrelid = 'public.profiles'::regclass
   ) then
     alter table public.profiles
       add constraint profiles_role_check check (role in ('student', 'teacher', 'admin'));
   end if;
-end $$;
+end
+$$;
 
 -- 2. Table de progression par niveau (l1, l2, l3)
 create table if not exists public.user_progress (
@@ -60,7 +67,7 @@ begin
   insert into public.profiles (id, full_name, email)
   values (
     new.id,
-    coalesce(new.raw_user_meta_data->>'full_name', ''),
+    coalesce(new.raw_user_meta_data ->> 'full_name', ''),
     coalesce(new.email, '')
   )
   on conflict (id) do nothing;
@@ -71,7 +78,7 @@ $$;
 drop trigger if exists on_auth_user_created on auth.users;
 create trigger on_auth_user_created
   after insert on auth.users
-  for each row execute procedure public.handle_new_user();
+  for each row execute function public.handle_new_user();
 
 -- ============================================================
 -- 5. FONCTION SÉCURISÉE DE VÉRIFICATION ADMIN / ENSEIGNANT
@@ -98,50 +105,70 @@ alter table public.profiles enable row level security;
 alter table public.user_progress enable row level security;
 alter table public.payments enable row level security;
 
--- Profils : l'utilisateur lit son propre profil ; il peut modifier son nom mais JAMAIS son plan/role/premium_until
+-- Profils : lecture de son propre profil ou de tous pour les admins
 drop policy if exists "profiles_select_own" on public.profiles;
 create policy "profiles_select_own"
-  on public.profiles for select
+  on public.profiles
+  for select
+  to authenticated
   using (auth.uid() = id or public.is_admin());
 
+-- Profils : un utilisateur modifie son nom mais JAMAIS son role/plan/premium_until
 drop policy if exists "profiles_update_own_safe" on public.profiles;
 create policy "profiles_update_own_safe"
-  on public.profiles for update
+  on public.profiles
+  for update
+  to authenticated
   using (auth.uid() = id)
   with check (
     auth.uid() = id
-    and role = (select p.role from public.profiles p where p.id = auth.uid())
-    and plan = (select p.plan from public.profiles p where p.id = auth.uid())
-    and premium_until is not distinct from (select p.premium_until from public.profiles p where p.id = auth.uid())
+    and exists (
+      select 1
+      from public.profiles p
+      where p.id = auth.uid()
+        and p.role = role
+        and p.plan = plan
+        and p.premium_until is not distinct from premium_until
+    )
   );
 
 drop policy if exists "profiles_update_admin" on public.profiles;
 create policy "profiles_update_admin"
-  on public.profiles for update
+  on public.profiles
+  for update
+  to authenticated
   using (public.is_admin())
   with check (public.is_admin());
 
 -- Progression : lecture / insertion / mise à jour strictement limitées à l'utilisateur connecté
 drop policy if exists "progress_select_own" on public.user_progress;
 create policy "progress_select_own"
-  on public.user_progress for select
+  on public.user_progress
+  for select
+  to authenticated
   using (auth.uid() = user_id);
 
 drop policy if exists "progress_insert_own" on public.user_progress;
 create policy "progress_insert_own"
-  on public.user_progress for insert
+  on public.user_progress
+  for insert
+  to authenticated
   with check (auth.uid() = user_id);
 
 drop policy if exists "progress_update_own" on public.user_progress;
 create policy "progress_update_own"
-  on public.user_progress for update
+  on public.user_progress
+  for update
+  to authenticated
   using (auth.uid() = user_id)
   with check (auth.uid() = user_id);
 
--- Paiements : lecture seule pour l'utilisateur (les insertions/mises à jour se font uniquement côté serveur via service_role)
+-- Paiements : lecture seule pour l'utilisateur et les admins
 drop policy if exists "payments_select_own" on public.payments;
 create policy "payments_select_own"
-  on public.payments for select
+  on public.payments
+  for select
+  to authenticated
   using (auth.uid() = user_id or public.is_admin());
 
 -- ============================================================
@@ -229,36 +256,71 @@ alter table public.exercises enable row level security;
 alter table public.quiz_questions enable row level security;
 alter table public.glossary_terms enable row level security;
 
--- Lecture : contenus publiés pour tous les utilisateurs connectés, tout pour les admins
+-- Chapitres : lecture publiée pour authentifiés, écriture réservée aux admins
 drop policy if exists "chapters_select" on public.chapters;
-create policy "chapters_select" on public.chapters for select
-  using (published = true or public.is_admin());
 drop policy if exists "chapters_write_admin" on public.chapters;
-create policy "chapters_write_admin" on public.chapters for all
-  using (public.is_admin()) with check (public.is_admin());
+drop policy if exists "chapters_insert_admin" on public.chapters;
+drop policy if exists "chapters_update_admin" on public.chapters;
+drop policy if exists "chapters_delete_admin" on public.chapters;
 
+create policy "chapters_select" on public.chapters
+  for select to authenticated using (published = true or public.is_admin());
+create policy "chapters_insert_admin" on public.chapters
+  for insert to authenticated with check (public.is_admin());
+create policy "chapters_update_admin" on public.chapters
+  for update to authenticated using (public.is_admin()) with check (public.is_admin());
+create policy "chapters_delete_admin" on public.chapters
+  for delete to authenticated using (public.is_admin());
+
+-- Exercices
 drop policy if exists "exercises_select" on public.exercises;
-create policy "exercises_select" on public.exercises for select
-  using (published = true or public.is_admin());
 drop policy if exists "exercises_write_admin" on public.exercises;
-create policy "exercises_write_admin" on public.exercises for all
-  using (public.is_admin()) with check (public.is_admin());
+drop policy if exists "exercises_insert_admin" on public.exercises;
+drop policy if exists "exercises_update_admin" on public.exercises;
+drop policy if exists "exercises_delete_admin" on public.exercises;
 
+create policy "exercises_select" on public.exercises
+  for select to authenticated using (published = true or public.is_admin());
+create policy "exercises_insert_admin" on public.exercises
+  for insert to authenticated with check (public.is_admin());
+create policy "exercises_update_admin" on public.exercises
+  for update to authenticated using (public.is_admin()) with check (public.is_admin());
+create policy "exercises_delete_admin" on public.exercises
+  for delete to authenticated using (public.is_admin());
+
+-- Quiz
 drop policy if exists "quiz_select" on public.quiz_questions;
-create policy "quiz_select" on public.quiz_questions for select
-  using (published = true or public.is_admin());
 drop policy if exists "quiz_write_admin" on public.quiz_questions;
-create policy "quiz_write_admin" on public.quiz_questions for all
-  using (public.is_admin()) with check (public.is_admin());
+drop policy if exists "quiz_insert_admin" on public.quiz_questions;
+drop policy if exists "quiz_update_admin" on public.quiz_questions;
+drop policy if exists "quiz_delete_admin" on public.quiz_questions;
 
+create policy "quiz_select" on public.quiz_questions
+  for select to authenticated using (published = true or public.is_admin());
+create policy "quiz_insert_admin" on public.quiz_questions
+  for insert to authenticated with check (public.is_admin());
+create policy "quiz_update_admin" on public.quiz_questions
+  for update to authenticated using (public.is_admin()) with check (public.is_admin());
+create policy "quiz_delete_admin" on public.quiz_questions
+  for delete to authenticated using (public.is_admin());
+
+-- Glossaire
 drop policy if exists "glossary_select" on public.glossary_terms;
-create policy "glossary_select" on public.glossary_terms for select
-  using (published = true or public.is_admin());
 drop policy if exists "glossary_write_admin" on public.glossary_terms;
-create policy "glossary_write_admin" on public.glossary_terms for all
-  using (public.is_admin()) with check (public.is_admin());
+drop policy if exists "glossary_insert_admin" on public.glossary_terms;
+drop policy if exists "glossary_update_admin" on public.glossary_terms;
+drop policy if exists "glossary_delete_admin" on public.glossary_terms;
+
+create policy "glossary_select" on public.glossary_terms
+  for select to authenticated using (published = true or public.is_admin());
+create policy "glossary_insert_admin" on public.glossary_terms
+  for insert to authenticated with check (public.is_admin());
+create policy "glossary_update_admin" on public.glossary_terms
+  for update to authenticated using (public.is_admin()) with check (public.is_admin());
+create policy "glossary_delete_admin" on public.glossary_terms
+  for delete to authenticated using (public.is_admin());
 
 -- ============================================================
 -- POUR PROMOUVOIR VOTRE COMPTE EN ADMINISTRATEUR :
--- update public.profiles set role = 'admin' where email = 'votre@email.com';
+-- update public.profiles set role = 'admin' where lower(email) = lower('votre@email.com');
 -- ============================================================
