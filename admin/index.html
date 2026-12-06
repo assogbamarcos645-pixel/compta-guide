@@ -6,6 +6,10 @@
   <title>Compta Guide — Administration Mobile / PWA</title>
   <meta name="description" content="Dashboard d'administration mobile-first de la plateforme pédagogique Compta Guide." />
   <meta name="theme-color" content="#667eea" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Compta Admin" />
   <link rel="icon" type="image/svg+xml" href="../assets/icons/logo.svg" />
   <link rel="manifest" href="manifest.json" />
   <link rel="apple-touch-icon" href="../assets/icons/icon-192.png" />
@@ -26,6 +30,24 @@
   </script>
 </head>
 <body>
+  <!-- Écran de lancement léger (PWA standalone) -->
+  <div class="splash-screen" id="splashScreen" aria-hidden="true">
+    <span class="brand-mark" style="width:60px;height:60px;border-radius:16px">
+      <svg viewBox="0 0 64 64" fill="none" style="width:42px;height:42px">
+        <rect x="14" y="13" width="36" height="4.5" rx="2.25" fill="#fcd34d"/>
+        <path d="M16 23H48M32 23V50" stroke="#ffffff" stroke-width="4.5" stroke-linecap="round"/>
+        <circle cx="32" cy="50" r="3.2" fill="#fcd34d"/>
+      </svg>
+    </span>
+    <strong>Compta Guide Admin</strong>
+    <small>Chargement sécurisé...</small>
+  </div>
+
+  <!-- Bannière hors-ligne explicite -->
+  <div class="offline-banner" id="offlineBanner" role="alert" hidden>
+    <strong>Mode hors-ligne</strong> — Les opérations d'administration nécessitent une connexion au serveur API.
+  </div>
+
   <!-- Écran de Connexion -->
   <section class="login-screen" id="loginScreen" aria-label="Connexion administrateur">
     <div class="login-card">
@@ -87,6 +109,7 @@
         <span class="topbar-title" id="topbarTitle">Tableau de bord</span>
       </a>
       <div class="topbar-right">
+        <button class="btn btn-outline btn-sm" id="btnInstallPwa" type="button" hidden>Installer</button>
         <span class="pill pill-brand" id="topbarRole">Admin</span>
         <button class="icon-btn" id="btnQuickLogout" type="button" aria-label="Déconnexion" title="Déconnexion">
           <svg class="ic" viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>

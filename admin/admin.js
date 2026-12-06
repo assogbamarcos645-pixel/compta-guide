@@ -81,6 +81,16 @@
 
   /* ── Client HTTP /api/v1 (Sanctum Bearer) ───────────────── */
   async function apiRequest(path, { method = "GET", body = null, isForm = false, auth = true } = {}) {
+    if (!navigator.onLine) {
+      return {
+        ok: false,
+        status: 0,
+        code: "OFFLINE",
+        message: "Vous êtes hors-ligne. Reconnectez-vous pour effectuer cette opération sur le serveur.",
+        data: null
+      };
+    }
+
     const headers = { Accept: "application/json" };
     if (auth && authToken) headers.Authorization = "Bearer " + authToken;
     if (body && !isForm) headers["Content-Type"] = "application/json";
@@ -119,6 +129,15 @@
 
   /* Upload avec suivi réel de progression (%) via XMLHttpRequest */
   function apiUpload(path, formData, onProgress) {
+    if (!navigator.onLine) {
+      return Promise.resolve({
+        ok: false,
+        status: 0,
+        code: "OFFLINE",
+        message: "Vous êtes hors-ligne. L'envoi de fichier nécessite une connexion internet."
+      });
+    }
+
     return new Promise((resolve) => {
       const xhr = new XMLHttpRequest();
       xhr.open("POST", apiBase + path, true);
@@ -2154,16 +2173,67 @@
   $("#btnQuickLogout").addEventListener("click", doLogout);
   window.addEventListener("hashchange", route);
 
+  /* ── PWA : Installation Android (beforeinstallprompt) & Hors-ligne ── */
+  let deferredInstallPrompt = null;
+  const installBtn = $("#btnInstallPwa");
+  const isStandalone = window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone === true;
+
+  window.addEventListener("beforeinstallprompt", (e) => {
+    e.preventDefault();
+    deferredInstallPrompt = e;
+    if (installBtn && !isStandalone) installBtn.hidden = false;
+  });
+
+  if (installBtn) {
+    installBtn.addEventListener("click", async () => {
+      if (!deferredInstallPrompt) return;
+      deferredInstallPrompt.prompt();
+      try { await deferredInstallPrompt.userChoice; } catch (e) {}
+      deferredInstallPrompt = null;
+      installBtn.hidden = true;
+    });
+  }
+
+  window.addEventListener("appinstalled", () => {
+    deferredInstallPrompt = null;
+    if (installBtn) installBtn.hidden = true;
+    toast("Application Compta Guide Admin installée.", "ok");
+  });
+
+  const syncOfflineUI = () => {
+    const offline = !navigator.onLine;
+    const banner = $("#offlineBanner");
+    if (banner) banner.hidden = !offline;
+    document.body.classList.toggle("is-offline", offline);
+  };
+  syncOfflineUI();
+  window.addEventListener("online", () => { syncOfflineUI(); toast("Connexion rétablie.", "ok"); });
+  window.addEventListener("offline", () => { syncOfflineUI(); toast("Connexion perdue : mode hors-ligne.", "err"); });
+
+  const hideSplash = () => {
+    const sp = $("#splashScreen");
+    if (!sp) return;
+    sp.classList.add("hide");
+    setTimeout(() => { sp.hidden = true; }, 260);
+  };
+
   (async function boot() {
     $("#loginApiUrl").value = apiBase;
-    if (!authToken) { showLogin(); return; }
+    if (!authToken) {
+      showLogin();
+      hideSplash();
+      return;
+    }
     const me = await apiRequest("/auth/me");
     if (me.ok && me.data && me.data.user) {
       currentUser = me.data.user;
       showShell();
+    } else if (me.code === "OFFLINE") {
+      showLogin("Mode hors-ligne : reconnectez-vous au réseau pour ouvrir votre session administrateur.");
     } else {
       clearSession();
       showLogin();
     }
+    hideSplash();
   })();
 })();

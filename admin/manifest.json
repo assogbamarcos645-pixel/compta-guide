@@ -1,14 +1,17 @@
 {
+  "id": "/admin/",
   "name": "Compta Guide — Administration",
   "short_name": "Compta Admin",
   "description": "Dashboard d'administration mobile-first de la plateforme pédagogique Compta Guide (SYSCOHADA).",
-  "start_url": "./",
+  "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
   "orientation": "portrait-primary",
   "background_color": "#f8fafc",
   "theme_color": "#667eea",
   "lang": "fr",
+  "categories": ["education", "productivity"],
   "icons": [
     {
       "src": "../assets/icons/logo.svg",
@@ -19,18 +22,40 @@
     {
       "src": "../assets/icons/icon-192.png",
       "sizes": "192x192",
-      "type": "image/png"
+      "type": "image/png",
+      "purpose": "any"
     },
     {
       "src": "../assets/icons/icon-512.png",
       "sizes": "512x512",
-      "type": "image/png"
+      "type": "image/png",
+      "purpose": "any"
     },
     {
       "src": "../assets/icons/icon-maskable-512.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Gérer les cours",
+      "short_name": "Cours",
+      "url": "./index.html#/courses",
+      "icons": [{ "src": "../assets/icons/icon-192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "Gérer les quiz",
+      "short_name": "Quiz",
+      "url": "./index.html#/quizzes",
+      "icons": [{ "src": "../assets/icons/icon-192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "Bibliothèque Médias",
+      "short_name": "Médias",
+      "url": "./index.html#/media",
+      "icons": [{ "src": "../assets/icons/icon-192.png", "sizes": "192x192" }]
     }
   ]
 }
