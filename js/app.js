@@ -3062,7 +3062,7 @@
 
         root.innerHTML = `
           <div class="fade-in" style="text-align:left">
-            <div class="panel" style="position:sticky;top:116px;z-index:20;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding:12px 18px;margin-bottom:20px;border:1.5px solid var(--brand)">
+            <div class="panel" style="position:sticky;top:calc(var(--topbar-h) + 46px);z-index:20;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding:12px 18px;margin-bottom:20px;border:1.5px solid var(--brand)">
               <div>
                 <strong>Épreuve en cours — ${esc(C.title)} (${esc(C.short)})</strong>
                 <span style="display:block;font-size:12.5px;color:var(--muted)">Barème total : 20 points</span>
@@ -4657,7 +4657,7 @@
             </div>
           </div>
           <form id="formProfileName" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
-            <input class="input" id="profileNameInput" type="text" value="${esc(user.fullName || "")}" placeholder="Nom & Prénom(s)" style="height:38px;width:200px;font-size:13.5px" data-clarity-mask="true">
+            <input class="input" id="profileNameInput" type="text" value="${esc(user.fullName || "")}" placeholder="Nom & Prénom(s)" style="height:38px;width:min(100%, 220px);flex:1;min-width:150px;font-size:13.5px" data-clarity-mask="true">
             <button class="btn btn-outline btn-sm" id="btnSaveProfile" type="submit">Enregistrer le nom</button>
           </form>
         </div>` : ''}
