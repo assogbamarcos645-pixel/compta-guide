@@ -2,7 +2,9 @@
 
 namespace App\Providers;
 
+use App\Contracts\MediaStorageInterface;
 use App\Models\User;
+use App\Services\LaravelMediaStorage;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\ServiceProvider;
@@ -14,7 +16,7 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        //
+        $this->app->bind(MediaStorageInterface::class, LaravelMediaStorage::class);
     }
 
     /**

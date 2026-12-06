@@ -21,9 +21,11 @@ class Fiche extends Model
         'level_id',
         'course_id',
         'chapter_id',
+        'category_id',
         'slug',
         'title',
         'summary',
+        'description',
         'content_html',
         'key_points',
         'position',
@@ -54,6 +56,11 @@ class Fiche extends Model
     public function chapter(): BelongsTo
     {
         return $this->belongsTo(Chapter::class);
+    }
+
+    public function category(): BelongsTo
+    {
+        return $this->belongsTo(Category::class);
     }
 
     public function author(): BelongsTo

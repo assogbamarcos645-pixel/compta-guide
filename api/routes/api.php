@@ -4,6 +4,7 @@ use App\Http\Controllers\Api\V1\AuthController;
 use App\Http\Controllers\Api\V1\ChapterController;
 use App\Http\Controllers\Api\V1\CourseController;
 use App\Http\Controllers\Api\V1\ExerciseController;
+use App\Http\Controllers\Api\V1\FicheController;
 use App\Http\Controllers\Api\V1\GlossaryTermController;
 use App\Http\Controllers\Api\V1\HealthController;
 use App\Http\Controllers\Api\V1\LevelBundleController;
@@ -35,6 +36,9 @@ Route::prefix('v1')->group(function (): void {
     Route::post('/quizzes/{slug}/submit', [QuizController::class, 'submit'])->name('api.v1.quizzes.submit');
     Route::get('/quiz-questions', [QuizQuestionController::class, 'index'])->name('api.v1.quiz-questions.index');
     Route::get('/quiz-questions/{quizQuestion}', [QuizQuestionController::class, 'show'])->name('api.v1.quiz-questions.show');
+    Route::get('/fiches', [FicheController::class, 'index'])->name('api.v1.fiches.index');
+    Route::get('/fiches/{slug}', [FicheController::class, 'showBySlug'])->name('api.v1.fiches.show');
+    Route::get('/fiches/{slug}/media/{media}', [FicheController::class, 'downloadMedia'])->name('api.v1.fiches.media.download');
     Route::get('/glossary-terms', [GlossaryTermController::class, 'index'])->name('api.v1.glossary-terms.index');
     Route::get('/glossary-terms/{glossaryTerm}', [GlossaryTermController::class, 'show'])->name('api.v1.glossary-terms.show');
 
@@ -121,6 +125,18 @@ Route::prefix('v1')->group(function (): void {
             Route::put('/quiz-questions/{quizQuestion}', [QuizQuestionController::class, 'update'])->middleware('permission:quizzes.update');
             Route::patch('/quiz-questions/{quizQuestion}', [QuizQuestionController::class, 'update'])->middleware('permission:quizzes.update');
             Route::delete('/quiz-questions/{quizQuestion}', [QuizQuestionController::class, 'destroy'])->middleware('permission:quizzes.delete');
+
+            // Fiches pédagogiques & Médias (PDF / images)
+            Route::get('/fiches', [FicheController::class, 'index'])->middleware('permission:fiches.view')->name('api.v1.admin.fiches.index');
+            Route::post('/fiches', [FicheController::class, 'store'])->middleware('permission:fiches.create')->name('api.v1.admin.fiches.store');
+            Route::get('/fiches/{fiche}', [FicheController::class, 'showAdmin'])->middleware('permission:fiches.view')->name('api.v1.admin.fiches.show');
+            Route::patch('/fiches/{fiche}', [FicheController::class, 'update'])->middleware('permission:fiches.update')->name('api.v1.admin.fiches.update');
+            Route::put('/fiches/{fiche}', [FicheController::class, 'update'])->middleware('permission:fiches.update');
+            Route::post('/fiches/{fiche}/publish', [FicheController::class, 'togglePublish'])->middleware('permission:fiches.update')->name('api.v1.admin.fiches.publish');
+            Route::delete('/fiches/{fiche}', [FicheController::class, 'destroy'])->middleware('permission:fiches.delete')->name('api.v1.admin.fiches.destroy');
+
+            Route::post('/fiches/{fiche}/media', [FicheController::class, 'uploadMedia'])->middleware('permission:media.manage')->name('api.v1.admin.fiches.media.store');
+            Route::delete('/fiches/{fiche}/media/{media}', [FicheController::class, 'deleteMedia'])->middleware('permission:media.manage')->name('api.v1.admin.fiches.media.destroy');
 
             // Glossaire
             Route::get('/glossary-terms', [GlossaryTermController::class, 'index'])->middleware('permission:glossaire.view');
