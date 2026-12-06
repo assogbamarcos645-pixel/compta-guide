@@ -117,6 +117,74 @@
     return { ok: true, status: res.status, data: json ? json.data : null, meta: json ? json.meta : null, raw: json };
   }
 
+  /* Upload avec suivi réel de progression (%) via XMLHttpRequest */
+  function apiUpload(path, formData, onProgress) {
+    return new Promise((resolve) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open("POST", apiBase + path, true);
+      xhr.setRequestHeader("Accept", "application/json");
+      if (authToken) xhr.setRequestHeader("Authorization", "Bearer " + authToken);
+
+      xhr.upload.onprogress = (ev) => {
+        if (ev.lengthComputable && typeof onProgress === "function") {
+          onProgress(Math.min(100, Math.round((ev.loaded / ev.total) * 100)));
+        }
+      };
+
+      xhr.onload = () => {
+        let json = null;
+        try { json = JSON.parse(xhr.responseText || "null"); } catch (e) {}
+        if (xhr.status === 401) {
+          clearSession();
+          showLogin("Session expirée. Veuillez vous reconnecter.");
+        }
+        if (xhr.status >= 200 && xhr.status < 300) {
+          if (typeof onProgress === "function") onProgress(100);
+          resolve({ ok: true, status: xhr.status, data: json ? json.data : null, raw: json });
+          return;
+        }
+        const errObj = (json && json.error) || {};
+        let msg = errObj.message || (json && json.message) || (xhr.status === 413 ? "Fichier trop volumineux." : "Erreur lors de l'envoi (" + xhr.status + ").");
+        if (errObj.details && typeof errObj.details === "object") {
+          const first = Object.values(errObj.details).flat()[0];
+          if (first) msg = String(first);
+        }
+        resolve({ ok: false, status: xhr.status, code: errObj.code || "UPLOAD_ERROR", message: msg, error: errObj });
+      };
+
+      xhr.onerror = () => {
+        resolve({ ok: false, status: 0, code: "NETWORK_ERROR", message: "Connexion interrompue pendant l'envoi du fichier." });
+      };
+
+      xhr.send(formData);
+    });
+  }
+
+  function openMediaPreview(media) {
+    const isImg = (media.mime_type || "").startsWith("image/");
+    const isPdf = media.mime_type === "application/pdf";
+    const visLabel = media.visibility === "public" ? "Public" : "Privé (lien signé 15 min)";
+    const sizeKb = Math.max(1, Math.round((media.size_bytes || 0) / 1024));
+
+    let visual = `<p class="item-meta">Aperçu intégré non disponible pour ce type de fichier.</p>`;
+    if (isImg) {
+      visual = `<img class="preview-img" src="${esc(media.url)}" alt="${esc(media.original_name)}" />`;
+    } else if (isPdf) {
+      visual = `<iframe class="preview-pdf" src="${esc(media.url)}" title="${esc(media.original_name)}"></iframe>`;
+    }
+
+    openPreview("Aperçu du fichier", media.original_name || "Média", `
+      <div class="preview-meta">
+        <span class="pill ${media.visibility === "public" ? "pill-ok" : "pill-warn"}">${esc(visLabel)}</span>
+        <span class="pill">${esc(media.mime_type)}</span>
+        <span class="pill">${sizeKb} Ko</span>
+      </div>
+      ${visual}
+      <div class="page-actions" style="margin-top:12px">
+        <a class="btn btn-primary btn-sm" href="${esc(media.url)}" target="_blank" rel="noopener">Ouvrir / Télécharger</a>
+      </div>`);
+  }
+
   function saveSession(token, user) {
     authToken = token;
     currentUser = user;
@@ -1379,52 +1447,194 @@
   }
 
   /* ============================================================
-     ÉCRAN 6 : FICHES PÉDAGOGIQUES
+     ÉCRAN 6 : FICHES PÉDAGOGIQUES (+ Upload PDF & Aperçu)
      ============================================================ */
-  function screenFiches(root) {
-    let page = 1, q = "", editing = null;
+  async function screenFiches(root) {
+    let page = 1, q = "", levelCode = "", catSlug = "", statusFilter = "", editing = null;
     root.innerHTML = `
       <div class="page-head">
-        <div><span class="eyebrow">Pédagogie</span><h1>Fiches de synthèse</h1></div>
+        <div><span class="eyebrow">Pédagogie</span><h1>Fiches de synthèse</h1><p>Créez vos fiches, joignez des PDF privés ou publics et prévisualisez-les.</p></div>
         <div class="page-actions"><button class="btn btn-primary" id="btnNew" type="button">Nouvelle fiche</button></div>
       </div>
       <div class="split-layout">
-        <div class="panel" id="formPanel"></div>
+        <div class="panel" id="formPanel">${renderLoading(2)}</div>
         <div>
-          <div class="filter-bar"><input class="input" id="fSearch" type="search" placeholder="Rechercher une fiche..." /></div>
-          <div id="listBox"></div>
+          <div class="filter-bar">
+            <input class="input" id="fSearch" type="search" placeholder="Rechercher une fiche..." />
+            <select class="input" id="fLevel"><option value="">Tous niveaux</option></select>
+            <select class="input" id="fCat"><option value="">Toutes catégories</option></select>
+            <select class="input" id="fStatus">
+              <option value="">Tous statuts</option>
+              <option value="published">Publiées</option>
+              <option value="draft">Brouillons</option>
+              <option value="archived">Archivées</option>
+            </select>
+          </div>
+          <div id="listBox">${renderLoading(3)}</div>
         </div>
       </div>`;
 
+    const { levels, categories } = await loadTaxonomy();
+    if (!root.isConnected) return;
+    const fLvl = $("#fLevel", root), fCat = $("#fCat", root);
+    if (fLvl) fLvl.innerHTML = `<option value="">Tous niveaux</option>` + levels.map((l) => `<option value="${esc(l.code)}">${esc(l.short_name)}</option>`).join("");
+    if (fCat) fCat.innerHTML = `<option value="">Toutes catégories</option>` + categories.map((c) => `<option value="${esc(c.slug)}">${esc(c.name)}</option>`).join("");
+
     const drawForm = () => {
+      const panel = $("#formPanel", root);
+      if (!panel) return;
       const f = editing;
-      $("#formPanel", root).innerHTML = `
-        <h2>${f ? "Modifier la fiche" : "Créer une fiche"}</h2>
-        <form id="crudForm" class="stack">
-          <div class="field"><label for="iTitle">Titre</label><input class="input" id="iTitle" required value="${esc(f ? f.title : "")}" /></div>
-          <div class="field"><label for="iDesc">Description</label><textarea class="input" id="iDesc">${esc(f ? f.description : "")}</textarea></div>
-          <div class="field"><label for="iStatus">Statut</label>
-            <select class="input" id="iStatus">
-              <option value="draft" ${!f || f.status === "draft" ? "selected" : ""}>Brouillon</option>
-              <option value="published" ${f && f.status === "published" ? "selected" : ""}>Publiée</option>
+      const kpText = f && Array.isArray(f.key_points) ? f.key_points.join("\n") : "";
+
+      const sec1 = `
+        <div class="field">
+          <label for="iTitle">Titre de la fiche *</label>
+          <input class="input" id="iTitle" name="title" required value="${esc(f ? f.title : "")}" placeholder="Ex : Antisèche Bilan SYSCOHADA" />
+          <span class="field-err" data-err="title" hidden></span>
+        </div>
+        <div class="form-row">
+          <div class="field"><label for="iLevelId">Niveau</label>
+            <select class="input" id="iLevelId" name="level_id">
+              <option value="">Tous / non spécifié</option>
+              ${levels.map((l) => `<option value="${esc(l.id)}" ${f && f.level_id === l.id ? "selected" : ""}>${esc(l.short_name)} · ${esc(l.name)}</option>`).join("")}
             </select>
           </div>
-          <div class="page-actions">
-            <button class="btn btn-primary" type="submit">${f ? "Enregistrer" : "Créer"}</button>
-            ${f ? `<button class="btn btn-outline" type="button" id="btnCancel">Annuler</button>` : ""}
+          <div class="field"><label for="iCatId">Catégorie</label>
+            <select class="input" id="iCatId" name="category_id">
+              <option value="">Sans catégorie</option>
+              ${categories.map((c) => `<option value="${esc(c.id)}" ${f && f.category_id === c.id ? "selected" : ""}>${esc(c.name)}</option>`).join("")}
+            </select>
+          </div>
+        </div>
+        <div class="field"><label for="iDesc">Description</label><textarea class="input" id="iDesc" name="description" rows="2">${esc(f ? f.description : "")}</textarea></div>
+        <div class="field"><label for="iKeyPoints">Points clés (1 ligne par point)</label><textarea class="input" id="iKeyPoints" rows="3">${esc(kpText)}</textarea></div>
+        <div class="field"><label for="iStatus">Statut</label>
+          <select class="input" id="iStatus" name="status">
+            <option value="draft" ${!f || f.status === "draft" ? "selected" : ""}>Brouillon (privé)</option>
+            <option value="published" ${f && f.status === "published" ? "selected" : ""}>Publiée</option>
+            <option value="archived" ${f && f.status === "archived" ? "selected" : ""}>Archivée</option>
+          </select>
+        </div>`;
+
+      const mediaSection = f ? formSection("2. Fichiers PDF & Médias joints", `${(f.media || []).length} fichier(s)`, `
+        <div class="field">
+          <label for="fPdfFile">Joindre un PDF ou une image (max 10 Mo PDF / 5 Mo image)</label>
+          <input class="input" id="fPdfFile" type="file" accept=".pdf,image/png,image/jpeg,image/webp" />
+        </div>
+        <div class="field">
+          <label for="fPdfVis">Visibilité du fichier</label>
+          <select class="input" id="fPdfVis">
+            <option value="private" selected>Privé (lien signé temporaire)</option>
+            <option value="public">Public</option>
+          </select>
+        </div>
+        <div class="upload-progress" id="ficheUploadProg" hidden>
+          <span class="upload-status" id="ficheUploadStatus">Envoi : 0 %</span>
+          <div class="upload-bar"><i id="ficheUploadBar"></i></div>
+        </div>
+        <button class="btn btn-outline btn-sm" id="btnFicheUpload" type="button">Envoyer le fichier sur cette fiche</button>
+        <div class="item-list" id="ficheMediaList">
+          ${(f.media || []).length ? (f.media || []).map((m) => `
+            <div class="item-card" style="padding:10px 12px">
+              <div class="item-head"><strong style="font-size:13.5px">${esc(m.original_name)}</strong><span class="pill ${m.visibility === "public" ? "pill-ok" : "pill-warn"}">${esc(m.visibility)}</span></div>
+              <div class="item-actions">
+                <button class="btn btn-outline btn-sm" type="button" data-f-preview="${m.id}">Aperçu</button>
+                <button class="btn btn-ghost btn-sm" type="button" style="color:var(--bad)" data-f-del-media="${m.id}">Supprimer</button>
+              </div>
+            </div>`).join("") : `<span class="item-meta">Aucun fichier joint à cette fiche.</span>`}
+        </div>`, true) : `<p class="item-meta">Enregistrez d'abord la fiche pour y joindre un PDF ou une image.</p>`;
+
+      panel.innerHTML = `
+        <h2>${f ? "Modifier la fiche" : "Créer une fiche"}</h2>
+        <form id="crudForm" class="stack" novalidate>
+          ${formSection("1. Informations de la fiche", "Requis", sec1, true)}
+          ${mediaSection}
+          <div class="page-actions sticky-actions">
+            <button class="btn btn-primary" id="btnFicheSubmit" type="submit">${f ? "Enregistrer" : "Créer la fiche"}</button>
+            ${f ? `<button class="btn btn-ghost" type="button" id="btnCancel">Annuler</button>` : ""}
           </div>
         </form>`;
-      $("#crudForm", root).addEventListener("submit", async (e) => {
+
+      const form = $("#crudForm", panel);
+      form.addEventListener("submit", async (e) => {
         e.preventDefault();
-        const payload = { title: $("#iTitle", root).value, description: $("#iDesc", root).value, status: $("#iStatus", root).value };
+        const title = $("#iTitle", form).value.trim();
+        if (title.length < 3) {
+          setFormErrors(form, { title: "Le titre doit contenir au moins 3 caractères." });
+          toast("Veuillez corriger le titre.", "err");
+          return;
+        }
+        setFormErrors(form, {});
+        const payload = {
+          title,
+          level_id: $("#iLevelId", form).value || null,
+          category_id: $("#iCatId", form).value || null,
+          description: $("#iDesc", form).value.trim(),
+          key_points: $("#iKeyPoints", form).value.split("\n").map((s) => s.trim()).filter(Boolean),
+          status: $("#iStatus", form).value
+        };
+        const btn = $("#btnFicheSubmit", form);
+        btn.disabled = true;
         const res = f
           ? await apiRequest(`/admin/fiches/${f.id}`, { method: "PATCH", body: payload })
           : await apiRequest("/admin/fiches", { method: "POST", body: payload });
-        if (!res.ok) { toast(res.message, "err"); return; }
-        toast(f ? "Fiche mise à jour." : "Fiche créée.", "ok");
-        editing = null; drawForm(); load();
+        btn.disabled = false;
+        if (!res.ok) {
+          if (res.error && res.error.details) setFormErrors(form, res.error.details);
+          toast(res.message, "err");
+          return;
+        }
+        toast(f ? "Fiche mise à jour." : "Fiche créée. Vous pouvez maintenant y joindre un PDF.", "ok");
+        editing = f ? null : res.data;
+        drawForm(); load();
       });
-      const cancel = $("#btnCancel", root);
+
+      if (f) {
+        const upBtn = $("#btnFicheUpload", panel);
+        if (upBtn) {
+          upBtn.addEventListener("click", async () => {
+            const inp = $("#fPdfFile", panel);
+            if (!inp || !inp.files || !inp.files[0]) { toast("Sélectionnez d'abord un fichier.", "err"); return; }
+            const fd = new FormData();
+            fd.append("file", inp.files[0]);
+            fd.append("visibility", $("#fPdfVis", panel).value);
+            const prog = $("#ficheUploadProg", panel);
+            const bar = $("#ficheUploadBar", panel);
+            const st = $("#ficheUploadStatus", panel);
+            prog.hidden = false; upBtn.disabled = true;
+            const res = await apiUpload(`/admin/fiches/${f.id}/media`, fd, (pct) => {
+              bar.style.width = pct + "%";
+              st.textContent = `Envoi : ${pct} %`;
+            });
+            upBtn.disabled = false;
+            if (!res.ok) {
+              st.textContent = "Échec : " + res.message;
+              toast(res.message, "err");
+              return;
+            }
+            toast("Fichier ajouté à la fiche.", "ok");
+            const refreshed = await apiRequest(`/admin/fiches/${f.id}`);
+            if (refreshed.ok && refreshed.data) editing = refreshed.data;
+            drawForm(); load();
+          });
+        }
+        $$("[data-f-preview]", panel).forEach((b) => b.addEventListener("click", () => {
+          const m = (f.media || []).find((x) => x.id === b.dataset.fPreview);
+          if (m) openMediaPreview(m);
+        }));
+        $$("[data-f-del-media]", panel).forEach((b) => b.addEventListener("click", async () => {
+          if (!await confirmAction("Supprimer ce fichier joint ?", "Le fichier physique sera supprimé du stockage.")) return;
+          const del = await apiRequest(`/admin/fiches/${f.id}/media/${b.dataset.fDelMedia}`, { method: "DELETE" });
+          toast(del.ok ? "Fichier supprimé." : del.message, del.ok ? "ok" : "err");
+          if (del.ok) {
+            const refreshed = await apiRequest(`/admin/fiches/${f.id}`);
+            if (refreshed.ok && refreshed.data) editing = refreshed.data;
+            drawForm(); load();
+          }
+        }));
+      }
+
+      const cancel = $("#btnCancel", panel);
       if (cancel) cancel.addEventListener("click", () => { editing = null; drawForm(); });
     };
 
@@ -1434,17 +1644,20 @@
       box.innerHTML = renderLoading(3);
       const params = new URLSearchParams({ page: String(page), per_page: "10" });
       if (q) params.set("q", q);
+      if (levelCode) params.set("level", levelCode);
+      if (catSlug) params.set("category", catSlug);
+      if (statusFilter) params.set("status", statusFilter);
       const res = await apiRequest(`/admin/fiches?${params.toString()}`);
       if (!box.isConnected) return;
       if (!res.ok) { box.innerHTML = renderError(res.message); const r = $("#btnRetry", box); if (r) r.addEventListener("click", load); return; }
       const rows = res.data || [];
-      if (!rows.length) { box.innerHTML = renderEmpty("Aucune fiche", "Créez une fiche pédagogique puis associez un PDF."); return; }
+      if (!rows.length) { box.innerHTML = renderEmpty("Aucune fiche", "Créez une fiche pédagogique puis joignez un PDF."); return; }
       box.innerHTML = `<div class="item-list">${rows.map((it) => `
         <div class="item-card">
           <div class="item-head"><strong>${esc(it.title)}</strong>${statusPill(it.status)}</div>
-          <div class="item-meta">${(it.media || []).length} fichier(s) joint(s) · Slug : ${esc(it.slug)}</div>
+          <div class="item-meta">${it.level ? esc(it.level.short_name) + " · " : ""}${it.category ? esc(it.category.name) + " · " : ""}${(it.media || []).length} fichier(s) · ${esc(it.slug)}</div>
           <div class="item-actions">
-            <button class="btn btn-outline btn-sm" data-edit="${it.id}">Modifier</button>
+            <button class="btn btn-outline btn-sm" data-edit="${it.id}">Modifier / PDF</button>
             <button class="btn btn-outline btn-sm" data-pub="${it.id}" data-ispub="${it.status === "published" ? "1" : "0"}">${it.status === "published" ? "Dépublier" : "Publier"}</button>
             <button class="btn btn-ghost btn-sm" style="color:var(--bad)" data-del="${it.id}">Supprimer</button>
           </div>
@@ -1466,63 +1679,134 @@
       $$("[data-page]", box).forEach((b) => b.addEventListener("click", () => { page = Number(b.dataset.page); load(); }));
     };
 
-    $("#btnNew", root).addEventListener("click", () => { editing = null; drawForm(); });
+    $("#btnNew", root).addEventListener("click", () => { editing = null; drawForm(); window.scrollTo({ top: 0, behavior: "smooth" }); });
     $("#fSearch", root).addEventListener("input", (e) => { q = e.target.value.trim(); page = 1; load(); });
+    if (fLvl) fLvl.addEventListener("change", (e) => { levelCode = e.target.value; page = 1; load(); });
+    if (fCat) fCat.addEventListener("change", (e) => { catSlug = e.target.value; page = 1; load(); });
+    $("#fStatus", root).addEventListener("change", (e) => { statusFilter = e.target.value; page = 1; load(); });
     drawForm(); load();
   }
 
   /* ============================================================
-     ÉCRAN 7 : GLOSSAIRE
+     ÉCRAN 7 : GLOSSAIRE (CRUD complet, filtres, validation)
      ============================================================ */
-  function screenGlossary(root) {
-    let page = 1, q = "", editing = null;
+  async function screenGlossary(root) {
+    let page = 1, q = "", levelId = "", catSlug = "", statusFilter = "", editing = null;
     root.innerHTML = `
       <div class="page-head">
-        <div><span class="eyebrow">Référentiel SYSCOHADA</span><h1>Glossaire</h1></div>
+        <div><span class="eyebrow">Référentiel SYSCOHADA</span><h1>Glossaire</h1><p>Terme, compte, définition, exemple et statut de publication.</p></div>
         <div class="page-actions"><button class="btn btn-primary" id="btnNew" type="button">Nouveau terme</button></div>
       </div>
       <div class="split-layout">
-        <div class="panel" id="formPanel"></div>
+        <div class="panel" id="formPanel">${renderLoading(2)}</div>
         <div>
-          <div class="filter-bar"><input class="input" id="fSearch" type="search" placeholder="Rechercher un terme ou compte..." /></div>
-          <div id="listBox"></div>
+          <div class="filter-bar">
+            <input class="input" id="fSearch" type="search" placeholder="Rechercher un terme ou compte..." />
+            <select class="input" id="fLevel">
+              <option value="">Tous niveaux</option>
+              <option value="l1">1re année (L1)</option>
+              <option value="l2">2e année (L2)</option>
+              <option value="l3">3e année (L3)</option>
+            </select>
+            <select class="input" id="fCat"><option value="">Toutes catégories</option></select>
+            <select class="input" id="fStatus">
+              <option value="">Tous statuts</option>
+              <option value="published">Publiés</option>
+              <option value="draft">Brouillons</option>
+            </select>
+          </div>
+          <div id="listBox">${renderLoading(3)}</div>
         </div>
       </div>`;
 
+    const { categories } = await loadTaxonomy();
+    if (!root.isConnected) return;
+    const fCat = $("#fCat", root);
+    if (fCat) fCat.innerHTML = `<option value="">Toutes catégories</option>` + categories.map((c) => `<option value="${esc(c.slug)}">${esc(c.name)}</option>`).join("");
+
     const drawForm = () => {
+      const panel = $("#formPanel", root);
+      if (!panel) return;
       const g = editing;
-      $("#formPanel", root).innerHTML = `
+      panel.innerHTML = `
         <h2>${g ? "Modifier le terme" : "Ajouter un terme"}</h2>
-        <form id="crudForm" class="stack">
+        <form id="crudForm" class="stack" novalidate>
           <div class="form-row">
-            <div class="field"><label for="iTerm">Terme</label><input class="input" id="iTerm" required value="${esc(g ? g.term : "")}" /></div>
-            <div class="field"><label for="iAcc">Compte SYSCOHADA</label><input class="input mono" id="iAcc" value="${esc(g ? g.account_ref : "")}" placeholder="Ex : 673" /></div>
+            <div class="field">
+              <label for="iTerm">Terme *</label>
+              <input class="input" id="iTerm" name="term" required value="${esc(g ? g.term : "")}" placeholder="Ex : Escompte de règlement" />
+              <span class="field-err" data-err="term" hidden></span>
+            </div>
+            <div class="field"><label for="iAcc">Compte SYSCOHADA</label><input class="input mono" id="iAcc" name="account_ref" value="${esc(g ? g.account_ref : "")}" placeholder="Ex : 673 / 773" /></div>
           </div>
-          <div class="field"><label for="iDef">Définition</label><textarea class="input" id="iDef" required>${esc(g ? g.definition : "")}</textarea></div>
-          <div class="field"><label for="iEx">Exemple</label><textarea class="input" id="iEx">${esc(g ? g.example : "")}</textarea></div>
-          <label class="check-label"><input type="checkbox" id="iPub" ${!g || g.published ? "checked" : ""} /> Publié</label>
-          <div class="page-actions">
-            <button class="btn btn-primary" type="submit">${g ? "Enregistrer" : "Créer"}</button>
-            ${g ? `<button class="btn btn-outline" type="button" id="btnCancel">Annuler</button>` : ""}
+          <div class="form-row">
+            <div class="field"><label for="iLevel">Niveau</label>
+              <select class="input" id="iLevel" name="level_id">
+                <option value="l1" ${!g || g.level_id === "l1" ? "selected" : ""}>1re année</option>
+                <option value="l2" ${g && g.level_id === "l2" ? "selected" : ""}>2e année</option>
+                <option value="l3" ${g && g.level_id === "l3" ? "selected" : ""}>3e année</option>
+              </select>
+            </div>
+            <div class="field"><label for="iCat">Catégorie</label>
+              <select class="input" id="iCat" name="category_id">
+                <option value="">Sans catégorie</option>
+                ${categories.map((c) => `<option value="${esc(c.id)}" ${g && g.category_id === c.id ? "selected" : ""}>${esc(c.name)}</option>`).join("")}
+              </select>
+            </div>
+          </div>
+          <div class="field">
+            <label for="iDef">Définition *</label>
+            <textarea class="input" id="iDef" name="definition" required>${esc(g ? g.definition : "")}</textarea>
+            <span class="field-err" data-err="definition" hidden></span>
+          </div>
+          <div class="field"><label for="iEx">Exemple concret</label><textarea class="input" id="iEx" name="example">${esc(g ? g.example : "")}</textarea></div>
+          <div class="field"><label for="iStatus">Statut</label>
+            <select class="input" id="iStatus" name="status">
+              <option value="draft" ${!g || g.status === "draft" ? "selected" : ""}>Brouillon</option>
+              <option value="published" ${g && g.status === "published" ? "selected" : ""}>Publié</option>
+            </select>
+          </div>
+          <div class="page-actions sticky-actions">
+            <button class="btn btn-primary" id="btnGlSubmit" type="submit">${g ? "Enregistrer" : "Créer le terme"}</button>
+            ${g ? `<button class="btn btn-ghost" type="button" id="btnCancel">Annuler</button>` : ""}
           </div>
         </form>`;
-      $("#crudForm", root).addEventListener("submit", async (e) => {
+
+      const form = $("#crudForm", panel);
+      form.addEventListener("submit", async (e) => {
         e.preventDefault();
+        const term = $("#iTerm", form).value.trim();
+        const def = $("#iDef", form).value.trim();
+        const errs = {};
+        if (term.length < 2) errs.term = "Le terme doit contenir au moins 2 caractères.";
+        if (def.length < 5) errs.definition = "La définition doit contenir au moins 5 caractères.";
+        if (Object.keys(errs).length) { setFormErrors(form, errs); return; }
+        setFormErrors(form, {});
+
         const payload = {
-          term: $("#iTerm", root).value,
-          account_ref: $("#iAcc", root).value,
-          definition: $("#iDef", root).value,
-          example: $("#iEx", root).value,
-          published: $("#iPub", root).checked
+          level_id: $("#iLevel", form).value,
+          category_id: $("#iCat", form).value || null,
+          term,
+          account_ref: $("#iAcc", form).value.trim(),
+          definition: def,
+          example: $("#iEx", form).value.trim(),
+          status: $("#iStatus", form).value
         };
+        const btn = $("#btnGlSubmit", form);
+        btn.disabled = true;
         const res = g
           ? await apiRequest(`/admin/glossary-terms/${g.id}`, { method: "PATCH", body: payload })
           : await apiRequest("/admin/glossary-terms", { method: "POST", body: payload });
-        if (!res.ok) { toast(res.message, "err"); return; }
+        btn.disabled = false;
+        if (!res.ok) {
+          if (res.error && res.error.details) setFormErrors(form, res.error.details);
+          toast(res.message, "err");
+          return;
+        }
         toast(g ? "Terme mis à jour." : "Terme ajouté.", "ok");
         editing = null; drawForm(); load();
       });
-      const cancel = $("#btnCancel", root);
+      const cancel = $("#btnCancel", panel);
       if (cancel) cancel.addEventListener("click", () => { editing = null; drawForm(); });
     };
 
@@ -1532,6 +1816,9 @@
       box.innerHTML = renderLoading(3);
       const params = new URLSearchParams({ page: String(page), per_page: "15" });
       if (q) params.set("q", q);
+      if (levelId) params.set("level_id", levelId);
+      if (catSlug) params.set("category", catSlug);
+      if (statusFilter) params.set("status", statusFilter);
       const res = await apiRequest(`/admin/glossary-terms?${params.toString()}`);
       if (!box.isConnected) return;
       if (!res.ok) { box.innerHTML = renderError(res.message); const r = $("#btnRetry", box); if (r) r.addEventListener("click", load); return; }
@@ -1540,14 +1827,21 @@
       box.innerHTML = `<div class="item-list">${rows.map((it) => `
         <div class="item-card">
           <div class="item-head"><strong>${esc(it.term)}</strong>${statusPill(it.status)}</div>
-          <div class="item-meta">${it.account_ref ? "Compte " + esc(it.account_ref) + " · " : ""}${esc((it.definition || "").slice(0, 110))}</div>
+          <div class="item-meta">${it.account_ref ? "Compte " + esc(it.account_ref) + " · " : ""}${it.category ? esc(it.category.name) + " · " : ""}${esc((it.definition || "").slice(0, 110))}</div>
           <div class="item-actions">
             <button class="btn btn-outline btn-sm" data-edit="${it.id}">Modifier</button>
+            <button class="btn btn-outline btn-sm" data-pub="${it.id}" data-ispub="${it.status === "published" ? "1" : "0"}">${it.status === "published" ? "Dépublier" : "Publier"}</button>
             <button class="btn btn-ghost btn-sm" style="color:var(--bad)" data-del="${it.id}">Supprimer</button>
           </div>
         </div>`).join("")}</div>${renderPager(res.meta)}`;
 
       $$("[data-edit]", box).forEach((b) => b.addEventListener("click", () => { editing = rows.find((x) => x.id === b.dataset.edit); drawForm(); window.scrollTo({ top: 0, behavior: "smooth" }); }));
+      $$("[data-pub]", box).forEach((b) => b.addEventListener("click", async () => {
+        const nextPub = b.dataset.ispub !== "1";
+        const r = await apiRequest(`/admin/glossary-terms/${b.dataset.pub}/publish`, { method: "POST", body: { published: nextPub } });
+        toast(r.ok ? (nextPub ? "Terme publié." : "Terme dépublié.") : r.message, r.ok ? "ok" : "err");
+        if (r.ok) load();
+      }));
       $$("[data-del]", box).forEach((b) => b.addEventListener("click", async () => {
         if (!await confirmAction("Supprimer ce terme ?", "Le terme sera archivé.")) return;
         const del = await apiRequest(`/admin/glossary-terms/${b.dataset.del}`, { method: "DELETE" });
@@ -1559,28 +1853,39 @@
 
     $("#btnNew", root).addEventListener("click", () => { editing = null; drawForm(); });
     $("#fSearch", root).addEventListener("input", (e) => { q = e.target.value.trim(); page = 1; load(); });
+    $("#fLevel", root).addEventListener("change", (e) => { levelId = e.target.value; page = 1; load(); });
+    if (fCat) fCat.addEventListener("change", (e) => { catSlug = e.target.value; page = 1; load(); });
+    $("#fStatus", root).addEventListener("change", (e) => { statusFilter = e.target.value; page = 1; load(); });
     drawForm(); load();
   }
 
   /* ============================================================
-     ÉCRAN 8 : MÉDIAS (Upload PDF / Images)
+     ÉCRAN 8 : MÉDIAS (Upload avec progression, Aperçu, Privé par défaut)
      ============================================================ */
   function screenMedia(root) {
-    let page = 1, kind = "", q = "";
+    let page = 1, kind = "", visibilityFilter = "", q = "";
     root.innerHTML = `
       <div class="page-head">
-        <div><span class="eyebrow">Stockage sécurisé</span><h1>Bibliothèque Médias</h1><p>Envoyez des PDF (10 Mo max) ou images (5 Mo max) depuis votre téléphone.</p></div>
+        <div><span class="eyebrow">Stockage sécurisé</span><h1>Bibliothèque Médias</h1><p>Envoyez des PDF (10 Mo max) ou images (5 Mo max). Les fichiers sont privés par défaut.</p></div>
       </div>
       <div class="split-layout">
         <div class="panel">
           <h2>Envoyer un fichier</h2>
           <form id="mediaForm" class="stack">
-            <div class="field"><label for="mFile">Fichier (PDF, PNG, JPG, WEBP)</label><input class="input" id="mFile" type="file" accept=".pdf,image/png,image/jpeg,image/webp" required /></div>
-            <div class="field"><label for="mVis">Visibilité</label>
+            <div class="field">
+              <label for="mFile">Fichier (PDF, PNG, JPG, WEBP) *</label>
+              <input class="input" id="mFile" type="file" accept=".pdf,image/png,image/jpeg,image/webp" required />
+            </div>
+            <div class="field">
+              <label for="mVis">Visibilité</label>
               <select class="input" id="mVis">
-                <option value="private">Privé (URL signée temporaire)</option>
-                <option value="public">Public</option>
+                <option value="private" selected>Privé (lien signé temporaire — recommandé)</option>
+                <option value="public">Public (accessible sans signature)</option>
               </select>
+            </div>
+            <div class="upload-progress" id="mediaUploadProg" hidden>
+              <span class="upload-status" id="mediaUploadStatus">Préparation...</span>
+              <div class="upload-bar"><i id="mediaUploadBar"></i></div>
             </div>
             <button class="btn btn-primary btn-block" id="btnUpload" type="submit">Envoyer le fichier</button>
           </form>
@@ -1593,6 +1898,11 @@
               <option value="pdf">PDF</option>
               <option value="image">Images</option>
             </select>
+            <select class="input" id="fVis">
+              <option value="">Toutes visibilités</option>
+              <option value="private">Privés</option>
+              <option value="public">Publics</option>
+            </select>
           </div>
           <div id="listBox"></div>
         </div>
@@ -1604,6 +1914,7 @@
       box.innerHTML = renderLoading(3);
       const params = new URLSearchParams({ page: String(page), per_page: "12" });
       if (kind) params.set("kind", kind);
+      if (visibilityFilter) params.set("visibility", visibilityFilter);
       if (q) params.set("q", q);
       const res = await apiRequest(`/admin/media?${params.toString()}`);
       if (!box.isConnected) return;
@@ -1612,13 +1923,19 @@
       if (!rows.length) { box.innerHTML = renderEmpty("Aucun média", "Envoyez un PDF ou une image via le formulaire."); return; }
       box.innerHTML = `<div class="item-list">${rows.map((m) => `
         <div class="item-card">
-          <div class="item-head"><strong>${esc(m.original_name)}</strong><span class="pill ${m.visibility === "public" ? "pill-ok" : "pill-warn"}">${esc(m.visibility)}</span></div>
-          <div class="item-meta">${esc(m.mime_type)} · ${Math.max(1, Math.round((m.size_bytes || 0) / 1024))} Ko${m.resource_type ? " · Lié à " + esc(m.resource_type) : ""}</div>
+          <div class="item-head"><strong>${esc(m.original_name)}</strong><span class="pill ${m.visibility === "public" ? "pill-ok" : "pill-warn"}">${m.visibility === "public" ? "Public" : "Privé"}</span></div>
+          <div class="item-meta">${esc(m.mime_type)} · ${Math.max(1, Math.round((m.size_bytes || 0) / 1024))} Ko${m.resource_type ? " · Associé à " + esc(m.resource_type) : ""}</div>
           <div class="item-actions">
+            <button class="btn btn-outline btn-sm" data-m-preview="${m.id}">Aperçu</button>
             <a class="btn btn-outline btn-sm" href="${esc(m.url)}" target="_blank" rel="noopener">Ouvrir</a>
             <button class="btn btn-ghost btn-sm" style="color:var(--bad)" data-del="${m.id}">Supprimer</button>
           </div>
         </div>`).join("")}</div>${renderPager(res.meta)}`;
+
+      $$("[data-m-preview]", box).forEach((b) => b.addEventListener("click", () => {
+        const m = rows.find((x) => x.id === b.dataset.mPreview);
+        if (m) openMediaPreview(m);
+      }));
 
       $$("[data-del]", box).forEach((b) => b.addEventListener("click", async () => {
         if (!await confirmAction("Supprimer ce fichier ?", "Le fichier physique sera retiré du stockage.")) return;
@@ -1637,21 +1954,44 @@
     $("#mediaForm", root).addEventListener("submit", async (e) => {
       e.preventDefault();
       const input = $("#mFile", root);
-      if (!input.files || !input.files[0]) return;
+      if (!input.files || !input.files[0]) { toast("Choisissez un fichier à envoyer.", "err"); return; }
+      const file = input.files[0];
+      if (file.size > 10 * 1024 * 1024) {
+        toast("Fichier trop volumineux (maximum 10 Mo).", "err");
+        return;
+      }
       const fd = new FormData();
-      fd.append("file", input.files[0]);
+      fd.append("file", file);
       fd.append("visibility", $("#mVis", root).value);
+
+      const prog = $("#mediaUploadProg", root);
+      const bar = $("#mediaUploadBar", root);
+      const st = $("#mediaUploadStatus", root);
       const btn = $("#btnUpload", root);
+
+      prog.hidden = false; bar.style.width = "0%"; st.textContent = "Envoi : 0 %";
       btn.disabled = true; btn.textContent = "Envoi en cours...";
-      const res = await apiRequest("/admin/media", { method: "POST", body: fd, isForm: true });
+
+      const res = await apiUpload("/admin/media", fd, (pct) => {
+        bar.style.width = pct + "%";
+        st.textContent = pct < 100 ? `Envoi : ${pct} %` : "Traitement serveur...";
+      });
+
       btn.disabled = false; btn.textContent = "Envoyer le fichier";
-      if (!res.ok) { toast(res.message, "err"); return; }
+      if (!res.ok) {
+        st.textContent = "Échec : " + res.message;
+        toast(res.message, "err");
+        return;
+      }
+      st.textContent = "Envoi terminé (100 %)";
       toast("Fichier envoyé avec succès.", "ok");
       input.value = "";
       load();
     });
+
     $("#fSearch", root).addEventListener("input", (e) => { q = e.target.value.trim(); page = 1; load(); });
     $("#fKind", root).addEventListener("change", (e) => { kind = e.target.value; page = 1; load(); });
+    $("#fVis", root).addEventListener("change", (e) => { visibilityFilter = e.target.value; page = 1; load(); });
     load();
   }
 
