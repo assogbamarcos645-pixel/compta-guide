@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Api\V1\AuthController;
 use App\Http\Controllers\Api\V1\ChapterController;
+use App\Http\Controllers\Api\V1\CourseController;
 use App\Http\Controllers\Api\V1\ExerciseController;
 use App\Http\Controllers\Api\V1\GlossaryTermController;
 use App\Http\Controllers\Api\V1\HealthController;
@@ -20,6 +21,9 @@ Route::prefix('v1')->group(function (): void {
 
     // Lecture publique des contenus publiés
     Route::get('/levels/{level}/bundle', LevelBundleController::class)->name('api.v1.levels.bundle');
+    Route::get('/courses', [CourseController::class, 'index'])->name('api.v1.courses.index');
+    Route::get('/courses/{slug}', [CourseController::class, 'showBySlug'])->name('api.v1.courses.show');
+    Route::get('/courses/{slug}/chapters', [CourseController::class, 'chapters'])->name('api.v1.courses.chapters');
     Route::get('/chapters', [ChapterController::class, 'index'])->name('api.v1.chapters.index');
     Route::get('/chapters/{chapter}', [ChapterController::class, 'show'])->name('api.v1.chapters.show');
     Route::get('/exercises', [ExerciseController::class, 'index'])->name('api.v1.exercises.index');
@@ -63,6 +67,15 @@ Route::prefix('v1')->group(function (): void {
                     'api_version' => 'v1',
                 ],
             ]))->name('api.v1.admin.status');
+
+            // Cours
+            Route::get('/courses', [CourseController::class, 'index'])->middleware('permission:courses.view')->name('api.v1.admin.courses.index');
+            Route::post('/courses', [CourseController::class, 'store'])->middleware('permission:courses.create')->name('api.v1.admin.courses.store');
+            Route::get('/courses/{course}', [CourseController::class, 'showAdmin'])->middleware('permission:courses.view')->name('api.v1.admin.courses.show');
+            Route::patch('/courses/{course}', [CourseController::class, 'update'])->middleware('permission:courses.update')->name('api.v1.admin.courses.update');
+            Route::put('/courses/{course}', [CourseController::class, 'update'])->middleware('permission:courses.update');
+            Route::delete('/courses/{course}', [CourseController::class, 'destroy'])->middleware('permission:courses.delete')->name('api.v1.admin.courses.destroy');
+            Route::post('/courses/{course}/chapters', [ChapterController::class, 'storeForCourse'])->middleware('permission:courses.create')->name('api.v1.admin.courses.chapters.store');
 
             // Chapitres / Cours
             Route::get('/chapters', [ChapterController::class, 'index'])->middleware('permission:courses.view');

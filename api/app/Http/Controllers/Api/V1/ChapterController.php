@@ -6,6 +6,8 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\V1\ChapterRequest;
 use App\Http\Resources\Api\V1\ChapterResource;
 use App\Models\Chapter;
+use App\Models\Course;
+use App\Services\ActivityLogger;
 use App\Services\HtmlSanitizer;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -14,16 +16,28 @@ use Illuminate\Support\Str;
 
 class ChapterController extends Controller
 {
+    private const ALLOWED_SORTS = ['position', 'title', 'created_at', 'minutes'];
+
+    public function __construct(
+        private readonly ActivityLogger $activityLogger,
+    ) {}
+
     public function index(Request $request): AnonymousResourceCollection
     {
-        $query = Chapter::query()->orderBy('position')->orderBy('created_at');
+        $query = Chapter::query();
 
         if ($request->filled('level_id')) {
             $query->forLevel((string) $request->string('level_id'));
         }
 
+        if ($request->filled('course_id')) {
+            $query->where('course_id', (string) $request->string('course_id'));
+        }
+
         if (! $request->is('api/v1/admin/*') || ! $request->boolean('include_drafts', true)) {
             $query->published();
+        } elseif ($request->filled('status')) {
+            $query->where('status', (string) $request->string('status'));
         }
 
         if ($request->filled('q')) {
@@ -33,6 +47,13 @@ class ChapterController extends Controller
             });
         }
 
+        $sort = in_array((string) $request->string('sort'), self::ALLOWED_SORTS, true)
+            ? (string) $request->string('sort')
+            : 'position';
+        $dir = strtolower((string) $request->string('dir', 'asc')) === 'desc' ? 'desc' : 'asc';
+
+        $query->orderBy($sort, $dir)->orderBy('created_at');
+
         $perPage = min(100, max(1, (int) $request->integer('per_page', 50)));
 
         return ChapterResource::collection($query->paginate($perPage));
@@ -40,7 +61,8 @@ class ChapterController extends Controller
 
     public function show(Request $request, Chapter $chapter): ChapterResource
     {
-        if (! $chapter->published && ! $request->user()?->isTeacherOrAdmin()) {
+        $user = $request->user('sanctum');
+        if (! $chapter->published && ! $user?->isTeacherOrAdmin()) {
             abort(404);
         }
 
@@ -49,10 +71,91 @@ class ChapterController extends Controller
 
     public function store(ChapterRequest $request, HtmlSanitizer $sanitizer): JsonResponse
     {
+        return $this->persistNewChapter($request, $sanitizer, null);
+    }
+
+    public function storeForCourse(ChapterRequest $request, Course $course, HtmlSanitizer $sanitizer): JsonResponse
+    {
+        return $this->persistNewChapter($request, $sanitizer, $course);
+    }
+
+    public function update(ChapterRequest $request, Chapter $chapter, HtmlSanitizer $sanitizer): ChapterResource
+    {
         $data = $request->validated();
 
+        $patch = [];
+        foreach (['level_id', 'course_id', 'slug', 'position', 'title', 'summary', 'minutes', 'is_key', 'recap'] as $field) {
+            if (array_key_exists($field, $data)) {
+                $patch[$field] = $data[$field];
+            }
+        }
+
+        if (array_key_exists('content_html', $data)) {
+            $patch['content_html'] = $sanitizer->clean((string) ($data['content_html'] ?? ''));
+        }
+
+        if (array_key_exists('status', $data)) {
+            $patch['status'] = $data['status'];
+            $patch['published'] = $data['status'] === Chapter::STATUS_PUBLISHED;
+        } elseif (array_key_exists('published', $data)) {
+            $patch['published'] = (bool) $data['published'];
+            $patch['status'] = $patch['published'] ? Chapter::STATUS_PUBLISHED : Chapter::STATUS_DRAFT;
+        }
+
+        if (($patch['published'] ?? false) && ! $chapter->published_at) {
+            $patch['published_at'] = now();
+        }
+
+        $chapter->update($patch);
+
+        $this->activityLogger->log(
+            $request->user(),
+            'chapters.updated',
+            $chapter,
+            "Mise à jour du chapitre {$chapter->title}",
+            ['fields' => array_keys($patch)],
+            $request,
+        );
+
+        return new ChapterResource($chapter->refresh());
+    }
+
+    public function destroy(Request $request, Chapter $chapter): JsonResponse
+    {
+        $chapter->update([
+            'published' => false,
+            'status' => Chapter::STATUS_ARCHIVED,
+        ]);
+        $chapter->delete();
+
+        $this->activityLogger->log(
+            $request->user(),
+            'chapters.deleted',
+            $chapter,
+            "Archivage/suppression du chapitre {$chapter->title}",
+            [],
+            $request,
+        );
+
+        return response()->json(['data' => ['deleted' => true, 'archived' => true]]);
+    }
+
+    private function persistNewChapter(ChapterRequest $request, HtmlSanitizer $sanitizer, ?Course $course): JsonResponse
+    {
+        $data = $request->validated();
+
+        $resolvedCourseId = $course?->id ?? ($data['course_id'] ?? null);
+        $resolvedLevelId = $data['level_id']
+            ?? ($course?->level?->code ?? 'l1');
+
+        $published = array_key_exists('status', $data)
+            ? $data['status'] === Chapter::STATUS_PUBLISHED
+            : ($data['published'] ?? true);
+        $status = $data['status'] ?? ($published ? Chapter::STATUS_PUBLISHED : Chapter::STATUS_DRAFT);
+
         $chapter = Chapter::create([
-            'level_id' => $data['level_id'],
+            'level_id' => $resolvedLevelId,
+            'course_id' => $resolvedCourseId,
             'slug' => $data['slug'] ?? Str::slug($data['title']),
             'position' => $data['position'] ?? 0,
             'title' => $data['title'],
@@ -61,39 +164,23 @@ class ChapterController extends Controller
             'is_key' => $data['is_key'] ?? false,
             'content_html' => $sanitizer->clean($data['content_html'] ?? ''),
             'recap' => $data['recap'] ?? [],
-            'published' => $data['published'] ?? true,
+            'published' => $published,
+            'status' => $status,
+            'published_at' => $published ? now() : null,
             'created_by' => $request->user()?->id,
         ]);
+
+        $this->activityLogger->log(
+            $request->user(),
+            'chapters.created',
+            $chapter,
+            "Création du chapitre {$chapter->title}",
+            ['course_id' => $resolvedCourseId, 'slug' => $chapter->slug],
+            $request,
+        );
 
         return (new ChapterResource($chapter))
             ->response()
             ->setStatusCode(201);
-    }
-
-    public function update(ChapterRequest $request, Chapter $chapter, HtmlSanitizer $sanitizer): ChapterResource
-    {
-        $data = $request->validated();
-
-        $chapter->update([
-            'level_id' => $data['level_id'],
-            'slug' => $data['slug'] ?? $chapter->slug,
-            'position' => $data['position'] ?? $chapter->position,
-            'title' => $data['title'],
-            'summary' => $data['summary'] ?? '',
-            'minutes' => $data['minutes'] ?? $chapter->minutes,
-            'is_key' => $data['is_key'] ?? false,
-            'content_html' => $sanitizer->clean($data['content_html'] ?? ''),
-            'recap' => $data['recap'] ?? [],
-            'published' => $data['published'] ?? $chapter->published,
-        ]);
-
-        return new ChapterResource($chapter->refresh());
-    }
-
-    public function destroy(Chapter $chapter): JsonResponse
-    {
-        $chapter->delete();
-
-        return response()->json(['data' => ['deleted' => true]]);
     }
 }

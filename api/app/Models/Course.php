@@ -25,6 +25,8 @@ class Course extends Model
         'title',
         'summary',
         'description',
+        'content_html',
+        'metadata',
         'position',
         'status',
         'published_at',
@@ -34,6 +36,7 @@ class Course extends Model
     protected function casts(): array
     {
         return [
+            'metadata' => 'array',
             'position' => 'integer',
             'published_at' => 'datetime',
         ];

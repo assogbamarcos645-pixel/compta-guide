@@ -18,6 +18,7 @@ class ChapterResource extends JsonResource
         return [
             'id' => $this->id,
             'level_id' => $this->level_id,
+            'course_id' => $this->course_id,
             'slug' => $this->slug,
             'position' => $this->position,
             'title' => $this->title,
@@ -27,6 +28,8 @@ class ChapterResource extends JsonResource
             'content_html' => $this->content_html,
             'recap' => $this->recap ?? [],
             'published' => $this->published,
+            'status' => $this->status ?? ($this->published ? 'published' : 'draft'),
+            'published_at' => $this->published_at?->toIso8601String(),
             'updated_at' => $this->updated_at?->toIso8601String(),
         ];
     }
