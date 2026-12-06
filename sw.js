@@ -1,5 +1,5 @@
 // Service Worker — Comptabilité Générale I (PWA hors-ligne)
-const CACHE_NAME = 'compta-v28';
+const CACHE_NAME = 'compta-v29';
 const ASSETS = [
   './',
   './index.html',
@@ -10,6 +10,7 @@ const ASSETS = [
   './data/data-l3.js',
   './js/supabase-config.js',
   './js/auth.js',
+  './js/api.js',
   './js/app.js',
   './assets/icons/logo.svg',
   './assets/icons/icon-192.png',

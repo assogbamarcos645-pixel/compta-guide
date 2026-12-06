@@ -65,12 +65,19 @@
   const fetchProfile = async (userId) => {
     if (!client || !userId) return null;
     try {
-      const { data } = await client
+      const { data, error } = await client
+        .from("profiles")
+        .select("id, full_name, email, role, plan, premium_until")
+        .eq("id", userId)
+        .single();
+      if (!error && data) return data;
+      // Fallback si la colonne role n'est pas encore migrée
+      const fallback = await client
         .from("profiles")
         .select("id, full_name, email, plan, premium_until")
         .eq("id", userId)
         .single();
-      return data || null;
+      return fallback.data ? { ...fallback.data, role: "student" } : null;
     } catch (e) {
       return null;
     }
@@ -254,6 +261,9 @@
 
   window.AUTH = {
     isConfigured,
+    getClient() {
+      return client;
+    },
     getUser() {
       if (!currentUser) return null;
       return {
@@ -262,9 +272,14 @@
         fullName: (currentProfile && currentProfile.full_name) ||
           (currentUser.user_metadata && currentUser.user_metadata.full_name) ||
           "",
+        role: (currentProfile && currentProfile.role) || "student",
         plan: (currentProfile && currentProfile.plan) || "free",
         premiumUntil: (currentProfile && currentProfile.premium_until) || null
       };
+    },
+    isAdmin() {
+      const role = (currentProfile && currentProfile.role) || "student";
+      return role === "admin" || role === "teacher";
     },
     onAuthChange(cb) {
       if (typeof cb === "function") listeners.push(cb);

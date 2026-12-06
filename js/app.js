@@ -78,6 +78,44 @@
   if (window.LEVELS && window.LEVELS.l3) LEVELS_MAP.l3 = buildLevel(window.LEVELS.l3, "l3");
 
   const LEVEL_ORDER = ["l1", "l2", "l3"].filter(id => !!LEVELS_MAP[id]);
+  const STATIC_LEVELS = {};
+  LEVEL_ORDER.forEach((lvlId) => {
+    const src = LEVELS_MAP[lvlId];
+    STATIC_LEVELS[lvlId] = {
+      chapters: (src.chapters || []).slice(),
+      exercises: (src.exercises || []).slice(),
+      questions: (src.questions || []).slice(),
+      glossary: (src.glossary || []).slice()
+    };
+  });
+
+  const mergeByKey = (staticList, dbList, keyFn) => {
+    if (!Array.isArray(dbList) || dbList.length === 0) return staticList.slice();
+    const map = new Map();
+    staticList.forEach((item) => map.set(keyFn(item), item));
+    dbList.forEach((item) => map.set(keyFn(item), item));
+    return Array.from(map.values());
+  };
+
+  async function syncDynamicContent(lvlId, { forceRender = false } = {}) {
+    if (!window.API || !LEVELS_MAP[lvlId] || !STATIC_LEVELS[lvlId]) return false;
+    const res = await window.API.loadLevelContent(lvlId);
+    if (!res.ok || !res.data) return false;
+    const base = STATIC_LEVELS[lvlId];
+    const target = LEVELS_MAP[lvlId];
+    const b = res.data;
+    const hasAnyDb = (b.chapters.length + b.exercises.length + b.questions.length + b.glossary.length) > 0;
+    target.chapters = mergeByKey(base.chapters, b.chapters, (x) => x.id);
+    target.exercises = mergeByKey(base.exercises, b.exercises, (x) => x.id);
+    target.questions = mergeByKey(base.questions, b.questions, (x) => x.q);
+    target.glossary = mergeByKey(base.glossary, b.glossary, (x) => x.term);
+    if (lvlId === currentLevelId) {
+      C = target;
+      if (search && search.reset) search.reset();
+      if ((hasAnyDb || forceRender) && prevRoute && prevRoute !== "admin") render();
+    }
+    return hasAnyDb;
+  }
   const levelPrefix = (lvlId) => (lvlId === "l1" ? "cg1-" : lvlId === "l2" ? "cg2-" : "cg3-");
 
   let currentLevelId = (() => {
@@ -5253,6 +5291,528 @@
     });
   }
 
+  /* ============================================================
+     ADMINISTRATION MOBILE / PWA (CRUD COMPLET & API BDD)
+     ============================================================ */
+  function viewAdmin() {
+    const user = (window.AUTH && window.AUTH.getUser()) || null;
+    const isAdmin = !!(window.AUTH && window.AUTH.isAdmin());
+
+    if (!isAdmin) {
+      const emailHint = (user && user.email) ? user.email : "votre@email.com";
+      app.innerHTML = `
+        <div class="wrap">
+          <div class="page-head fade-in">
+            <span class="eyebrow">Administration · Plateforme Pédagogique</span>
+            <h1>Accès réservé aux administrateurs</h1>
+            <p>Votre compte actuel dispose du rôle <strong>${esc((user && user.role) || "student")}</strong>. La gestion CRUD des contenus et des utilisateurs nécessite le rôle <strong>admin</strong> ou <strong>teacher</strong>.</p>
+          </div>
+          <div class="panel fade-in">
+            <h2 style="margin-top:0;font-size:17px">Activer votre compte administrateur</h2>
+            <p style="color:var(--ink-2);font-size:14.5px">1. Exécutez le script <code>supabase/schema.sql</code> dans le <strong>SQL Editor</strong> de votre projet Supabase (création des tables pédagogiques et politiques RLS).</p>
+            <p style="color:var(--ink-2);font-size:14.5px">2. Exécutez ensuite cette commande SQL pour promouvoir votre compte :</p>
+            <pre class="admin-sql-box">update public.profiles set role = 'admin' where email = '${esc(emailHint)}';</pre>
+            <p style="color:var(--muted);font-size:13.5px;margin-top:12px">Rechargez ensuite la page pour ouvrir l'interface d'administration mobile/PWA.</p>
+            <div style="margin-top:16px">
+              <a class="btn btn-outline" href="#/dashboard">Retour au tableau de bord</a>
+            </div>
+          </div>
+        </div>`;
+      return;
+    }
+
+    let adminTab = "chapters";
+    let adminLevel = currentLevelId;
+    let editingId = null;
+    let items = [];
+    let health = { connected: false, tablesReady: false, error: null };
+
+    const TABS = [
+      { id: "chapters", label: "Chapitres" },
+      { id: "exercises", label: "Exercices" },
+      { id: "quiz", label: "Quiz" },
+      { id: "glossary", label: "Glossaire" },
+      { id: "users", label: "Utilisateurs" }
+    ];
+
+    app.innerHTML = `
+      <div class="wrap">
+        <div class="page-head fade-in">
+          <span class="eyebrow">Administration · API &amp; Base de données</span>
+          <h1>Gestion pédagogique (CRUD)</h1>
+          <p>Créez, modifiez, publiez ou supprimez les chapitres, exercices, questions de quiz, termes du glossaire et comptes utilisateurs.</p>
+        </div>
+
+        <div class="panel admin-toolbar fade-in">
+          <div class="admin-status-row">
+            <span class="pill" id="adminHealthBadge">Vérification API...</span>
+            <select class="input" id="adminLevelSelect" aria-label="Niveau géré" style="height:38px;width:auto;padding:0 12px;font-size:13.5px">
+              ${LEVEL_ORDER.map((id) => `<option value="${id}" ${id === adminLevel ? "selected" : ""}>${esc(LEVELS_MAP[id].short)} · ${esc(LEVELS_MAP[id].title)}</option>`).join("")}
+            </select>
+          </div>
+          <div class="admin-status-row">
+            <button class="btn btn-outline btn-sm" id="btnAdminSeed" type="button">Importer contenu local en BDD</button>
+            <button class="btn btn-primary btn-sm" id="btnAdminNew" type="button">Nouvel élément</button>
+          </div>
+        </div>
+
+        <nav class="tabs" id="adminTabs" aria-label="Sections d'administration">
+          ${TABS.map((t) => `<button type="button" class="tab ${t.id === adminTab ? "active" : ""}" data-admin-tab="${t.id}">${t.label}</button>`).join("")}
+        </nav>
+
+        <div id="adminWorkspace" class="fade-in"></div>
+      </div>`;
+
+    const ws = $("#adminWorkspace");
+    const healthBadge = $("#adminHealthBadge");
+
+    const renderHealth = () => {
+      if (!healthBadge) return;
+      if (health.tablesReady) {
+        healthBadge.className = "pill ok";
+        healthBadge.textContent = "API & BDD opérationnelles";
+      } else if (health.connected) {
+        healthBadge.className = "pill";
+        healthBadge.textContent = "Migration SQL requise";
+        healthBadge.title = health.error || "";
+      } else {
+        healthBadge.className = "pill";
+        healthBadge.textContent = "API hors-ligne";
+      }
+    };
+
+    const loadCurrentTab = async () => {
+      if (!ws || !window.API) return;
+      ws.innerHTML = `<div class="panel"><p style="margin:0;color:var(--muted)">Chargement depuis la base de données...</p></div>`;
+      let res;
+      if (adminTab === "chapters") res = await window.API.chapters.list(adminLevel, { includeDrafts: true });
+      else if (adminTab === "exercises") res = await window.API.exercises.list(adminLevel, { includeDrafts: true });
+      else if (adminTab === "quiz") res = await window.API.quiz.list(adminLevel, { includeDrafts: true });
+      else if (adminTab === "glossary") res = await window.API.glossary.list(adminLevel, { includeDrafts: true });
+      else res = await window.API.users.list();
+
+      if (!res.ok) {
+        ws.innerHTML = `
+          <div class="panel">
+            <strong style="color:var(--bad)">Impossible de lire la table (${esc(res.error || "Erreur API")})</strong>
+            <p style="color:var(--muted);font-size:14px;margin-top:8px">Vérifiez que le script <code>supabase/schema.sql</code> a bien été exécuté dans votre projet Supabase.</p>
+          </div>`;
+        return;
+      }
+      items = res.data || [];
+      renderWorkspace();
+    };
+
+    const renderForm = () => {
+      if (adminTab === "users") {
+        return `
+          <div class="panel">
+            <h3 style="margin-top:0;font-size:16px">Gestion des rôles et accès</h3>
+            <p style="font-size:13.5px;color:var(--muted);margin-bottom:0">Modifiez directement le rôle (<strong>Étudiant</strong>, <strong>Enseignant</strong>, <strong>Admin</strong>) ou le plan (<strong>Gratuit</strong> / <strong>Premium</strong>) depuis la liste ci-contre.</p>
+          </div>`;
+      }
+      const cur = editingId ? items.find((x) => x._dbId === editingId) : null;
+
+      if (adminTab === "chapters") {
+        const recapText = cur && Array.isArray(cur.recap) ? cur.recap.join("\n") : "";
+        return `
+          <div class="panel">
+            <h3 style="margin-top:0;font-size:16px">${cur ? "Modifier le chapitre" : "Créer un chapitre"}</h3>
+            <form id="adminCrudForm" class="admin-form">
+              <div class="field">
+                <label for="fTitle">Titre du chapitre</label>
+                <input class="input" id="fTitle" required value="${esc(cur ? cur.title : "")}" placeholder="Ex : Les amortissements dégressifs" />
+              </div>
+              <div class="admin-form-row">
+                <div class="field">
+                  <label for="fSlug">Identifiant (slug)</label>
+                  <input class="input" id="fSlug" value="${esc(cur ? cur.id : "")}" placeholder="auto si vide" />
+                </div>
+                <div class="field">
+                  <label for="fMinutes">Durée (min) / Position</label>
+                  <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+                    <input class="input" id="fMinutes" type="number" min="1" max="120" value="${cur ? cur.minutes : 10}" />
+                    <input class="input" id="fPos" type="number" min="0" value="${cur ? cur.position : items.length}" />
+                  </div>
+                </div>
+              </div>
+              <div class="field">
+                <label for="fSummary">Résumé</label>
+                <input class="input" id="fSummary" value="${esc(cur ? cur.summary : "")}" placeholder="Résumé court affiché dans les cartes" />
+              </div>
+              <div class="field">
+                <label for="fContent">Contenu du cours (HTML ou texte)</label>
+                <textarea class="input" id="fContent" rows="6" placeholder="<h3>1. Introduction</h3><p>...</p>">${esc(cur ? cur.content : "")}</textarea>
+              </div>
+              <div class="field">
+                <label for="fRecap">Points clés (1 ligne par point)</label>
+                <textarea class="input" id="fRecap" rows="3" placeholder="Point clé 1&#10;Point clé 2">${esc(recapText)}</textarea>
+              </div>
+              <div style="display:flex;gap:16px;flex-wrap:wrap">
+                <label class="admin-check"><input type="checkbox" id="fKey" ${cur && cur.key ? "checked" : ""} /> Chapitre essentiel</label>
+                <label class="admin-check"><input type="checkbox" id="fPub" ${!cur || cur.published ? "checked" : ""} /> Publié</label>
+              </div>
+              <div style="display:flex;gap:8px;flex-wrap:wrap">
+                <button class="btn btn-primary" type="submit">${cur ? "Enregistrer les modifications" : "Créer le chapitre"}</button>
+                ${cur ? `<button class="btn btn-ghost" type="button" id="btnCancelEdit">Annuler</button>` : ""}
+              </div>
+            </form>
+          </div>`;
+      }
+
+      if (adminTab === "exercises") {
+        const extraPayload = cur ? (() => {
+          const { _dbId, id, type, ch, title, level, source, context, position, published, ...rest } = cur;
+          return JSON.stringify(rest, null, 2);
+        })() : '{\n  "analyse": "",\n  "ops": []\n}';
+        return `
+          <div class="panel">
+            <h3 style="margin-top:0;font-size:16px">${cur ? "Modifier l'exercice" : "Créer un exercice"}</h3>
+            <form id="adminCrudForm" class="admin-form">
+              <div class="field">
+                <label for="fTitle">Titre de l'exercice</label>
+                <input class="input" id="fTitle" required value="${esc(cur ? cur.title : "")}" placeholder="Ex : Facture avec remise et port" />
+              </div>
+              <div class="admin-form-row">
+                <div class="field">
+                  <label for="fType">Type</label>
+                  <select class="input" id="fType">
+                    ${["journal", "bilan", "compte", "facture"].map((t) => `<option value="${t}" ${cur && cur.type === t ? "selected" : ""}>${t}</option>`).join("")}
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="fDiff">Difficulté</label>
+                  <input class="input" id="fDiff" value="${esc(cur ? cur.level : "Intermédiaire")}" />
+                </div>
+              </div>
+              <div class="admin-form-row">
+                <div class="field">
+                  <label for="fCh">Chapitre lié (slug)</label>
+                  <input class="input" id="fCh" value="${esc(cur ? cur.ch : "")}" placeholder="Ex : facture" />
+                </div>
+                <div class="field">
+                  <label for="fSlug">Identifiant (slug)</label>
+                  <input class="input" id="fSlug" value="${esc(cur ? cur.id : "")}" placeholder="auto si vide" />
+                </div>
+              </div>
+              <div class="field">
+                <label for="fContext">Énoncé / Contexte</label>
+                <textarea class="input" id="fContext" rows="3">${esc(cur ? cur.context : "")}</textarea>
+              </div>
+              <div class="field">
+                <label for="fPayload">Données structurées (JSON : ops, analyse...)</label>
+                <textarea class="input" id="fPayload" rows="5" style="font-family:var(--mono);font-size:12.5px">${esc(extraPayload)}</textarea>
+              </div>
+              <label class="admin-check"><input type="checkbox" id="fPub" ${!cur || cur.published ? "checked" : ""} /> Publié</label>
+              <div style="display:flex;gap:8px;flex-wrap:wrap">
+                <button class="btn btn-primary" type="submit">${cur ? "Enregistrer" : "Créer l'exercice"}</button>
+                ${cur ? `<button class="btn btn-ghost" type="button" id="btnCancelEdit">Annuler</button>` : ""}
+              </div>
+            </form>
+          </div>`;
+      }
+
+      if (adminTab === "quiz") {
+        const opts = cur && Array.isArray(cur.o) ? cur.o : ["", "", "", ""];
+        return `
+          <div class="panel">
+            <h3 style="margin-top:0;font-size:16px">${cur ? "Modifier la question" : "Ajouter une question de quiz"}</h3>
+            <form id="adminCrudForm" class="admin-form">
+              <div class="field">
+                <label for="fQ">Question</label>
+                <textarea class="input" id="fQ" rows="2" required placeholder="Texte de la question...">${esc(cur ? cur.q : "")}</textarea>
+              </div>
+              <div class="admin-form-row">
+                <div class="field"><label for="fO0">Choix A</label><input class="input" id="fO0" required value="${esc(opts[0] || "")}" /></div>
+                <div class="field"><label for="fO1">Choix B</label><input class="input" id="fO1" required value="${esc(opts[1] || "")}" /></div>
+              </div>
+              <div class="admin-form-row">
+                <div class="field"><label for="fO2">Choix C</label><input class="input" id="fO2" required value="${esc(opts[2] || "")}" /></div>
+                <div class="field"><label for="fO3">Choix D</label><input class="input" id="fO3" required value="${esc(opts[3] || "")}" /></div>
+              </div>
+              <div class="admin-form-row">
+                <div class="field">
+                  <label for="fAns">Bonne réponse</label>
+                  <select class="input" id="fAns">
+                    <option value="0" ${cur && cur.a === 0 ? "selected" : ""}>Choix A</option>
+                    <option value="1" ${cur && cur.a === 1 ? "selected" : ""}>Choix B</option>
+                    <option value="2" ${cur && cur.a === 2 ? "selected" : ""}>Choix C</option>
+                    <option value="3" ${cur && cur.a === 3 ? "selected" : ""}>Choix D</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="fCh">Chapitre lié (slug)</label>
+                  <input class="input" id="fCh" value="${esc(cur ? cur.ch : "")}" placeholder="Ex : tva" />
+                </div>
+              </div>
+              <div class="field">
+                <label for="fExp">Explication pédagogique</label>
+                <textarea class="input" id="fExp" rows="2">${esc(cur ? cur.e : "")}</textarea>
+              </div>
+              <div style="display:flex;gap:16px;flex-wrap:wrap">
+                <label class="admin-check"><input type="checkbox" id="fCalc" ${cur && cur.calc ? "checked" : ""} /> Question de calcul</label>
+                <label class="admin-check"><input type="checkbox" id="fPub" ${!cur || cur.published ? "checked" : ""} /> Publiée</label>
+              </div>
+              <div style="display:flex;gap:8px;flex-wrap:wrap">
+                <button class="btn btn-primary" type="submit">${cur ? "Enregistrer" : "Ajouter la question"}</button>
+                ${cur ? `<button class="btn btn-ghost" type="button" id="btnCancelEdit">Annuler</button>` : ""}
+              </div>
+            </form>
+          </div>`;
+      }
+
+      // Glossaire
+      return `
+        <div class="panel">
+          <h3 style="margin-top:0;font-size:16px">${cur ? "Modifier le terme" : "Ajouter un terme au glossaire"}</h3>
+          <form id="adminCrudForm" class="admin-form">
+            <div class="admin-form-row">
+              <div class="field">
+                <label for="fTerm">Terme comptable</label>
+                <input class="input" id="fTerm" required value="${esc(cur ? cur.term : "")}" placeholder="Ex : Escompte de règlement" />
+              </div>
+              <div class="field">
+                <label for="fAcc">Compte SYSCOHADA (optionnel)</label>
+                <input class="input" id="fAcc" value="${esc(cur ? cur.account : "")}" placeholder="Ex : 673 / 773" />
+              </div>
+            </div>
+            <div class="field">
+              <label for="fDef">Définition</label>
+              <textarea class="input" id="fDef" rows="3" required>${esc(cur ? cur.def : "")}</textarea>
+            </div>
+            <label class="admin-check"><input type="checkbox" id="fPub" ${!cur || cur.published ? "checked" : ""} /> Publié</label>
+            <div style="display:flex;gap:8px;flex-wrap:wrap">
+              <button class="btn btn-primary" type="submit">${cur ? "Enregistrer" : "Ajouter au glossaire"}</button>
+              ${cur ? `<button class="btn btn-ghost" type="button" id="btnCancelEdit">Annuler</button>` : ""}
+            </div>
+          </form>
+        </div>`;
+    };
+
+    const renderList = () => {
+      if (!items.length) {
+        return `
+          <div class="panel">
+            <p style="margin:0;color:var(--muted)">Aucun enregistrement en base de données pour cette section. Utilisez <strong>Importer contenu local en BDD</strong> ou le formulaire pour commencer.</p>
+          </div>`;
+      }
+      if (adminTab === "users") {
+        return `<div class="admin-list">${items.map((u) => `
+          <div class="admin-item">
+            <div class="admin-item-info">
+              <strong>${esc(u.full_name || "Sans nom")}</strong>
+              <small>${esc(u.email)} · Inscrit le ${u.created_at ? new Date(u.created_at).toLocaleDateString("fr-FR") : "—"}</small>
+            </div>
+            <div class="admin-item-actions">
+              <select class="input" data-user-role="${u.id}" aria-label="Rôle" style="height:34px;width:auto;padding:0 8px;font-size:12.5px">
+                <option value="student" ${u.role === "student" ? "selected" : ""}>Étudiant</option>
+                <option value="teacher" ${u.role === "teacher" ? "selected" : ""}>Enseignant</option>
+                <option value="admin" ${u.role === "admin" ? "selected" : ""}>Admin</option>
+              </select>
+              <select class="input" data-user-plan="${u.id}" aria-label="Plan" style="height:34px;width:auto;padding:0 8px;font-size:12.5px">
+                <option value="free" ${u.plan === "free" ? "selected" : ""}>Gratuit</option>
+                <option value="premium" ${u.plan === "premium" ? "selected" : ""}>Premium</option>
+              </select>
+              <button class="btn btn-outline btn-sm" type="button" data-save-user="${u.id}" style="height:34px;padding:0 10px;font-size:12.5px">Valider</button>
+            </div>
+          </div>`).join("")}</div>`;
+      }
+
+      return `<div class="admin-list">${items.map((it) => {
+        const title = adminTab === "quiz" ? it.q : adminTab === "glossary" ? it.term : it.title;
+        const sub = adminTab === "chapters"
+          ? `slug: ${it.id} · ${it.minutes} min · ${it.published ? "Publié" : "Brouillon"}`
+          : adminTab === "exercises"
+            ? `${it.type} · ${it.level} · ${it.published ? "Publié" : "Brouillon"}`
+            : adminTab === "quiz"
+              ? `Chapitre : ${it.ch || "général"} · Réponse : ${["A", "B", "C", "D"][it.a] || "A"} · ${it.published ? "Publiée" : "Brouillon"}`
+              : `${it.account ? "Compte " + it.account + " · " : ""}${(it.def || "").slice(0, 90)}`;
+        return `
+          <div class="admin-item">
+            <div class="admin-item-info">
+              <strong>${esc(title)}</strong>
+              <small>${esc(sub)}</small>
+            </div>
+            <div class="admin-item-actions">
+              <button class="btn btn-outline btn-sm" type="button" data-edit="${it._dbId}" style="height:34px;padding:0 10px;font-size:12.5px">Modifier</button>
+              <button class="btn btn-ghost btn-sm" type="button" data-del="${it._dbId}" style="height:34px;padding:0 10px;font-size:12.5px;color:var(--bad)">Supprimer</button>
+            </div>
+          </div>`;
+      }).join("")}</div>`;
+    };
+
+    const renderWorkspace = () => {
+      if (!ws) return;
+      ws.innerHTML = `<div class="admin-grid"><div>${renderForm()}</div><div>${renderList()}</div></div>`;
+
+      const form = $("#adminCrudForm", ws);
+      if (form) {
+        form.addEventListener("submit", async (e) => {
+          e.preventDefault();
+          let res;
+          if (adminTab === "chapters") {
+            const payload = {
+              levelId: adminLevel,
+              title: $("#fTitle", form).value,
+              slug: $("#fSlug", form).value,
+              minutes: Number($("#fMinutes", form).value) || 10,
+              position: Number($("#fPos", form).value) || 0,
+              summary: $("#fSummary", form).value,
+              content: $("#fContent", form).value,
+              recap: $("#fRecap", form).value.split("\n").map((s) => s.trim()).filter(Boolean),
+              key: $("#fKey", form).checked,
+              published: $("#fPub", form).checked
+            };
+            res = editingId ? await window.API.chapters.update(editingId, payload) : await window.API.chapters.create(payload);
+          } else if (adminTab === "exercises") {
+            let parsedPayload = {};
+            try {
+              parsedPayload = JSON.parse($("#fPayload", form).value || "{}");
+            } catch (err) {
+              toast("JSON invalide dans les données structurées.");
+              return;
+            }
+            const payload = {
+              levelId: adminLevel,
+              title: $("#fTitle", form).value,
+              slug: $("#fSlug", form).value,
+              type: $("#fType", form).value,
+              level: $("#fDiff", form).value,
+              ch: $("#fCh", form).value,
+              context: $("#fContext", form).value,
+              payload: parsedPayload,
+              published: $("#fPub", form).checked
+            };
+            res = editingId ? await window.API.exercises.update(editingId, payload) : await window.API.exercises.create(payload);
+          } else if (adminTab === "quiz") {
+            const payload = {
+              levelId: adminLevel,
+              q: $("#fQ", form).value,
+              o: [$("#fO0", form).value, $("#fO1", form).value, $("#fO2", form).value, $("#fO3", form).value],
+              a: Number($("#fAns", form).value) || 0,
+              ch: $("#fCh", form).value,
+              e: $("#fExp", form).value,
+              calc: $("#fCalc", form).checked,
+              published: $("#fPub", form).checked
+            };
+            res = editingId ? await window.API.quiz.update(editingId, payload) : await window.API.quiz.create(payload);
+          } else {
+            const payload = {
+              levelId: adminLevel,
+              term: $("#fTerm", form).value,
+              account: $("#fAcc", form).value,
+              def: $("#fDef", form).value,
+              published: $("#fPub", form).checked
+            };
+            res = editingId ? await window.API.glossary.update(editingId, payload) : await window.API.glossary.create(payload);
+          }
+
+          if (!res || !res.ok) {
+            toast((res && res.error) || "Erreur lors de l'enregistrement.");
+            return;
+          }
+          toast(editingId ? "Élément mis à jour." : "Élément créé en base de données.");
+          editingId = null;
+          await syncDynamicContent(adminLevel);
+          await loadCurrentTab();
+        });
+      }
+
+      const cancelBtn = $("#btnCancelEdit", ws);
+      if (cancelBtn) {
+        cancelBtn.addEventListener("click", () => { editingId = null; renderWorkspace(); });
+      }
+
+      $$("[data-edit]", ws).forEach((btn) => {
+        btn.addEventListener("click", () => {
+          editingId = btn.dataset.edit;
+          renderWorkspace();
+          window.scrollTo({ top: 0, behavior: "smooth" });
+        });
+      });
+
+      $$("[data-del]", ws).forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          if (!confirm("Supprimer définitivement cet élément de la base de données ?")) return;
+          const id = btn.dataset.del;
+          let res;
+          if (adminTab === "chapters") res = await window.API.chapters.remove(id);
+          else if (adminTab === "exercises") res = await window.API.exercises.remove(id);
+          else if (adminTab === "quiz") res = await window.API.quiz.remove(id);
+          else if (adminTab === "glossary") res = await window.API.glossary.remove(id);
+          if (res && res.ok) {
+            if (editingId === id) editingId = null;
+            toast("Élément supprimé.");
+            await syncDynamicContent(adminLevel);
+            await loadCurrentTab();
+          } else {
+            toast((res && res.error) || "Erreur lors de la suppression.");
+          }
+        });
+      });
+
+      $$("[data-save-user]", ws).forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          const uid = btn.dataset.saveUser;
+          const role = $(`[data-user-role="${uid}"]`, ws).value;
+          const plan = $(`[data-user-plan="${uid}"]`, ws).value;
+          btn.disabled = true;
+          const res = await window.API.users.updateRoleAndPlan(uid, { role, plan });
+          btn.disabled = false;
+          toast(res.ok ? "Profil utilisateur mis à jour." : (res.error || "Erreur de mise à jour."));
+        });
+      });
+    };
+
+    $$("[data-admin-tab]", app).forEach((btn) => {
+      btn.addEventListener("click", () => {
+        adminTab = btn.dataset.adminTab;
+        editingId = null;
+        $$("[data-admin-tab]", app).forEach((b) => b.classList.toggle("active", b.dataset.adminTab === adminTab));
+        loadCurrentTab();
+      });
+    });
+
+    $("#adminLevelSelect", app).addEventListener("change", (e) => {
+      adminLevel = e.target.value;
+      editingId = null;
+      loadCurrentTab();
+    });
+
+    $("#btnAdminNew", app).addEventListener("click", () => {
+      editingId = null;
+      renderWorkspace();
+    });
+
+    $("#btnAdminSeed", app).addEventListener("click", async () => {
+      const staticLvl = STATIC_LEVELS[adminLevel];
+      if (!staticLvl) return;
+      if (!confirm(`Importer les chapitres, exercices, quiz et glossaire locaux de ${LEVELS_MAP[adminLevel].short} vers la base PostgreSQL ?`)) return;
+      const btn = $("#btnAdminSeed", app);
+      btn.disabled = true;
+      btn.textContent = "Importation...";
+      const res = await window.API.seedLevel(adminLevel, staticLvl);
+      btn.disabled = false;
+      btn.textContent = "Importer contenu local en BDD";
+      if (res.ok) {
+        const c = res.counts;
+        toast(`Import réussi : ${c.chapters} ch., ${c.exercises} ex., ${c.questions} quiz, ${c.glossary} termes.`);
+        await syncDynamicContent(adminLevel);
+        await loadCurrentTab();
+      } else {
+        toast(res.error || "Erreur lors de l'importation.");
+      }
+    });
+
+    (async () => {
+      if (window.API) {
+        health = await window.API.checkHealth();
+        renderHealth();
+        await loadCurrentTab();
+      }
+    })();
+  }
+
 /* ============================================================
      ROUTAGE & INTERFACE GLOBALE
      ============================================================ */
@@ -5261,7 +5821,7 @@
   function render() {
     if (cleanup) { cleanup(); cleanup = null; }
     const parts = location.hash.replace(/^#\/?/, "").split("/");
-    const route = ["cours", "exercices", "outils", "quiz", "fiches", "glossaire", "dashboard"].includes(parts[0]) ? parts[0] : "home";
+    const route = ["cours", "exercices", "outils", "quiz", "fiches", "glossaire", "dashboard", "admin"].includes(parts[0]) ? parts[0] : "home";
 
     $$(".nav a, #mobileTabbar a").forEach((a) => {
       const on = a.dataset.route === route;
@@ -5272,7 +5832,7 @@
     $("#menuToggle").setAttribute("aria-expanded", "false");
     search.close();
 
-    const titles = { home: "Accueil", cours: "Cours", exercices: "Exercices", outils: "Outils", quiz: "Quiz", fiches: "Fiches de synthèse", glossaire: "Glossaire & Pièges", dashboard: "Tableau de bord" };
+    const titles = { home: "Accueil", cours: "Cours", exercices: "Exercices", outils: "Outils", quiz: "Quiz", fiches: "Fiches de synthèse", glossaire: "Glossaire & Pièges", dashboard: "Tableau de bord", admin: "Administration" };
     if (route === "cours") cleanup = viewCourse(parts[1]);
     else if (route === "exercices") cleanup = viewExercises(parts[1]);
     else if (route === "outils") cleanup = viewTools(parts[1]);
@@ -5280,6 +5840,7 @@
     else if (route === "fiches") cleanup = viewFichesSummary();
     else if (route === "glossaire") cleanup = viewGlossary();
     else if (route === "dashboard") cleanup = viewDashboard();
+    else if (route === "admin") cleanup = viewAdmin();
     else cleanup = viewHome();
     cleanup = typeof cleanup === "function" ? cleanup : null;
 
@@ -5316,16 +5877,25 @@
     btn.addEventListener("click", () => {
       switchLevel(btn.dataset.level);
       pullCloudProgress(currentLevelId);
+      syncDynamicContent(currentLevelId);
     });
   });
   syncLevelUI();
+
+  const syncAdminNav = () => {
+    const link = $("#navAdminLink");
+    if (link) link.hidden = !(window.AUTH && typeof window.AUTH.isAdmin === "function" && window.AUTH.isAdmin());
+  };
+  syncAdminNav();
 
   // Synchronisation automatique dès qu'un utilisateur se connecte ou change de compte
   if (window.AUTH && typeof window.AUTH.onAuthChange === "function") {
     window.AUTH.onAuthChange((user) => {
       state = loadLevelState();
+      syncAdminNav();
       if (user) {
         pullAllCloudProgress();
+        syncDynamicContent(currentLevelId);
       } else {
         render();
       }

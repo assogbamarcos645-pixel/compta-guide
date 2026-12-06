@@ -1824,4 +1824,132 @@ body.zen-mode .mobile-tabbar {
   color: var(--brand);
 }
 
+/* ============================================================
+   INTERFACE ADMINISTRATION MOBILE / PWA (CRUD COMPLET)
+   ============================================================ */
+.admin-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 18px;
+}
+.admin-status-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.admin-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+  gap: 20px;
+  align-items: start;
+}
+.admin-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.admin-item {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  transition: border-color .15s ease;
+}
+.admin-item:hover {
+  border-color: var(--brand);
+}
+.admin-item-info {
+  min-width: 0;
+  flex: 1;
+}
+.admin-item-info strong {
+  display: block;
+  font-size: 14.5px;
+  color: var(--fg);
+  margin-bottom: 4px;
+  overflow-wrap: break-word;
+}
+.admin-item-info small {
+  display: block;
+  font-size: 12.5px;
+  color: var(--muted);
+  line-height: 1.45;
+}
+.admin-item-actions {
+  display: flex;
+  gap: 6px;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+}
+.admin-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.admin-form .field {
+  margin-bottom: 0;
+}
+.admin-form label {
+  display: block;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink-2);
+  margin-bottom: 5px;
+}
+.admin-form textarea.input {
+  min-height: 92px;
+  padding: 10px 12px;
+  font-family: inherit;
+  line-height: 1.5;
+  resize: vertical;
+}
+.admin-form-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.admin-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13.5px;
+  color: var(--ink);
+  cursor: pointer;
+}
+.admin-sql-box {
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  font-family: var(--mono);
+  font-size: 12.5px;
+  overflow-x: auto;
+  color: var(--ink);
+}
+@media (max-width: 900px) {
+  .admin-grid {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 760px) {
+  .admin-item {
+    flex-direction: column;
+  }
+  .admin-item-actions {
+    width: 100%;
+  }
+  .admin-form-row {
+    grid-template-columns: 1fr;
+  }
+}
+
+
 
