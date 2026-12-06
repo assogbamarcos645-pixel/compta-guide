@@ -39,6 +39,7 @@ Route::prefix('v1')->group(function (): void {
     Route::get('/fiches', [FicheController::class, 'index'])->name('api.v1.fiches.index');
     Route::get('/fiches/{slug}', [FicheController::class, 'showBySlug'])->name('api.v1.fiches.show');
     Route::get('/fiches/{slug}/media/{media}', [FicheController::class, 'downloadMedia'])->name('api.v1.fiches.media.download');
+    Route::get('/glossary', [GlossaryTermController::class, 'index'])->name('api.v1.glossary.index');
     Route::get('/glossary-terms', [GlossaryTermController::class, 'index'])->name('api.v1.glossary-terms.index');
     Route::get('/glossary-terms/{glossaryTerm}', [GlossaryTermController::class, 'show'])->name('api.v1.glossary-terms.show');
 
@@ -144,6 +145,7 @@ Route::prefix('v1')->group(function (): void {
             Route::post('/glossary-terms', [GlossaryTermController::class, 'store'])->middleware('permission:glossaire.create');
             Route::put('/glossary-terms/{glossaryTerm}', [GlossaryTermController::class, 'update'])->middleware('permission:glossaire.update');
             Route::patch('/glossary-terms/{glossaryTerm}', [GlossaryTermController::class, 'update'])->middleware('permission:glossaire.update');
+            Route::post('/glossary-terms/{glossaryTerm}/publish', [GlossaryTermController::class, 'togglePublish'])->middleware('permission:glossaire.update')->name('api.v1.admin.glossary-terms.publish');
             Route::delete('/glossary-terms/{glossaryTerm}', [GlossaryTermController::class, 'destroy'])->middleware('permission:glossaire.delete');
 
             // Utilisateurs (permission: users.manage)

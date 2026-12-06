@@ -12,12 +12,18 @@ class GlossaryTerm extends Model
 {
     use HasUuids, SoftDeletes;
 
+    public const STATUS_DRAFT = 'draft';
+    public const STATUS_PUBLISHED = 'published';
+    public const STATUS_ARCHIVED = 'archived';
+
     protected $fillable = [
         'level_id',
+        'category_id',
         'term',
         'slug',
         'account_ref',
         'definition',
+        'example',
         'published',
         'status',
         'created_by',
@@ -28,6 +34,11 @@ class GlossaryTerm extends Model
         return [
             'published' => 'boolean',
         ];
+    }
+
+    public function category(): BelongsTo
+    {
+        return $this->belongsTo(Category::class);
     }
 
     public function author(): BelongsTo

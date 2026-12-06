@@ -18,10 +18,19 @@ class GlossaryTermResource extends JsonResource
         return [
             'id' => $this->id,
             'level_id' => $this->level_id,
+            'category_id' => $this->category_id,
             'term' => $this->term,
+            'slug' => $this->slug,
             'account_ref' => $this->account_ref,
             'definition' => $this->definition,
+            'example' => $this->example,
             'published' => $this->published,
+            'status' => $this->status ?? ($this->published ? 'published' : 'draft'),
+            'category' => $this->whenLoaded('category', fn () => $this->category ? [
+                'id' => $this->category->id,
+                'slug' => $this->category->slug,
+                'name' => $this->category->name,
+            ] : null),
             'updated_at' => $this->updated_at?->toIso8601String(),
         ];
     }
