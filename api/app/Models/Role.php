@@ -7,6 +7,11 @@ use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 
 class Role extends Model
 {
+    public const SUPER_ADMIN = 'super_admin';
+    public const ADMIN_CONTENU = 'admin_contenu';
+    public const EDITEUR = 'editeur';
+    public const UTILISATEUR = 'utilisateur';
+
     protected $fillable = [
         'slug',
         'name',
@@ -17,5 +22,10 @@ class Role extends Model
     {
         return $this->belongsToMany(User::class, 'role_user')
             ->withPivot(['assigned_by', 'created_at']);
+    }
+
+    public function permissions(): BelongsToMany
+    {
+        return $this->belongsToMany(Permission::class, 'permission_role');
     }
 }

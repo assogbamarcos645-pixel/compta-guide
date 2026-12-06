@@ -7,6 +7,9 @@ use App\Http\Controllers\Api\V1\GlossaryTermController;
 use App\Http\Controllers\Api\V1\HealthController;
 use App\Http\Controllers\Api\V1\LevelBundleController;
 use App\Http\Controllers\Api\V1\QuizQuestionController;
+use App\Http\Resources\Api\V1\UserResource;
+use App\Models\ActivityLog;
+use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
@@ -47,21 +50,69 @@ Route::prefix('v1')->group(function (): void {
         });
     });
 
-    // Espace Administration CRUD (réservé aux rôles admin & teacher)
+    // Espace Administration protégé par Sanctum + rôles + permissions granulaires
     Route::prefix('admin')
-        ->middleware(['auth:sanctum', 'role:admin,teacher'])
+        ->middleware(['auth:sanctum', 'role:super_admin,admin_contenu,editeur,admin,teacher'])
         ->group(function (): void {
             Route::get('/status', static fn (Request $request): JsonResponse => response()->json([
                 'data' => [
                     'status' => 'ok',
                     'role' => $request->user()->role,
+                    'roles' => $request->user()->effectiveRoles(),
+                    'permissions' => $request->user()->effectivePermissions(),
                     'api_version' => 'v1',
                 ],
             ]))->name('api.v1.admin.status');
 
-            Route::apiResource('chapters', ChapterController::class);
-            Route::apiResource('exercises', ExerciseController::class);
-            Route::apiResource('quiz-questions', QuizQuestionController::class);
-            Route::apiResource('glossary-terms', GlossaryTermController::class);
+            // Chapitres / Cours
+            Route::get('/chapters', [ChapterController::class, 'index'])->middleware('permission:courses.view');
+            Route::get('/chapters/{chapter}', [ChapterController::class, 'show'])->middleware('permission:courses.view');
+            Route::post('/chapters', [ChapterController::class, 'store'])->middleware('permission:courses.create');
+            Route::put('/chapters/{chapter}', [ChapterController::class, 'update'])->middleware('permission:courses.update');
+            Route::patch('/chapters/{chapter}', [ChapterController::class, 'update'])->middleware('permission:courses.update');
+            Route::delete('/chapters/{chapter}', [ChapterController::class, 'destroy'])->middleware('permission:courses.delete');
+
+            // Exercices
+            Route::get('/exercises', [ExerciseController::class, 'index'])->middleware('permission:exercises.view');
+            Route::get('/exercises/{exercise}', [ExerciseController::class, 'show'])->middleware('permission:exercises.view');
+            Route::post('/exercises', [ExerciseController::class, 'store'])->middleware('permission:exercises.create');
+            Route::put('/exercises/{exercise}', [ExerciseController::class, 'update'])->middleware('permission:exercises.update');
+            Route::patch('/exercises/{exercise}', [ExerciseController::class, 'update'])->middleware('permission:exercises.update');
+            Route::delete('/exercises/{exercise}', [ExerciseController::class, 'destroy'])->middleware('permission:exercises.delete');
+
+            // Quiz
+            Route::get('/quiz-questions', [QuizQuestionController::class, 'index'])->middleware('permission:quizzes.view');
+            Route::get('/quiz-questions/{quizQuestion}', [QuizQuestionController::class, 'show'])->middleware('permission:quizzes.view');
+            Route::post('/quiz-questions', [QuizQuestionController::class, 'store'])->middleware('permission:quizzes.create');
+            Route::put('/quiz-questions/{quizQuestion}', [QuizQuestionController::class, 'update'])->middleware('permission:quizzes.update');
+            Route::patch('/quiz-questions/{quizQuestion}', [QuizQuestionController::class, 'update'])->middleware('permission:quizzes.update');
+            Route::delete('/quiz-questions/{quizQuestion}', [QuizQuestionController::class, 'destroy'])->middleware('permission:quizzes.delete');
+
+            // Glossaire
+            Route::get('/glossary-terms', [GlossaryTermController::class, 'index'])->middleware('permission:glossaire.view');
+            Route::get('/glossary-terms/{glossaryTerm}', [GlossaryTermController::class, 'show'])->middleware('permission:glossaire.view');
+            Route::post('/glossary-terms', [GlossaryTermController::class, 'store'])->middleware('permission:glossaire.create');
+            Route::put('/glossary-terms/{glossaryTerm}', [GlossaryTermController::class, 'update'])->middleware('permission:glossaire.update');
+            Route::patch('/glossary-terms/{glossaryTerm}', [GlossaryTermController::class, 'update'])->middleware('permission:glossaire.update');
+            Route::delete('/glossary-terms/{glossaryTerm}', [GlossaryTermController::class, 'destroy'])->middleware('permission:glossaire.delete');
+
+            // Utilisateurs (permission: users.manage)
+            Route::get('/users', static fn (): JsonResponse => response()->json([
+                'data' => UserResource::collection(User::query()->latest()->limit(100)->get()),
+            ]))->middleware('permission:users.manage')->name('api.v1.admin.users.index');
+
+            // Journaux d'activité (permission: logs.view)
+            Route::get('/activity-logs', static fn (): JsonResponse => response()->json([
+                'data' => ActivityLog::query()->latest('created_at')->limit(100)->get(),
+            ]))->middleware('permission:logs.view')->name('api.v1.admin.logs.index');
+
+            // Paramètres plateforme (permission: settings.manage)
+            Route::get('/settings', static fn (): JsonResponse => response()->json([
+                'data' => [
+                    'app_name' => config('app.name'),
+                    'api_version' => 'v1',
+                    'sanctum_admin_expiration' => config('sanctum.admin_expiration'),
+                ],
+            ]))->middleware('permission:settings.manage')->name('api.v1.admin.settings.index');
         });
 });
