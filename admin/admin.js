@@ -60,6 +60,25 @@
     });
   }
 
+  function openPreview(eyebrow, title, bodyHtml) {
+    const modal = $("#previewModal");
+    $("#previewEyebrow").textContent = eyebrow;
+    $("#previewTitle").textContent = title;
+    $("#previewBody").innerHTML = bodyHtml;
+    modal.hidden = false;
+  }
+
+  function closePreview() {
+    const modal = $("#previewModal");
+    if (modal) modal.hidden = true;
+  }
+
+  $("#btnPreviewClose").addEventListener("click", closePreview);
+  $("#previewBackdrop").addEventListener("click", closePreview);
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && !$("#previewModal").hidden) closePreview();
+  });
+
   /* ── Client HTTP /api/v1 (Sanctum Bearer) ───────────────── */
   async function apiRequest(path, { method = "GET", body = null, isForm = false, auth = true } = {}) {
     const headers = { Accept: "application/json" };
@@ -257,71 +276,253 @@
   }
 
   /* ============================================================
-     ÉCRAN 2 : COURS
+     ÉCRAN 2 : COURS (CRUD complet, aperçu, validation, filtres)
      ============================================================ */
-  function screenCourses(root) {
-    let page = 1, q = "", status = "", editing = null;
+  async function screenCourses(root) {
+    let page = 1, q = "", status = "", levelCode = "", catSlug = "", sort = "position", editing = null;
+    let levels = [], categories = [];
+
     root.innerHTML = `
       <div class="page-head">
-        <div><span class="eyebrow">Pédagogie</span><h1>Cours</h1></div>
-        <div class="page-actions"><button class="btn btn-primary" id="btnNew" type="button">Nouveau cours</button></div>
+        <div>
+          <span class="eyebrow">Pédagogie</span>
+          <h1>Gestion des cours</h1>
+          <p>Créez, prévisualisez, publiez, archivez ou supprimez les cours par niveau et catégorie.</p>
+        </div>
+        <div class="page-actions">
+          <button class="btn btn-primary" id="btnNew" type="button">Nouveau cours</button>
+        </div>
       </div>
       <div class="split-layout">
-        <div class="panel" id="formPanel"></div>
+        <div class="panel" id="formPanel">${renderLoading(2)}</div>
         <div>
           <div class="filter-bar">
-            <input class="input" id="fSearch" type="search" placeholder="Rechercher un cours..." />
-            <select class="input" id="fStatus">
+            <input class="input" id="fSearch" type="search" placeholder="Rechercher un cours..." aria-label="Rechercher un cours" />
+            <select class="input" id="fStatus" aria-label="Filtrer par statut">
               <option value="">Tous les statuts</option>
               <option value="published">Publiés</option>
               <option value="draft">Brouillons</option>
               <option value="archived">Archivés</option>
             </select>
+            <select class="input" id="fLevel" aria-label="Filtrer par niveau">
+              <option value="">Tous les niveaux</option>
+            </select>
+            <select class="input" id="fCategory" aria-label="Filtrer par catégorie">
+              <option value="">Toutes les catégories</option>
+            </select>
+            <select class="input" id="fSort" aria-label="Trier les cours">
+              <option value="position">Ordre d'affichage</option>
+              <option value="title">Titre (A-Z)</option>
+              <option value="published_at">Date de publication</option>
+              <option value="created_at">Plus récents</option>
+            </select>
           </div>
-          <div id="listBox"></div>
+          <div id="listBox">${renderLoading(3)}</div>
         </div>
       </div>`;
 
+    // Charger niveaux & catégories depuis l'API
+    const [lvlRes, catRes] = await Promise.all([
+      apiRequest("/levels", { auth: false }),
+      apiRequest("/categories", { auth: false })
+    ]);
+    if (!root.isConnected) return;
+    levels = (lvlRes.ok && Array.isArray(lvlRes.data)) ? lvlRes.data : [];
+    categories = (catRes.ok && Array.isArray(catRes.data)) ? catRes.data : [];
+
+    const fLevel = $("#fLevel", root);
+    const fCategory = $("#fCategory", root);
+    if (fLevel) {
+      fLevel.innerHTML = `<option value="">Tous les niveaux</option>` + levels.map((l) => `<option value="${esc(l.code)}">${esc(l.short_name)} · ${esc(l.name)}</option>`).join("");
+    }
+    if (fCategory) {
+      fCategory.innerHTML = `<option value="">Toutes les catégories</option>` + categories.map((c) => `<option value="${esc(c.slug)}">${esc(c.name)}</option>`).join("");
+    }
+
+    const renderCoursePreviewHtml = (course) => {
+      const lvlName = course.level ? `${course.level.short_name} · ${course.level.name}` : (levels.find((l) => l.id === course.level_id)?.short_name || "—");
+      const catName = course.category ? course.category.name : (categories.find((c) => c.id === course.category_id)?.name || "Sans catégorie");
+      const tags = (course.metadata && Array.isArray(course.metadata.tags)) ? course.metadata.tags : [];
+      const hours = course.metadata && course.metadata.duration_hours ? `${course.metadata.duration_hours} h` : null;
+      const chapters = Array.isArray(course.chapters) ? course.chapters : [];
+
+      return `
+        <div class="preview-meta">
+          ${statusPill(course.status)}
+          <span class="pill pill-brand">${esc(lvlName)}</span>
+          <span class="pill">${esc(catName)}</span>
+          ${hours ? `<span class="pill">${esc(hours)}</span>` : ""}
+          ${course.published_at ? `<span class="pill">Publié le ${new Date(course.published_at).toLocaleDateString("fr-FR")}</span>` : ""}
+        </div>
+        ${course.summary ? `<p><strong>Résumé :</strong> ${esc(course.summary)}</p>` : ""}
+        ${course.description ? `<p>${esc(course.description)}</p>` : ""}
+        ${tags.length ? `<div class="preview-meta">${tags.map((t) => `<span class="pill">#${esc(t)}</span>`).join("")}</div>` : ""}
+        <div class="preview-prose">${course.content_html || "<p><em>Aucun contenu HTML saisi.</em></p>"}</div>
+        ${chapters.length ? `<div style="margin-top:14px"><strong>Chapitres associés (${chapters.length}) :</strong><ol style="margin:6px 0 0;padding-left:20px">${chapters.map((ch) => `<li>${esc(ch.title)} ${statusPill(ch.status || (ch.published ? "published" : "draft"))}</li>`).join("")}</ol></div>` : ""}`;
+    };
+
+    const setFieldErrors = (form, errorsMap) => {
+      $$(".field-err", form).forEach((el) => { el.textContent = ""; el.hidden = true; });
+      $$(".input-invalid", form).forEach((el) => el.classList.remove("input-invalid"));
+      Object.entries(errorsMap || {}).forEach(([field, msgs]) => {
+        const msg = Array.isArray(msgs) ? msgs[0] : String(msgs);
+        const errEl = $(`[data-err="${field}"]`, form);
+        const inp = $(`[name="${field}"]`, form);
+        if (errEl) { errEl.textContent = msg; errEl.hidden = false; }
+        if (inp) inp.classList.add("input-invalid");
+      });
+    };
+
+    const readFormValues = (form) => {
+      const tagsRaw = ($("#iTags", form).value || "").split(",").map((s) => s.trim()).filter(Boolean);
+      const hoursVal = Number($("#iHours", form).value);
+      const metadata = {};
+      if (hoursVal > 0) metadata.duration_hours = hoursVal;
+      if (tagsRaw.length) metadata.tags = tagsRaw;
+
+      const payload = {
+        title: $("#iTitle", form).value.trim(),
+        level_id: $("#iLevelId", form).value,
+        category_id: $("#iCategoryId", form).value || null,
+        status: $("#iStatus", form).value,
+        position: Number($("#iPosition", form).value) || 0,
+        summary: $("#iSummary", form).value.trim(),
+        description: $("#iDesc", form).value.trim(),
+        content_html: $("#iContent", form).value,
+        metadata
+      };
+      const slugVal = $("#iSlug", form).value.trim();
+      if (slugVal) payload.slug = slugVal;
+      return payload;
+    };
+
+    const validateClient = (payload) => {
+      const errs = {};
+      if (!payload.title || payload.title.length < 3) errs.title = "Le titre doit contenir au moins 3 caractères.";
+      if (!payload.level_id) errs.level_id = "Veuillez sélectionner un niveau d'étude.";
+      if (payload.slug && !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(payload.slug)) {
+        errs.slug = "Le slug ne doit contenir que des minuscules, chiffres et tirets.";
+      }
+      return errs;
+    };
+
     const drawForm = () => {
+      const panel = $("#formPanel", root);
+      if (!panel) return;
       const c = editing;
-      $("#formPanel", root).innerHTML = `
+      const curTags = (c && c.metadata && Array.isArray(c.metadata.tags)) ? c.metadata.tags.join(", ") : "";
+      const curHours = (c && c.metadata && c.metadata.duration_hours) ? c.metadata.duration_hours : "";
+
+      panel.innerHTML = `
         <h2>${c ? "Modifier le cours" : "Créer un cours"}</h2>
-        <form id="crudForm" class="stack">
-          <div class="field"><label for="iTitle">Titre</label><input class="input" id="iTitle" required value="${esc(c ? c.title : "")}" placeholder="Ex : Comptabilité Générale I" /></div>
+        <form id="crudForm" class="stack" novalidate>
+          <div class="field">
+            <label for="iTitle">Titre du cours *</label>
+            <input class="input" id="iTitle" name="title" required value="${esc(c ? c.title : "")}" placeholder="Ex : Comptabilité Générale I" />
+            <span class="field-err" data-err="title" hidden></span>
+          </div>
           <div class="form-row">
-            <div class="field"><label for="iLevelId">UUID Niveau (level_id)</label><input class="input mono" id="iLevelId" required value="${esc(c ? c.level_id : "")}" placeholder="UUID du niveau" /></div>
-            <div class="field"><label for="iStatus">Statut</label>
-              <select class="input" id="iStatus">
+            <div class="field">
+              <label for="iSlug">Slug (auto si vide)</label>
+              <input class="input mono" id="iSlug" name="slug" value="${esc(c ? c.slug : "")}" placeholder="comptabilite-generale-1" />
+              <span class="field-err" data-err="slug" hidden></span>
+            </div>
+            <div class="field">
+              <label for="iPosition">Ordre</label>
+              <input class="input" id="iPosition" name="position" type="number" min="0" value="${c ? c.position : 0}" />
+            </div>
+          </div>
+          <div class="form-row">
+            <div class="field">
+              <label for="iLevelId">Niveau *</label>
+              <select class="input" id="iLevelId" name="level_id" required>
+                <option value="">Choisir un niveau...</option>
+                ${levels.map((l) => `<option value="${esc(l.id)}" ${c && c.level_id === l.id ? "selected" : ""}>${esc(l.short_name)} · ${esc(l.name)}</option>`).join("")}
+              </select>
+              <span class="field-err" data-err="level_id" hidden></span>
+            </div>
+            <div class="field">
+              <label for="iCategoryId">Catégorie</label>
+              <select class="input" id="iCategoryId" name="category_id">
+                <option value="">Sans catégorie</option>
+                ${categories.map((cat) => `<option value="${esc(cat.id)}" ${c && c.category_id === cat.id ? "selected" : ""}>${esc(cat.name)}</option>`).join("")}
+              </select>
+              <span class="field-err" data-err="category_id" hidden></span>
+            </div>
+          </div>
+          <div class="form-row">
+            <div class="field">
+              <label for="iStatus">Statut</label>
+              <select class="input" id="iStatus" name="status">
                 <option value="draft" ${!c || c.status === "draft" ? "selected" : ""}>Brouillon</option>
                 <option value="published" ${c && c.status === "published" ? "selected" : ""}>Publié</option>
                 <option value="archived" ${c && c.status === "archived" ? "selected" : ""}>Archivé</option>
               </select>
             </div>
+            <div class="field">
+              <label for="iHours">Durée estimée (heures)</label>
+              <input class="input" id="iHours" type="number" min="1" max="500" value="${esc(curHours)}" placeholder="Ex : 24" />
+            </div>
           </div>
-          <div class="field"><label for="iDesc">Description</label><textarea class="input" id="iDesc">${esc(c ? c.description : "")}</textarea></div>
-          <div class="field"><label for="iContent">Contenu HTML</label><textarea class="input" id="iContent">${esc(c ? c.content_html : "")}</textarea></div>
+          <div class="field">
+            <label for="iTags">Mots-clés (séparés par des virgules)</label>
+            <input class="input" id="iTags" value="${esc(curTags)}" placeholder="syscohada, bilan, tva" />
+          </div>
+          <div class="field">
+            <label for="iSummary">Résumé court</label>
+            <input class="input" id="iSummary" name="summary" value="${esc(c ? c.summary : "")}" placeholder="Résumé affiché dans les cartes" />
+          </div>
+          <div class="field">
+            <label for="iDesc">Description</label>
+            <textarea class="input" id="iDesc" name="description" rows="2">${esc(c ? c.description : "")}</textarea>
+          </div>
+          <div class="field">
+            <label for="iContent">Contenu HTML</label>
+            <textarea class="input" id="iContent" name="content_html" rows="4" placeholder="<h3>Objectifs</h3><p>...</p>">${esc(c ? c.content_html : "")}</textarea>
+          </div>
           <div class="page-actions">
-            <button class="btn btn-primary" type="submit">${c ? "Enregistrer" : "Créer"}</button>
-            ${c ? `<button class="btn btn-outline" type="button" id="btnCancel">Annuler</button>` : ""}
+            <button class="btn btn-primary" id="btnCourseSubmit" type="submit">${c ? "Enregistrer" : "Créer le cours"}</button>
+            <button class="btn btn-outline" type="button" id="btnFormPreview">Aperçu</button>
+            ${c ? `<button class="btn btn-ghost" type="button" id="btnCancel">Annuler</button>` : ""}
           </div>
         </form>`;
-      $("#crudForm", root).addEventListener("submit", async (e) => {
+
+      const form = $("#crudForm", panel);
+      $("#btnFormPreview", panel).addEventListener("click", () => {
+        const vals = readFormValues(form);
+        openPreview("Aperçu du formulaire", vals.title || "Nouveau cours", renderCoursePreviewHtml(vals));
+      });
+
+      form.addEventListener("submit", async (e) => {
         e.preventDefault();
-        const payload = {
-          title: $("#iTitle", root).value,
-          level_id: $("#iLevelId", root).value.trim(),
-          status: $("#iStatus", root).value,
-          description: $("#iDesc", root).value,
-          content_html: $("#iContent", root).value
-        };
+        const payload = readFormValues(form);
+        const clientErrs = validateClient(payload);
+        if (Object.keys(clientErrs).length) {
+          setFieldErrors(form, clientErrs);
+          toast("Veuillez corriger les champs signalés.", "err");
+          return;
+        }
+        setFieldErrors(form, {});
+
+        const submitBtn = $("#btnCourseSubmit", form);
+        submitBtn.disabled = true;
         const res = c
           ? await apiRequest(`/admin/courses/${c.id}`, { method: "PATCH", body: payload })
           : await apiRequest("/admin/courses", { method: "POST", body: payload });
-        if (!res.ok) { toast(res.message, "err"); return; }
-        toast(c ? "Cours mis à jour." : "Cours créé.", "ok");
-        editing = null; drawForm(); load();
+        submitBtn.disabled = false;
+
+        if (!res.ok) {
+          if (res.error && res.error.details) setFieldErrors(form, res.error.details);
+          toast(res.message, "err");
+          return;
+        }
+        toast(c ? "Cours mis à jour." : "Cours créé avec succès.", "ok");
+        editing = null;
+        drawForm();
+        load();
       });
-      const cancel = $("#btnCancel", root);
+
+      const cancel = $("#btnCancel", panel);
       if (cancel) cancel.addEventListener("click", () => { editing = null; drawForm(); });
     };
 
@@ -329,9 +530,12 @@
       const box = $("#listBox", root);
       if (!box) return;
       box.innerHTML = renderLoading(3);
-      const params = new URLSearchParams({ page: String(page), per_page: "10" });
+      const params = new URLSearchParams({ page: String(page), per_page: "10", sort });
       if (q) params.set("q", q);
       if (status) params.set("status", status);
+      if (levelCode) params.set("level", levelCode);
+      if (catSlug) params.set("category", catSlug);
+
       const res = await apiRequest(`/admin/courses?${params.toString()}`);
       if (!box.isConnected) return;
       if (!res.ok) {
@@ -340,36 +544,82 @@
         return;
       }
       const rows = res.data || [];
-      if (!rows.length) { box.innerHTML = renderEmpty("Aucun cours", "Créez votre premier cours avec le formulaire."); return; }
+      if (!rows.length) {
+        box.innerHTML = renderEmpty("Aucun cours trouvé", "Modifiez vos filtres ou créez un nouveau cours.");
+        return;
+      }
       box.innerHTML = `<div class="item-list">${rows.map((it) => `
         <div class="item-card">
-          <div class="item-head"><strong>${esc(it.title)}</strong>${statusPill(it.status)}</div>
-          <div class="item-meta">Slug : ${esc(it.slug)} · ${it.chapters_count ?? 0} chapitre(s)</div>
+          <div class="item-head">
+            <strong>${esc(it.title)}</strong>
+            ${statusPill(it.status)}
+          </div>
+          <div class="item-meta">
+            ${it.level ? esc(it.level.short_name) + " · " : ""}${it.category ? esc(it.category.name) + " · " : ""}${it.chapters_count ?? 0} ch. · <span class="mono">${esc(it.slug)}</span>
+          </div>
           <div class="item-actions">
+            <button class="btn btn-outline btn-sm" data-preview="${it.id}">Aperçu</button>
             <button class="btn btn-outline btn-sm" data-edit="${it.id}">Modifier</button>
+            ${it.status !== "published"
+              ? `<button class="btn btn-outline btn-sm" data-status="${it.id}" data-next="published">Publier</button>`
+              : `<button class="btn btn-outline btn-sm" data-status="${it.id}" data-next="draft">Dépublier</button>`}
+            ${it.status !== "archived"
+              ? `<button class="btn btn-ghost btn-sm" data-archive="${it.id}">Archiver</button>`
+              : ""}
             <button class="btn btn-ghost btn-sm" style="color:var(--bad)" data-del="${it.id}">Supprimer</button>
           </div>
         </div>`).join("")}</div>${renderPager(res.meta)}`;
 
-      $$("[data-edit]", box).forEach((b) => b.addEventListener("click", () => { editing = rows.find((x) => x.id === b.dataset.edit); drawForm(); window.scrollTo({ top: 0, behavior: "smooth" }); }));
+      $$("[data-preview]", box).forEach((b) => b.addEventListener("click", async () => {
+        const detail = await apiRequest(`/admin/courses/${b.dataset.preview}`);
+        if (!detail.ok || !detail.data) { toast(detail.message || "Aperçu indisponible.", "err"); return; }
+        openPreview("Aperçu du cours", detail.data.title, renderCoursePreviewHtml(detail.data));
+      }));
+
+      $$("[data-edit]", box).forEach((b) => b.addEventListener("click", () => {
+        editing = rows.find((x) => x.id === b.dataset.edit);
+        drawForm();
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      }));
+
+      $$("[data-status]", box).forEach((b) => b.addEventListener("click", async () => {
+        const nextSt = b.dataset.next;
+        const r = await apiRequest(`/admin/courses/${b.dataset.status}`, { method: "PATCH", body: { status: nextSt } });
+        toast(r.ok ? (nextSt === "published" ? "Cours publié." : "Cours passé en brouillon.") : r.message, r.ok ? "ok" : "err");
+        if (r.ok) load();
+      }));
+
+      $$("[data-archive]", box).forEach((b) => b.addEventListener("click", async () => {
+        if (!await confirmAction("Archiver ce cours ?", "Le cours passera en statut archivé et ne sera plus visible en public.", "Archiver")) return;
+        const r = await apiRequest(`/admin/courses/${b.dataset.archive}`, { method: "PATCH", body: { status: "archived" } });
+        toast(r.ok ? "Cours archivé." : r.message, r.ok ? "ok" : "err");
+        if (r.ok) load();
+      }));
+
       $$("[data-del]", box).forEach((b) => b.addEventListener("click", async () => {
-        if (!await confirmAction("Archiver ce cours ?", "Le cours sera archivé et masqué du site public.")) return;
+        if (!await confirmAction("Supprimer ce cours ?", "Le cours sera archivé et retiré de la liste active.")) return;
         let del = await apiRequest(`/admin/courses/${b.dataset.del}`, { method: "DELETE" });
         if (!del.ok && del.status === 409) {
-          if (await confirmAction("Cours contenant des chapitres", del.message, "Confirmer l'archivage")) {
+          if (await confirmAction("Cours contenant des chapitres", del.message, "Forcer la suppression")) {
             del = await apiRequest(`/admin/courses/${b.dataset.del}?force=1`, { method: "DELETE" });
           } else return;
         }
-        toast(del.ok ? "Cours archivé." : del.message, del.ok ? "ok" : "err");
+        toast(del.ok ? "Cours supprimé." : del.message, del.ok ? "ok" : "err");
         if (del.ok) load();
       }));
+
       $$("[data-page]", box).forEach((b) => b.addEventListener("click", () => { page = Number(b.dataset.page); load(); }));
     };
 
-    $("#btnNew", root).addEventListener("click", () => { editing = null; drawForm(); });
+    $("#btnNew", root).addEventListener("click", () => { editing = null; drawForm(); window.scrollTo({ top: 0, behavior: "smooth" }); });
     $("#fSearch", root).addEventListener("input", (e) => { q = e.target.value.trim(); page = 1; load(); });
     $("#fStatus", root).addEventListener("change", (e) => { status = e.target.value; page = 1; load(); });
-    drawForm(); load();
+    if (fLevel) fLevel.addEventListener("change", (e) => { levelCode = e.target.value; page = 1; load(); });
+    if (fCategory) fCategory.addEventListener("change", (e) => { catSlug = e.target.value; page = 1; load(); });
+    $("#fSort", root).addEventListener("change", (e) => { sort = e.target.value; page = 1; load(); });
+
+    drawForm();
+    load();
   }
 
   /* ============================================================

@@ -305,6 +305,16 @@ textarea.input { min-height: 96px; resize: vertical; line-height: 1.5; }
 .modal-panel h2 { margin: 0 0 8px; font-size: 18px; }
 .modal-panel p { margin: 0 0 18px; color: var(--muted); font-size: 14px; }
 .modal-actions { display: flex; justify-content: flex-end; gap: 10px; }
+.modal-panel-lg { max-width: 680px; max-height: 86dvh; display: flex; flex-direction: column; }
+.preview-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding-bottom: 12px; border-bottom: 1px solid var(--line); margin-bottom: 14px; }
+.preview-head h2 { margin: 2px 0 0; font-family: var(--serif); font-size: 19px; }
+.preview-body { overflow-y: auto; flex: 1; font-size: 14.5px; line-height: 1.6; color: var(--ink-2); }
+.preview-meta { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+.preview-prose { padding: 14px; border-radius: var(--radius-sm); background: var(--surface-2); border: 1px solid var(--line); margin-top: 10px; }
+.preview-prose h3, .preview-prose h4 { margin: 0 0 8px; color: var(--ink); }
+.preview-prose p { margin: 0 0 8px; }
+.field-err { font-size: 12.5px; color: var(--bad); font-weight: 500; }
+.input.input-invalid { border-color: var(--bad); }
 
 .toast {
   position: fixed; left: 50%; bottom: calc(78px + env(safe-area-inset-bottom, 0px));
