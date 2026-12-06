@@ -9,7 +9,8 @@ use Symfony\Component\HttpFoundation\Response;
 class EnsureUserHasRole
 {
     /**
-     * Vérifie que l'utilisateur authentifié possède l'un des rôles autorisés.
+     * Vérifie côté serveur que l'utilisateur authentifié possède l'un des rôles autorisés
+     * (via la colonne users.role ou la table pivot role_user).
      */
     public function handle(Request $request, Closure $next, string ...$roles): Response
     {
@@ -24,7 +25,15 @@ class EnsureUserHasRole
             ], 401);
         }
 
-        if (! in_array($user->role, $roles, true)) {
+        $authorized = false;
+        foreach ($roles as $role) {
+            if ($user->hasRole($role)) {
+                $authorized = true;
+                break;
+            }
+        }
+
+        if (! $authorized) {
             return response()->json([
                 'error' => [
                     'code' => 'FORBIDDEN',

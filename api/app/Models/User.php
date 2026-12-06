@@ -72,12 +72,25 @@ class User extends Authenticatable
 
     public function isAdmin(): bool
     {
-        return $this->role === self::ROLE_ADMIN;
+        return $this->hasRole(self::ROLE_ADMIN);
     }
 
     public function isTeacherOrAdmin(): bool
     {
-        return in_array($this->role, [self::ROLE_ADMIN, self::ROLE_TEACHER], true);
+        return $this->hasRole(self::ROLE_ADMIN) || $this->hasRole(self::ROLE_TEACHER);
+    }
+
+    /**
+     * Liste dédupliquée des rôles effectifs (colonne role + pivot role_user).
+     *
+     * @return list<string>
+     */
+    public function effectiveRoles(): array
+    {
+        $pivotRoles = $this->roles()->pluck('slug')->all();
+        $all = array_filter(array_merge([$this->role ?: self::ROLE_STUDENT], $pivotRoles));
+
+        return array_values(array_unique($all));
     }
 
     /**
@@ -87,10 +100,14 @@ class User extends Authenticatable
      */
     public function abilitiesForRole(): array
     {
-        return match ($this->role) {
-            self::ROLE_ADMIN => ['*'],
-            self::ROLE_TEACHER => ['content:read', 'content:write', 'progress:own'],
-            default => ['content:read', 'progress:own'],
-        };
+        if ($this->isAdmin()) {
+            return ['*'];
+        }
+
+        if ($this->hasRole(self::ROLE_TEACHER)) {
+            return ['content:read', 'content:write', 'progress:own'];
+        }
+
+        return ['content:read', 'progress:own'];
     }
 }

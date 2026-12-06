@@ -20,6 +20,8 @@ class UserResource extends JsonResource
             'name' => $this->name,
             'email' => $this->email,
             'role' => $this->role ?? 'student',
+            'roles' => $this->effectiveRoles(),
+            'permissions' => $this->abilitiesForRole(),
             'plan' => $this->plan ?? 'free',
             'premium_until' => $this->premium_until?->toIso8601String(),
             'created_at' => $this->created_at?->toIso8601String(),
