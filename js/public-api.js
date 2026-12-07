@@ -259,6 +259,121 @@
     return { ok: false, data: [] };
   }
 
+  async function httpRequest(method, path, { body = null, token = "" } = {}) {
+    const base = getBaseUrl();
+    if (!base) {
+      return { ok: false, status: 0, code: "DISABLED", message: "API v1 non configurée.", data: null };
+    }
+    if (!navigator.onLine) {
+      return { ok: false, status: 0, code: "OFFLINE", message: "Connexion Internet requise pour cette opération.", data: null };
+    }
+    const headers = { Accept: "application/json" };
+    if (body !== null) headers["Content-Type"] = "application/json";
+    if (token) headers.Authorization = "Bearer " + token;
+
+    const controller = typeof AbortController === "function" ? new AbortController() : null;
+    const timeout = setTimeout(() => { if (controller) controller.abort(); }, Number(cfg.timeoutMs) || 8000);
+
+    try {
+      const res = await fetch(base + path, {
+        method,
+        headers,
+        body: body !== null ? JSON.stringify(body) : undefined,
+        signal: controller ? controller.signal : undefined
+      });
+      clearTimeout(timeout);
+      let json = null;
+      try { json = await res.json(); } catch (e) {}
+      if (!res.ok) {
+        const err = (json && json.error) || {};
+        return { ok: false, status: res.status, code: err.code || "HTTP_ERROR", message: err.message || ("Erreur API (" + res.status + ")"), details: err.details || null, data: null };
+      }
+      return { ok: true, status: res.status, data: json ? json.data : null, meta: json ? json.meta : null };
+    } catch (e) {
+      clearTimeout(timeout);
+      return { ok: false, status: 0, code: "NETWORK_ERROR", message: "Impossible de joindre le serveur API.", data: null };
+    }
+  }
+
+  async function fetchQuizzes({ level = "", q = "", page = 1, perPage = 10 } = {}) {
+    if (!isEnabled()) return { ok: false, data: [], meta: null };
+    const sp = new URLSearchParams({ page: String(page), per_page: String(perPage) });
+    if (level) sp.set("level", level);
+    if (q) sp.set("q", q);
+    const res = await httpGet(`/quizzes?${sp.toString()}`);
+    return { ok: res.ok, data: Array.isArray(res.data) ? res.data : [], meta: res.meta || null };
+  }
+
+  async function fetchQuizBySlug(slug) {
+    if (!isEnabled()) return { ok: false, data: null };
+    return httpGet(`/quizzes/${encodeURIComponent(slug)}`);
+  }
+
+  async function submitQuiz(slug, answers) {
+    return httpRequest("POST", `/quizzes/${encodeURIComponent(slug)}/submit`, { body: { answers } });
+  }
+
+  const STUDENT_TOKEN_KEY = "cg-student-token";
+  const STUDENT_USER_KEY = "cg-student-user";
+
+  const student = {
+    getToken() {
+      try { return localStorage.getItem(STUDENT_TOKEN_KEY) || ""; } catch (e) { return ""; }
+    },
+    getUser() {
+      try {
+        const raw = localStorage.getItem(STUDENT_USER_KEY);
+        return raw ? JSON.parse(raw) : null;
+      } catch (e) { return null; }
+    },
+    isLoggedIn() {
+      return this.getToken().length > 0;
+    },
+    _saveSession(token, user) {
+      try {
+        if (token) localStorage.setItem(STUDENT_TOKEN_KEY, token);
+        else localStorage.removeItem(STUDENT_TOKEN_KEY);
+        if (user) localStorage.setItem(STUDENT_USER_KEY, JSON.stringify(user));
+        else localStorage.removeItem(STUDENT_USER_KEY);
+      } catch (e) {}
+    },
+    async register({ name, email, password }) {
+      const res = await httpRequest("POST", "/auth/register", {
+        body: { name, email, password, password_confirmation: password }
+      });
+      if (res.ok && res.data && res.data.token) {
+        this._saveSession(res.data.token, res.data.user);
+      }
+      return res;
+    },
+    async login({ email, password }) {
+      const res = await httpRequest("POST", "/auth/login", { body: { email, password } });
+      if (res.ok && res.data && res.data.token) {
+        this._saveSession(res.data.token, res.data.user);
+      }
+      return res;
+    },
+    async logout() {
+      const tok = this.getToken();
+      if (tok) await httpRequest("POST", "/auth/logout", { token: tok });
+      this._saveSession("", null);
+      return { ok: true };
+    },
+    async fetchProgress() {
+      const tok = this.getToken();
+      if (!tok) return { ok: false, data: null };
+      return httpRequest("GET", "/student/progress", { token: tok });
+    },
+    async saveProgress(levelId, payload) {
+      const tok = this.getToken();
+      if (!tok) return { ok: false, data: null };
+      return httpRequest("PUT", `/student/progress/${encodeURIComponent(levelId)}`, {
+        token: tok,
+        body: { payload }
+      });
+    }
+  };
+
   async function health() {
     return httpGet("/health");
   }
@@ -272,6 +387,10 @@
     fetchFichesPage,
     fetchGlossaryPage,
     fetchCategories,
+    fetchQuizzes,
+    fetchQuizBySlug,
+    submitQuiz,
+    student,
     health
   };
 })();

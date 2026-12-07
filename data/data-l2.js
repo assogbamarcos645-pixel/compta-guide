@@ -1469,6 +1469,66 @@ window.LEVELS.l2 = {
           note: "Au bilan, le stock de marchandises apparaîtra pour 2 950 000 (Brut) - 180 000 (Dépréciation) = 2 770 000 F (Net)."
         }
       ]
+    },
+    {
+      id: "l2-ex-rapprochement",
+      type: "journal",
+      ch: "l2-inventaire",
+      title: "État de rapprochement bancaire et écritures de régularisation",
+      source: "Sujet type UAC / ENEAM",
+      level: 2,
+      context: "<p>Au 31/12/N, la comparaison du compte <code>521 Banques locales</code> (solde débiteur <strong>1 420 000 F CFA</strong>) et du relevé bancaire fait apparaître les opérations non encore enregistrées en comptabilité :</p><ul><li>Virement reçu directement du client Kora : <strong>350 000 F CFA</strong>.</li><li>Frais de tenue de compte prélevés par la banque : <strong>18 000 F CFA</strong> (exonérés de TVA).</li><li>Intérêts créditeurs servis par la banque : <strong>24 000 F CFA</strong>.</li><li>Prélèvement automatique de la facture d'eau (fournisseur SONEB déjà comptabilisé) : <strong>46 000 F CFA</strong>.</li></ul>",
+      ops: [
+        {
+          date: "31/12",
+          text: "Enregistrement du virement reçu du client Kora (350 000 F) et des intérêts créditeurs (24 000 F).",
+          lines: [
+            { a: "521", l: "Banques locales", d: 374000 },
+            { a: "411", l: "Clients", c: 350000 },
+            { a: "771", l: "Intérêts de prêts et créances diverses", c: 24000 }
+          ],
+          note: "Les opérations portées au crédit du relevé bancaire augmentent le solde débiteur du compte 521 chez l'entité."
+        },
+        {
+          date: "31/12",
+          text: "Enregistrement des frais bancaires (18 000 F) et du prélèvement fournisseur SONEB (46 000 F).",
+          lines: [
+            { a: "631", l: "Frais bancaires", d: 18000 },
+            { a: "401", l: "Fournisseurs, dettes en compte", d: 46000 },
+            { a: "521", l: "Banques locales", c: 64000 }
+          ],
+          note: "Solde comptable rapproché final : 1 420 000 + 374 000 - 64 000 = 1 730 000 F CFA (débiteur)."
+        }
+      ]
+    },
+    {
+      id: "l2-ex-amort-degressif",
+      type: "journal",
+      ch: "l2-amortissements",
+      title: "Amortissement dégressif fiscal & amortissement dérogatoire",
+      source: "Sujet type FASEG / BTS",
+      level: 2,
+      context: "<p>Le 01/01/N, la société Atlantique Industrie acquiert une machine industrielle neuve pour <strong>10 000 000 F CFA HT</strong>, amortissable sur <strong>5 ans</strong> (taux linéaire 20 %, coefficient dégressif fiscal 2 → taux dégressif 40 %). Au 31/12/N :</p><ul><li>Annuité économique (linéaire) : 10 000 000 × 20 % = <strong>2 000 000 F CFA</strong>.</li><li>Annuité fiscale (dégressive) : 10 000 000 × 40 % = <strong>4 000 000 F CFA</strong>.</li><li>Complément dérogatoire (fiscal − économique) : <strong>2 000 000 F CFA</strong>.</li></ul>",
+      ops: [
+        {
+          date: "31/12",
+          text: "Dotation aux amortissements économiques (linéaires) de la machine industrielle (2 000 000 F).",
+          lines: [
+            { a: "6813", l: "Dotations aux amortissements des immobilisations corporelles", d: 2000000 },
+            { a: "2841", l: "Amortissements du matériel et outillage industriel", c: 2000000 }
+          ],
+          note: "En SYSCOHADA révisé, l'amortissement comptable au bilan (2841) reflète toujours la consommation économique linéaire."
+        },
+        {
+          date: "31/12",
+          text: "Dotation à l'amortissement dérogatoire (fraction fiscale excédentaire de 2 000 000 F).",
+          lines: [
+            { a: "851", l: "Dotations aux provisions réglementées", d: 2000000 },
+            { a: "151", l: "Amortissements dérogatoires", c: 2000000 }
+          ],
+          note: "L'excédent fiscal (4 000 000 - 2 000 000) est inscrit en provisions réglementées (151) par le débit de 851 (HAO)."
+        }
+      ]
     }
   ],
 

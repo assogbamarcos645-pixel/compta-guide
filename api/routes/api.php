@@ -14,6 +14,7 @@ use App\Http\Controllers\Api\V1\LevelBundleController;
 use App\Http\Controllers\Api\V1\MediaController;
 use App\Http\Controllers\Api\V1\QuizController;
 use App\Http\Controllers\Api\V1\QuizQuestionController;
+use App\Http\Controllers\Api\V1\StudentProgressController;
 use App\Http\Resources\Api\V1\UserResource;
 use App\Models\ActivityLog;
 use App\Models\Category;
@@ -91,6 +92,14 @@ Route::prefix('v1')->group(function (): void {
             Route::post('/logout-all', [AuthController::class, 'logoutAll'])->name('api.v1.auth.logout-all');
         });
     });
+
+    // Progression étudiant synchronisée dans le cloud (auth:sanctum)
+    Route::prefix('student')
+        ->middleware(['auth:sanctum', 'throttle:60,1'])
+        ->group(function (): void {
+            Route::get('/progress', [StudentProgressController::class, 'index'])->name('api.v1.student.progress.index');
+            Route::put('/progress/{level}', [StudentProgressController::class, 'upsert'])->name('api.v1.student.progress.upsert');
+        });
 
     // Espace Administration protégé par Sanctum + rôles + permissions granulaires + rate limiting
     Route::prefix('admin')

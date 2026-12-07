@@ -567,6 +567,32 @@ paths:
         '200': { description: Toutes les sessions révoquées }
         '401': { $ref: '#/components/responses/Unauthorized' }
 
+  /student/progress:
+    get:
+      tags: [Public]
+      security: [{ bearerAuth: [] }]
+      summary: Récupérer la progression cloud de l'étudiant connecté (tous niveaux l1/l2/l3)
+      responses:
+        '200': { description: Progression par niveau }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /student/progress/{level}:
+    put:
+      tags: [Public]
+      security: [{ bearerAuth: [] }]
+      summary: Synchroniser la progression d'un niveau (chapitres lus, scores, notes, badges, streak)
+      parameters:
+        - { name: level, in: path, required: true, schema: { type: string, enum: [l1, l2, l3] } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            example: { payload: { read: ["generalites"], best: { pct: 90, score: 9, total: 10 }, streak: { count: 4 } } }
+      responses:
+        '200': { description: Progression enregistrée }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+
   /admin/status:
     get:
       tags: [Admin - Tableau de bord & Audit]

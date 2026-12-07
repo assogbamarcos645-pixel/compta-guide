@@ -3197,13 +3197,23 @@
           </div>
         </div>
 
-        <div class="filter-bar fade-in" style="margin-bottom:20px;display:grid;grid-template-columns:repeat(auto-fit, minmax(180px, 1fr));gap:10px;align-items:center">
-          <input class="input" id="fichesSearch" type="search" value="${esc(q)}" placeholder="Rechercher une fiche ou notion..." aria-label="Rechercher une fiche" />
+        <div class="filter-bar fade-in" style="margin-bottom:14px;display:grid;grid-template-columns:repeat(auto-fit, minmax(180px, 1fr));gap:10px;align-items:center">
+          <input class="input" id="fichesSearch" type="search" value="${esc(q)}" placeholder="Rechercher une fiche, annale (UAC, ENEAM, BTS)..." aria-label="Rechercher une fiche" />
           ${apiEnabled ? `<select class="input" id="fichesCat" aria-label="Filtrer par catégorie"><option value="">Toutes les catégories</option></select>` : ""}
           <select class="input" id="fichesSort" aria-label="Trier les fiches">
             <option value="position" ${sortBy === "position" ? "selected" : ""}>Ordre du programme</option>
             <option value="title" ${sortBy === "title" ? "selected" : ""}>Titre (A-Z)</option>
           </select>
+        </div>
+
+        <div class="fade-in" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:20px" role="group" aria-label="Filtres rapides annales et filières">
+          ${[
+            { lbl: "Toutes", val: "" },
+            { lbl: "Annales UAC / FASEG", val: "UAC" },
+            { lbl: "Annales ENEAM / BTS", val: "ENEAM" },
+            { lbl: "Licence", val: "Licence" },
+            { lbl: "TVA & Factures", val: "TVA" }
+          ].map((chip) => `<button type="button" class="btn ${q === chip.val ? "btn-primary" : "btn-outline"} btn-sm" data-fiche-chip="${esc(chip.val)}">${esc(chip.lbl)}</button>`).join("")}
         </div>
 
         <div id="apiFichesSection" class="fade-in" style="margin-bottom:24px" hidden></div>
@@ -3314,6 +3324,17 @@
     $("#fichesSort").addEventListener("change", (e) => { sortBy = e.target.value; page = 1; refreshFiches(); });
     const catSel = $("#fichesCat");
     if (catSel) catSel.addEventListener("change", (e) => { catSlug = e.target.value; page = 1; refreshFiches(); });
+    $$("[data-fiche-chip]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        q = btn.dataset.ficheChip || "";
+        $("#fichesSearch").value = q;
+        $$("[data-fiche-chip]").forEach((b) => {
+          b.className = `btn ${(b.dataset.ficheChip || "") === q ? "btn-primary" : "btn-outline"} btn-sm`;
+        });
+        page = 1;
+        refreshFiches();
+      });
+    });
 
     refreshFiches();
   }
@@ -3357,6 +3378,7 @@
               <p>${m.desc}</p>
             </button>`).join("")}
         </div>
+        <div id="serverQuizzesBox" style="margin-top:24px;text-align:left" hidden></div>
         <div class="panel" style="margin-top:24px;text-align:left">
           <h3>S'évaluer sur un chapitre spécifique</h3>
           <p class="sub">Sélectionnez le chapitre de votre choix pour tester directement vos connaissances :</p>
@@ -3373,6 +3395,107 @@
       if (chBtn) chBtn.addEventListener("click", () => {
         const val = $("#quiz-ch-select", root).value;
         start("chapter", val);
+      });
+
+      // Chargement des quiz officiels publiés depuis l'API Laravel (/api/v1/quizzes)
+      if (window.PUBLIC_API && window.PUBLIC_API.isEnabled() && window.PUBLIC_API.fetchQuizzes) {
+        const sqBox = $("#serverQuizzesBox", root);
+        const lvlAtCall = currentLevelId;
+        window.PUBLIC_API.fetchQuizzes({ level: lvlAtCall, perPage: 8 }).then((res) => {
+          if (!sqBox || !sqBox.isConnected || lvlAtCall !== currentLevelId || !res.ok || !res.data.length) return;
+          sqBox.hidden = false;
+          sqBox.innerHTML = `
+            <div class="panel">
+              <span class="eyebrow">Quiz officiels publiés (Correction serveur)</span>
+              <h3 style="margin:4px 0 8px">Sujets & évaluations en ligne</h3>
+              <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(240px, 1fr));gap:12px;margin-top:12px">
+                ${res.data.map((qz) => `
+                  <div style="padding:14px;border:1px solid var(--line);border-radius:12px;background:var(--surface-2);display:flex;flex-direction:column;justify-content:space-between;gap:10px">
+                    <div>
+                      <strong style="font-size:15px;color:var(--fg)">${esc(qz.title)}</strong>
+                      ${qz.description ? `<p style="font-size:13px;color:var(--muted);margin:6px 0 0">${esc(qz.description)}</p>` : ""}
+                      <div style="font-size:12px;color:var(--muted);margin-top:8px">${qz.questions_count || 0} question(s) · ${qz.duration_minutes || 15} min · Seuil ${qz.passing_score || 60} %</div>
+                    </div>
+                    <button class="btn btn-primary btn-sm" type="button" data-server-quiz="${esc(qz.slug)}">Démarrer ce quiz</button>
+                  </div>`).join("")}
+              </div>
+            </div>`;
+          $$("[data-server-quiz]", sqBox).forEach((btn) => {
+            btn.addEventListener("click", () => launchServerQuiz(btn.dataset.serverQuiz));
+          });
+        });
+      }
+    };
+
+    const launchServerQuiz = async (slug) => {
+      stopActiveTimer();
+      root.innerHTML = `<div class="quiz-card fade-in"><p style="margin:0;color:var(--muted)">Chargement du quiz officiel...</p></div>`;
+      const res = await window.PUBLIC_API.fetchQuizBySlug(slug);
+      if (!res.ok || !res.data || !Array.isArray(res.data.questions) || !res.data.questions.length) {
+        root.innerHTML = `<div class="quiz-card fade-in"><p>Ce quiz n'est pas encore disponible.</p><button class="btn btn-outline" id="sqBack" type="button">Retour aux quiz</button></div>`;
+        $("#sqBack", root).addEventListener("click", intro);
+        return;
+      }
+      const qz = res.data;
+      root.innerHTML = `
+        <div class="quiz-card fade-in" style="text-align:left">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px">
+            <div>
+              <span class="eyebrow">Quiz officiel · Correction serveur</span>
+              <h2 style="margin:4px 0 0">${esc(qz.title)}</h2>
+            </div>
+            <button class="btn btn-ghost btn-sm" id="sqCancel" type="button">Retour</button>
+          </div>
+          <form id="serverQuizForm" style="display:grid;gap:16px">
+            ${qz.questions.map((q, idx) => {
+              const isMulti = q.type === "multiple_choice";
+              const inpType = isMulti ? "checkbox" : "radio";
+              return `
+                <fieldset style="border:1px solid var(--line);border-radius:12px;padding:14px;margin:0">
+                  <legend style="font-weight:600;font-size:14.5px;padding:0 6px">${idx + 1}. ${esc(q.prompt)} ${isMulti ? "(plusieurs réponses possibles)" : ""}</legend>
+                  <div style="display:grid;gap:8px;margin-top:8px">
+                    ${(q.answers || []).map((a) => `
+                      <label style="display:flex;align-items:center;gap:10px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;cursor:pointer">
+                        <input type="${inpType}" name="sq_${esc(q.id)}" value="${esc(a.id)}" />
+                        <span>${esc(a.label)}</span>
+                      </label>`).join("")}
+                  </div>
+                </fieldset>`;
+            }).join("")}
+            <div style="display:flex;gap:10px;flex-wrap:wrap">
+              <button class="btn btn-primary" id="sqSubmit" type="submit">Valider et corriger sur le serveur</button>
+            </div>
+          </form>
+          <div id="sqResult" style="margin-top:18px"></div>
+        </div>`;
+      $("#sqCancel", root).addEventListener("click", intro);
+      $("#serverQuizForm", root).addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const answers = qz.questions.map((q) => {
+          const checked = $$(`input[name="sq_${q.id}"]:checked`, root).map((i) => i.value);
+          return { question_id: q.id, answer_ids: checked };
+        });
+        const btn = $("#sqSubmit", root);
+        btn.disabled = true; btn.textContent = "Évaluation serveur...";
+        const sub = await window.PUBLIC_API.submitQuiz(slug, answers);
+        btn.disabled = false; btn.textContent = "Valider et corriger sur le serveur";
+        const out = $("#sqResult", root);
+        if (!sub.ok || !sub.data) {
+          out.innerHTML = `<div class="feedback ko"><b>Erreur</b><p>${esc(sub.message || "Évaluation impossible.")}</p></div>`;
+          return;
+        }
+        const ev = sub.data;
+        out.innerHTML = `
+          <div class="feedback ${ev.passed ? "ok" : "ko"}">
+            <b>${ev.passed ? "Quiz réussi !" : "À consolider"} — Score : ${ev.score} / ${ev.max_score} (${ev.percentage} %)</b>
+            <p>Seuil de réussite : ${ev.passing_score} %.</p>
+          </div>
+          ${Array.isArray(ev.details) ? `<div style="display:grid;gap:8px;margin-top:12px">${ev.details.map((d, i) => `
+            <div style="padding:10px 12px;border-radius:10px;border:1px solid ${d.is_correct ? "var(--ok)" : "var(--bad)"};background:${d.is_correct ? "var(--ok-soft)" : "var(--bad-soft)"}">
+              <strong>Q${i + 1} : ${d.is_correct ? "Correct" : "Incorrect"} (${d.earned_points}/${d.max_points} pt)</strong>
+              ${d.explanation ? `<p style="margin:4px 0 0;font-size:13px">${esc(d.explanation)}</p>` : ""}
+            </div>`).join("")}</div>` : ""}`;
+        if (ev.passed) confetti();
       });
     };
 
@@ -5147,6 +5270,43 @@
           </form>
         </div>` : ''}
 
+        <!-- Carte Compte Étudiant & Synchronisation Cloud API Laravel -->
+        <div class="panel fade-in" id="laravelStudentCloudBox" style="margin-bottom:24px"></div>
+
+        <!-- Mode Révision guidée : 3 chapitres prioritaires (10 min) -->
+        ${(() => {
+          const wrongCounts = {};
+          (state.wrongs || []).forEach((w) => {
+            if (w && w.ch) wrongCounts[w.ch] = (wrongCounts[w.ch] || 0) + 1;
+          });
+          const ranked = C.chapters.map((ch, idx) => ({
+            ch,
+            idx,
+            errors: wrongCounts[ch.id] || 0,
+            unread: !state.read.has(ch.id)
+          })).sort((a, b) => (b.errors - a.errors) || (Number(b.unread) - Number(a.unread)) || (a.idx - b.idx)).slice(0, 3);
+          return `
+          <div class="panel fade-in" style="margin-bottom:24px;border-left:4px solid var(--brand)">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:12px">
+              <div>
+                <span class="eyebrow">Révision guidée · Séance 10 min</span>
+                <h2 style="margin:4px 0 0;font-size:18px">Vos 3 chapitres prioritaires à consolider</h2>
+              </div>
+              <a class="btn btn-primary btn-sm" href="#/quiz">Lancer une séance ciblée (10 min)</a>
+            </div>
+            <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(220px, 1fr));gap:10px">
+              ${ranked.map((r) => `
+                <a href="#/cours/${esc(r.ch.id)}" style="padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--surface-2);text-decoration:none;display:block">
+                  <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:4px">
+                    <span class="eyebrow">Chapitre ${r.idx + 1}</span>
+                    <span class="pill ${r.errors > 0 ? "ko" : ""}" style="font-size:11px">${r.errors > 0 ? r.errors + " erreur(s)" : (r.unread ? "Non lu" : "À réviser")}</span>
+                  </div>
+                  <strong style="font-size:14px;color:var(--fg)">${esc(r.ch.title)}</strong>
+                </a>`).join("")}
+            </div>
+          </div>`;
+        })()}
+
         <!-- Reprendre là où je m'étais arrêté -->
         ${(() => {
           const lastId = store.get("last", "");
@@ -5342,6 +5502,130 @@
           </div>
         </div>
       </div>`;
+
+    // Compte étudiant unifié & Synchronisation Cloud sur Laravel /api/v1
+    const renderStudentCloudBox = () => {
+      const box = $("#laravelStudentCloudBox");
+      if (!box) return;
+      if (!window.PUBLIC_API || !window.PUBLIC_API.isEnabled() || !window.PUBLIC_API.student) {
+        box.hidden = true;
+        return;
+      }
+      const stApi = window.PUBLIC_API.student;
+      const sUser = stApi.getUser();
+      const serializeCurrentState = () => ({
+        read: Array.from(state.read || []),
+        best: state.best || null,
+        attempts: state.attempts || 0,
+        wrongs: state.wrongs || [],
+        exDone: Array.from(state.exDone || []),
+        badges: Array.from(state.badges || []),
+        streak: state.streak || null,
+        notes: state.notes || {},
+        examHistory: state.examHistory || [],
+        examDate: state.examDate || ""
+      });
+
+      if (stApi.isLoggedIn() && sUser) {
+        box.innerHTML = `
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:14px">
+            <div>
+              <span class="eyebrow">Compte Étudiant · Synchro Cloud API</span>
+              <div style="margin-top:4px"><strong style="font-size:16px">${esc(sUser.name || sUser.email)}</strong> <span class="pill" style="font-size:11px;background:var(--ok-soft);color:var(--ok)">Connecté</span></div>
+              <small style="color:var(--muted)">${esc(sUser.email)} · Retrouvez votre progression entre téléphone et PC.</small>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap">
+              <button class="btn btn-primary btn-sm" id="btnCloudPush" type="button">Sauvegarder dans le cloud</button>
+              <button class="btn btn-outline btn-sm" id="btnCloudPull" type="button">Restaurer depuis le cloud</button>
+              <button class="btn btn-ghost btn-sm" id="btnCloudLogout" type="button">Déconnexion</button>
+            </div>
+          </div>`;
+
+        $("#btnCloudPush", box).addEventListener("click", async () => {
+          const r = await stApi.saveProgress(currentLevelId, serializeCurrentState());
+          toast(r.ok ? "Progression sauvegardée dans le cloud !" : (r.message || "Échec de sauvegarde."));
+        });
+        $("#btnCloudPull", box).addEventListener("click", async () => {
+          const r = await stApi.fetchProgress();
+          if (!r.ok || !r.data || !r.data[currentLevelId] || !r.data[currentLevelId].payload) {
+            toast("Aucune sauvegarde cloud trouvée pour ce niveau.");
+            return;
+          }
+          const p = r.data[currentLevelId].payload;
+          if (Array.isArray(p.read)) { state.read = new Set(p.read); store.set("read", p.read); }
+          if (Array.isArray(p.exDone)) { state.exDone = new Set(p.exDone); store.set("exDone", p.exDone); }
+          if (Array.isArray(p.badges)) { state.badges = new Set(p.badges); store.set("badges", p.badges); }
+          if (p.best) { state.best = p.best; store.set("best", p.best); }
+          if (typeof p.attempts === "number") { state.attempts = p.attempts; store.set("attempts", p.attempts); }
+          if (Array.isArray(p.wrongs)) { state.wrongs = p.wrongs; store.set("wrongs", p.wrongs); }
+          if (p.notes && typeof p.notes === "object") { state.notes = p.notes; store.set("notes", p.notes); }
+          if (Array.isArray(p.examHistory)) { state.examHistory = p.examHistory; store.set("examHistory", p.examHistory); }
+          if (typeof p.examDate === "string") { state.examDate = p.examDate; store.set("examDate", p.examDate); }
+          toast("Progression restaurée depuis le cloud !");
+          render();
+        });
+        $("#btnCloudLogout", box).addEventListener("click", async () => {
+          await stApi.logout();
+          toast("Session étudiant déconnectée.");
+          renderStudentCloudBox();
+        });
+      } else {
+        box.innerHTML = `
+          <div>
+            <span class="eyebrow">Compte Étudiant · Synchronisation Cloud (Optionnel)</span>
+            <h2 style="margin:4px 0 6px;font-size:17px">Sauvegardez votre progression entre téléphone et PC</h2>
+            <p style="font-size:13.5px;color:var(--muted);margin-bottom:12px">Sans compte, votre progression reste locale sur cet appareil. Connectez-vous pour la synchroniser dans le cloud.</p>
+            <div style="display:flex;gap:8px;margin-bottom:10px">
+              <button class="btn btn-primary btn-sm" id="stTabLogin" type="button">Connexion</button>
+              <button class="btn btn-outline btn-sm" id="stTabReg" type="button">Créer un compte</button>
+            </div>
+            <form id="stAuthForm" style="display:grid;grid-template-columns:repeat(auto-fit, minmax(170px, 1fr));gap:8px;align-items:center">
+              <input class="input" id="stName" type="text" placeholder="Votre nom" aria-label="Votre nom" hidden />
+              <input class="input" id="stEmail" type="email" required placeholder="Votre e-mail" aria-label="Votre e-mail" />
+              <input class="input" id="stPass" type="password" required minlength="8" placeholder="Mot de passe (8+ car.)" aria-label="Mot de passe" />
+              <button class="btn btn-primary btn-sm" id="stSubmit" type="submit">Se connecter</button>
+            </form>
+            <div id="stAuthErr" role="alert" style="color:var(--bad);font-size:13px;margin-top:8px" hidden></div>
+          </div>`;
+
+        let mode = "login";
+        const nameInp = $("#stName", box);
+        const submitBtn = $("#stSubmit", box);
+        const errEl = $("#stAuthErr", box);
+        $("#stTabLogin", box).addEventListener("click", () => {
+          mode = "login"; nameInp.hidden = true; nameInp.required = false;
+          submitBtn.textContent = "Se connecter";
+          $("#stTabLogin", box).className = "btn btn-primary btn-sm";
+          $("#stTabReg", box).className = "btn btn-outline btn-sm";
+        });
+        $("#stTabReg", box).addEventListener("click", () => {
+          mode = "register"; nameInp.hidden = false; nameInp.required = true;
+          submitBtn.textContent = "Créer mon compte";
+          $("#stTabReg", box).className = "btn btn-primary btn-sm";
+          $("#stTabLogin", box).className = "btn btn-outline btn-sm";
+        });
+        $("#stAuthForm", box).addEventListener("submit", async (e) => {
+          e.preventDefault();
+          errEl.hidden = true;
+          submitBtn.disabled = true;
+          const email = $("#stEmail", box).value.trim();
+          const password = $("#stPass", box).value;
+          const name = nameInp.value.trim();
+          const r = mode === "register"
+            ? await stApi.register({ name, email, password })
+            : await stApi.login({ email, password });
+          submitBtn.disabled = false;
+          if (!r.ok) {
+            errEl.textContent = r.message || "Identifiants invalides.";
+            errEl.hidden = false;
+            return;
+          }
+          toast(mode === "register" ? "Compte créé et connecté !" : "Connecté au cloud !");
+          renderStudentCloudBox();
+        });
+      }
+    };
+    renderStudentCloudBox();
 
     // Planificateur de révisions (Compte à rebours)
     const renderRevisionPlan = () => {

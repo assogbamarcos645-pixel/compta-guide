@@ -1261,6 +1261,60 @@ window.LEVELS.l3 = {
           note: "Le compte 4619 est soldé lors du décaissement effectif."
         }
       ]
+    },
+    {
+      id: "l3-ex-affectation-plafond",
+      type: "journal",
+      ch: "l3-affectation",
+      title: "Affectation du résultat SA avec plafonnement de la réserve légale et RAN débiteur",
+      source: "Sujet type Licence 3 / FASEG",
+      level: 3,
+      context: "<p>La SA « COTONOU LOGISTIQUE » (capital <strong>10 000 000 F CFA</strong>, réserve légale antérieure <strong>1 850 000 F CFA</strong>, report à nouveau débiteur antérieur <code>129</code> = <strong>500 000 F CFA</strong>) réalise un bénéfice net de <strong>3 500 000 F CFA</strong> (<code>1301</code>). L'AGO décide le 22/05/N+1 :</p><ul><li>Apurement intégral du RAN débiteur (500 000 F).</li><li>Dotation à la réserve légale (10 % de 3 000 000 = 300 000 F, mais <strong>plafonnée à 150 000 F</strong> car 20 % du capital = 2 000 000 F et la réserve atteint déjà 1 850 000 F).</li><li>Dividendes bruts (intérêt statutaire + superdividende) : <strong>2 600 000 F CFA</strong>.</li><li>Solde en report à nouveau créditeur : <strong>250 000 F CFA</strong>.</li></ul>",
+      ops: [
+        {
+          date: "22/05",
+          text: "Écriture d'affectation du bénéfice net (3 500 000 F) avec apurement du RAN débiteur et plafonnement de la réserve légale.",
+          lines: [
+            { a: "1301", l: "Résultat en instance d'affectation : bénéfice", d: 3500000 },
+            { a: "129", l: "Report à nouveau débiteur", c: 500000 },
+            { a: "111", l: "Réserve légale", c: 150000 },
+            { a: "465", l: "Associés, dividendes à payer", c: 2600000 },
+            { a: "121", l: "Report à nouveau créditeur", c: 250000 }
+          ],
+          note: "Piège classique d'examen : le plafond de 20 % du capital (2 000 000 F) limite la dotation de l'exercice à 2 000 000 - 1 850 000 = 150 000 F."
+        }
+      ]
+    },
+    {
+      id: "l3-ex-liquidation",
+      type: "journal",
+      ch: "l3-dissolution",
+      title: "Dissolution et liquidation : cession d'actifs et partage du boni",
+      source: "Sujet type Licence 3 / ENEAM",
+      level: 3,
+      context: "<p>La SARL « OUÉMÉ DISTRIBUTION » (capital 4 000 000 F, réserves 1 000 000 F) est mise en liquidation amiable. Après réalisation des actifs et paiement des dettes, la trésorerie finale en banque (<code>521</code>) s'élève à <strong>5 600 000 F CFA</strong>, dégageant un <strong>boni de liquidation</strong> de <strong>600 000 F CFA</strong> (<code>1384</code>). Passez les écritures de clôture et de remboursement aux associés.</p>",
+      ops: [
+        {
+          date: "30/06",
+          text: "Virement des capitaux propres et du boni de liquidation au compte des associés (5 600 000 F).",
+          lines: [
+            { a: "101", l: "Capital social", d: 4000000 },
+            { a: "118", l: "Autres réserves", d: 1000000 },
+            { a: "1384", l: "Résultat de liquidation (boni)", d: 600000 },
+            { a: "4619", l: "Associés, capital et boni à rembourser", c: 5600000 }
+          ],
+          note: "Tous les comptes de capitaux propres sont soldés au profit des associés lors du partage final."
+        },
+        {
+          date: "30/06",
+          text: "Règlement final aux associés par virement bancaire (solde du compte 521).",
+          lines: [
+            { a: "4619", l: "Associés, capital et boni à rembourser", d: 5600000 },
+            { a: "521", l: "Banques locales", c: 5600000 }
+          ],
+          note: "Tous les comptes du bilan de liquidation sont désormais soldés."
+        }
+      ]
     }
   ],
 
