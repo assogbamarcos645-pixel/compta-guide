@@ -217,6 +217,190 @@ class FichesAndAnnalesSeeder extends Seeder
                     .'<h3>2. Tableau d\'affectation du résultat (AUSCGIE)</h3>'
                     .'<p>Résultat net = 12 000 000 F ; RAN débiteur = − 2 000 000 F → Base réserve légale = 10 000 000 F → <strong>Réserve légale (10 %) = 1 000 000 F</strong> (compte 111) ; Solde distribuable = 9 000 000 F réparti entre dividendes (465) et report à nouveau créditeur (121).</p>',
             ],
+
+            // ── PACK COMPLÉMENTAIRE L1 (+3) ───────────────────────────
+            [
+                'level' => 'l1',
+                'slug' => 'annale-l1-eneam-journal-grand-livre-balance',
+                'title' => 'Annale ENEAM / UAC (L1) : Cas complet Journal, Grand-Livre, Balance & Résultat',
+                'summary' => 'Sujet de synthèse L1 (20 pts) : de l\'ouverture du bilan jusqu\'à la Balance à 6 colonnes et la détermination du résultat net de l\'entreprise ATLANTIQUE-COM.',
+                'description' => 'Sujet complet d\'examen de fin de semestre 1 — ENEAM / FASEG.',
+                'position' => 10,
+                'key_points' => [
+                    'La Balance vérifie 3 égalités : Total Débits = Total Crédits, Total Soldes Débiteurs = Total Soldes Créditeurs, Total Balance = Total Journal.',
+                    'Un compte de Classe 6 (Charge) présente normalement un solde débiteur ; un compte de Classe 7 (Produit) un solde créditeur.',
+                    'Le résultat net figure à la fois au Compte de Résultat (7 − 6) et au Passif du Bilan (131 ou 139).',
+                ],
+                'content_html' => '<h3>Énoncé (Cas ATLANTIQUE-COM)</h3>'
+                    .'<p>Le 02 janvier N, M. Dossou crée son entreprise avec un apport de <strong>8 000 000 F CFA</strong> (6 500 000 F déposés en banque 521 et 1 500 000 F en caisse 571). Opérations du mois :</p>'
+                    .'<ul><li>05/01 : Achat de marchandises à crédit chez Éts Zinsou : 3 000 000 F HT (TVA 18 % = 540 000 F, TTC = 3 540 000 F).</li>'
+                    .'<li>10/01 : Acquisition d\'un matériel informatique par chèque : 1 200 000 F HT (TVA 18 % = 216 000 F, TTC = 1 416 000 F).</li>'
+                    .'<li>18/01 : Ventes de marchandises au comptant par banque : 4 500 000 F HT (TVA 18 % = 810 000 F, TTC = 5 310 000 F).</li>'
+                    .'<li>28/01 : Paiement loyer commercial (6222) par caisse : 250 000 F ; salaires (661) par banque : 600 000 F.</li></ul>'
+                    .'<h3>Éléments de corrigé &amp; Résultat</h3>'
+                    .'<ul><li>Total Produits (701) = <strong>4 500 000 F</strong> ; Total Charges (601 + 6222 + 661) = 3 000 000 + 250 000 + 600 000 = <strong>3 850 000 F</strong>.</li>'
+                    .'<li><strong>Résultat net bénéficiaire (131)</strong> = 4 500 000 − 3 850 000 = <strong>+ 650 000 F CFA</strong> (hors variation de stock final).</li>'
+                    .'<li>Liquidation TVA : TVA facturée (810 000) − TVA récupérable (540 000 + 216 000 = 756 000) = <strong>TVA due (4441) = 54 000 F CFA</strong>.</li></ul>',
+            ],
+            [
+                'level' => 'l1',
+                'slug' => 'annale-l1-faseg-tva-factures-avoir',
+                'title' => 'Annale FASEG (L1) : Déclaration Mensuelle de TVA (18 %) & Factures d\'Avoir',
+                'summary' => 'Maîtrisez les factures d\'avoir (retour de marchandises, rabais hors facture 6019/7019, escompte conditionnel) et le bordereau de liquidation de TVA (4441 / 4449).',
+                'description' => 'Sujet corrigé FASEG / BTS — Fiscalité courante & TVA au Bénin.',
+                'position' => 11,
+                'key_points' => [
+                    'Un retour de marchandises sur facture d\'avoir s\'enregistre en contre-passation partielle de 701/601 (jamais en 6019/7019).',
+                    'Une réduction commerciale accordée hors facture (sur facture d\'avoir) s\'enregistre obligatoirement en 7019 (vendeur) et 6019 (acheteur).',
+                    'Le crédit de TVA du mois M−1 (4449) s\'impute sur la TVA due du mois M avant de déterminer la TVA à décaisser (4441).',
+                ],
+                'content_html' => '<h3>1. Facture d\'Avoir pour retour &amp; rabais</h3>'
+                    .'<p>Sur une vente initiale de 2 000 000 F HT (remise 10 %, TVA 18 %), le client retourne 20 % des marchandises (Net commercial retourné = 360 000 F HT, TVA = 64 800 F, Net à déduire = 424 800 F TTC) :</p>'
+                    .'<p><strong>Chez le vendeur :</strong> Débit 701 (360 000) + Débit 4431 (64 800) / Crédit 411 Clients (424 800).<br>'
+                    .'<strong>Rabais supplémentaire de 50 000 F HT sur le reste :</strong> Débit 7019 RRR accordés (50 000) + Débit 4431 (9 000) / Crédit 411 (59 000).</p>'
+                    .'<h3>2. Liquidation mensuelle de la TVA (Bénin)</h3>'
+                    .'<p>TVA facturée (443) = 1 440 000 F ; TVA récupérable sur achats (4452) = 920 000 F ; TVA sur immobilisations (4451) = 360 000 F ; Crédit de TVA antérieur (4449) = 210 000 F.</p>'
+                    .'<p><strong>Calcul :</strong> 1 440 000 − (920 000 + 360 000 + 210 000) = <strong>− 50 000 F CFA → Nouveau Crédit de TVA à reporter (4449 Débit)</strong>.</p>',
+            ],
+            [
+                'level' => 'l1',
+                'slug' => 'fiche-l1-plan-comptes-indispensables',
+                'title' => 'Fiche Synthèse L1 : Les 40 Comptes Indispensables du Plan SYSCOHADA',
+                'summary' => 'Répertoire express des numéros de comptes SYSCOHADA révisé les plus fréquents aux examens de L1/BTS (Classes 1 à 8) avec leur sens normal et astuces de mémorisation.',
+                'description' => 'À réviser la veille de l\'examen pour éviter toute erreur d\'imputation.',
+                'position' => 12,
+                'key_points' => [
+                    'Terminaison 9 en 3e position = compte de sens opposé (4091 Fournisseurs avances, 4191 Clients avances, 6019 RRR obtenus).',
+                    'Chiffre 8 en 2e position (Classe 2) = Amortissements (281, 283, 284).',
+                    'Chiffre 9 en 2e position (Classes 2, 3, 4, 5) = Dépréciations (29, 39, 49, 59).',
+                ],
+                'content_html' => '<h3>Comptes clés par classe</h3>'
+                    .'<ul><li><strong>Classe 1 :</strong> 101 Capital social · 111 Réserve légale · 121/129 Report à nouveau · 131/139 Résultat net · 162 Emprunts.</li>'
+                    .'<li><strong>Classe 2 :</strong> 22 Terrains · 23 Bâtiments · 241 Matériel industriel · 244 Matériel de bureau/info · 245 Matériel de transport · 28x Amortissements.</li>'
+                    .'<li><strong>Classe 3 :</strong> 31 Marchandises · 32 Matières premières · 36 Produits finis · 39x Dépréciations.</li>'
+                    .'<li><strong>Classe 4 :</strong> 401 Fournisseurs · 411 Clients · 412 Effets à recevoir · 4162 Clients douteux · 422 Personnel · 431 CNSS · 4431 TVA facturée · 4452 TVA récupérable · 4441 TVA due.</li>'
+                    .'<li><strong>Classe 5 :</strong> 521 Banques · 565 Escompte de crédits ordinaires · 571 Caisse · 585 Virements de fonds.</li>'
+                    .'<li><strong>Classes 6 &amp; 7 :</strong> 601 Achats · 6031 Variation stocks · 61 Transports · 62/63 Services extérieurs · 66 Personnel · 673 Escomptes accordés · 681 Dotations · 701 Ventes · 7071 Ports facturés · 773 Escomptes obtenus.</li></ul>',
+            ],
+
+            // ── PACK COMPLÉMENTAIRE L2 (+3) ───────────────────────────
+            [
+                'level' => 'l2',
+                'slug' => 'annale-l2-faseg-stocks-cmup-fifo',
+                'title' => 'Annale FASEG / UAC (L2) : Évaluation des Stocks (CMUP, FIFO) & Dépréciations',
+                'summary' => 'Cas pratique complet sur les fiches de stock (CMUP fin de période, CMUP après chaque entrée, PEPS/FIFO), écritures de variation de stocks (6031 / 73) et dépréciation (391).',
+                'description' => 'Annale corrigée Licence 2 — Méthodes autorisées par le SYSCOHADA révisé.',
+                'position' => 13,
+                'key_points' => [
+                    'Le SYSCOHADA révisé autorise uniquement le CMUP (périodique ou mobile) et le PEPS/FIFO ; le LIFO est strictement interdit.',
+                    'En inventaire intermittent : annuler le Stock Initial (Débit 6031 / Crédit 31) puis constater le Stock Final (Débit 31 / Crédit 6031).',
+                    'La variation de stock de marchandises (SI − SF) augmente les charges si le stock diminue (déstockage) et les réduit s\'il augmente (stockage).',
+                ],
+                'content_html' => '<h3>1. Calcul CMUP &amp; FIFO</h3>'
+                    .'<p>Stock initial : 200 unités à 1 000 F (= 200 000 F). Entrée du 10/06 : 300 unités à 1 200 F (= 360 000 F). Sortie du 20/06 : 350 unités.</p>'
+                    .'<ul><li><strong>CMUP :</strong> (200 000 + 360 000) / (200 + 300) = <strong>1 120 F/unité</strong> → Stock final (150 u) = <strong>168 000 F CFA</strong>.</li>'
+                    .'<li><strong>FIFO (PEPS) :</strong> Sortie = 200 u à 1 000 F + 150 u à 1 200 F = 380 000 F → Stock final (150 u à 1 200 F) = <strong>180 000 F CFA</strong>.</li></ul>'
+                    .'<h3>2. Écritures au 31/12/N (Inventaire intermittent)</h3>'
+                    .'<p>1) Annulation SI : Débit 6031 (200 000) / Crédit 31 (200 000).<br>'
+                    .'2) Constatation SF (FIFO) : Débit 31 (180 000) / Crédit 6031 (180 000).<br>'
+                    .'3) Dépréciation si valeur de marché = 165 000 F : Débit 6593 (15 000) / Crédit 391 (15 000).</p>',
+            ],
+            [
+                'level' => 'l2',
+                'slug' => 'annale-l2-eneam-emprunts-provisions',
+                'title' => 'Annale ENEAM (L2) : Tableau d\'Emprunt Indivis & Provisions pour Risques (19)',
+                'summary' => 'Construction du tableau d\'amortissement d\'un emprunt bancaire (annuités constantes vs amortissements constants), intérêts courus non échus (1662) et provisions pour litiges (191).',
+                'description' => 'Annale corrigée Licence 2 — Opérations de financement et passifs éventuels.',
+                'position' => 14,
+                'key_points' => [
+                    'Intérêts courus au 31/12 : Débit 6712 Intérêts des emprunts / Crédit 1662 Intérêts courus sur emprunts (à contre-passer le 01/01/N+1).',
+                    'Une provision pour risques et charges (> 1 an) s\'enregistre au compte 19x (dotation 6911 / reprise 7911) ; à court terme (< 1 an) au compte 499.',
+                    'En amortissement constant : A = Capital / n ; en annuité constante : a = Capital × [i / (1 − (1 + i)^−n)].',
+                ],
+                'content_html' => '<h3>1. Emprunt de 12 000 000 F CFA sur 4 ans à 10 % (01/04/N)</h3>'
+                    .'<p>Amortissement annuel constant = 12 000 000 / 4 = <strong>3 000 000 F</strong>. Intérêt de la 1re année = 1 200 000 F (soit 100 000 F/mois).</p>'
+                    .'<p><strong>Au 31/12/N (9 mois courus d\'avril à décembre) :</strong> Intérêts courus = 1 200 000 × 9/12 = <strong>900 000 F CFA</strong> → Débit 6712 (900 000) / Crédit 1662 (900 000).</p>'
+                    .'<h3>2. Provision pour litige prud\'homal</h3>'
+                    .'<p>Litige probable estimé à 2 500 000 F (échéance > 1 an) : Débit 6911 Dotations aux provisions d\'exploitation (2 500 000) / Crédit 191 Provisions pour litiges (2 500 000).</p>',
+            ],
+            [
+                'level' => 'l2',
+                'slug' => 'annale-l2-bts-operations-devises-ecarts',
+                'title' => 'Annale BTS / L2 : Créances & Dettes en Devises, Écarts de Conversion (478/479)',
+                'summary' => 'Traitement complet des opérations en dollars ($) et livres sterling (£) au 31/12 : écart de conversion-Actif (478), écart de conversion-Passif (479) et provision pour perte de change (194).',
+                'description' => 'Point technique très fréquent aux examens de BTS et Licence 2 SYSCOHADA.',
+                'position' => 15,
+                'key_points' => [
+                    'Principe de prudence : une perte latente de change (478 Écart de conversion-Actif) entraîne obligatoirement une provision pour perte de change (6791 / 194).',
+                    'Un gain latent de change (479 Écart de conversion-Passif) n\'est JAMAIS enregistré en produit dans le résultat.',
+                    'Les comptes 478 et 479 sont contre-passés dès l\'ouverture de l\'exercice N+1.',
+                ],
+                'content_html' => '<h3>Cas pratique (Exportation en USD)</h3>'
+                    .'<p>Créance sur un client américain de <strong>10 000 USD</strong> facturée le 15/11/N au cours de <strong>610 F CFA/$</strong> (= 6 100 000 F). Au 31/12/N, le dollar cote <strong>590 F CFA/$</strong> (= 5 900 000 F).</p>'
+                    .'<ul><li><strong>Perte latente de change</strong> = 6 100 000 − 5 900 000 = <strong>200 000 F CFA</strong>.</li>'
+                    .'<li>1) Constatation écart : Débit 4781 Diminution des créances d\'exploitation (200 000) / Crédit 411 Clients (200 000).</li>'
+                    .'<li>2) Provision obligatoire : Débit 6791 Charges pour provisions financières (200 000) / Crédit 194 Provisions pour pertes de change (200 000).</li></ul>',
+            ],
+
+            // ── PACK COMPLÉMENTAIRE L3 (+3) ───────────────────────────
+            [
+                'level' => 'l3',
+                'slug' => 'annale-l3-eneam-augmentation-capital-dps-da',
+                'title' => 'Annale ENEAM / L3 : Augmentation de Capital (DPS, Prime 1051 & Actions Gratuites)',
+                'summary' => 'Sujet complet de Comptabilité des Sociétés L3 : augmentation de capital en numéraire avec prime d\'émission (1051), calcul du DPS, incorporation de réserves et Droit d\'Attribution (DA).',
+                'description' => 'Annale corrigée Licence 3 — Maîtrise absolue des formules DPS et DA.',
+                'position' => 16,
+                'key_points' => [
+                    'Prime d\'émission (1051) = (Prix d\'émission E − Valeur nominale VN) × N\' ; elle est TOUJOURS libérée intégralement à la souscription.',
+                    'Valeur réelle après opération : V\' = (N × V + N\' × E) / (N + N\').',
+                    'DPS = V − V\' ; pour une attribution d\'actions gratuites (E = 0), DA = V − V\'.',
+                ],
+                'content_html' => '<h3>Énoncé (SA BENIN-INDUSTRIE)</h3>'
+                    .'<p>Capital actuel : N = 10 000 actions de VN = 10 000 F, valeur réelle V = <strong>16 000 F</strong>. Émission de N\' = 2 500 actions nouvelles au prix d\'émission E = <strong>13 000 F</strong> (libérées de moitié pour le nominal).</p>'
+                    .'<h3>Calculs corrigés</h3>'
+                    .'<ul><li><strong>Valeur après émission (V\') :</strong> (10 000 × 16 000 + 2 500 × 13 000) / 12 500 = <strong>15 400 F CFA</strong>.</li>'
+                    .'<li><strong>Valeur théorique du DPS :</strong> 16 000 − 15 400 = <strong>600 F CFA</strong>.</li>'
+                    .'<li><strong>Somme versée à la souscription :</strong> 2 500 × [(10 000 / 2) + (13 000 − 10 000)] = 2 500 × 8 000 = <strong>20 000 000 F CFA</strong> (dont 7 500 000 F de prime d\'émission 1051 intégralement libérée).</li></ul>',
+            ],
+            [
+                'level' => 'l3',
+                'slug' => 'annale-l3-faseg-fusion-absorption',
+                'title' => 'Annale FASEG / Master : Fusion-Absorption, Parité d\'Échange & Prime de Fusion',
+                'summary' => 'Méthodologie complète des fusions (AUSCGIE / SYSCOHADA) : calcul de la parité d\'échange, nombre de titres à créer, prime de fusion (1053) et écritures chez l\'absorbante et l\'absorbée.',
+                'description' => 'Sujet type Licence 3 / Master CCA — Opérations de restructuration.',
+                'position' => 17,
+                'key_points' => [
+                    'Rapport d\'échange (parité) = Valeur globale unitaire de B (absorbée) / Valeur globale unitaire de A (absorbante).',
+                    'Augmentation de capital chez A = Nombre d\'actions créées × Valeur nominale de A.',
+                    'Prime de fusion (1053) = Valeur d\'apport net de B − Augmentation de capital de A.',
+                ],
+                'content_html' => '<h3>Cas de fusion simple (Société A absorbe Société B)</h3>'
+                    .'<p><strong>Société A :</strong> 20 000 actions de VN 10 000 F, valeur réelle <strong>25 000 F</strong>.<br>'
+                    .'<strong>Société B :</strong> 4 000 actions, actif net réel d\'apport = <strong>50 000 000 F</strong> (soit <strong>12 500 F/action</strong>).</p>'
+                    .'<h3>Résolution étape par étape</h3>'
+                    .'<ul><li><strong>Parité d\'échange :</strong> 12 500 / 25 000 = <strong>1 action A pour 2 actions B</strong>.</li>'
+                    .'<li><strong>Actions A à créer :</strong> 4 000 / 2 = <strong>2 000 actions nouvelles</strong>.</li>'
+                    .'<li><strong>Augmentation de capital (1013) :</strong> 2 000 × 10 000 = <strong>20 000 000 F CFA</strong>.</li>'
+                    .'<li><strong>Prime de fusion (1053) :</strong> 50 000 000 − 20 000 000 = <strong>30 000 000 F CFA</strong>.</li></ul>',
+            ],
+            [
+                'level' => 'l3',
+                'slug' => 'annale-l3-evaluation-entreprise-ancc-goodwill',
+                'title' => 'Annale Licence 3 : Évaluation d\'Entreprise (ANCC, Goodwill & Valeur de Rendement)',
+                'summary' => 'Calculez la valeur patrimoniale (Actif Net Comptable Corrigé — ANCC), la survaleur (Goodwill) et les valeurs financières / de rendement pour évaluer une société OHADA.',
+                'description' => 'Sujet corrigé Analyse Financière & Évaluation — L3 / Master.',
+                'position' => 18,
+                'key_points' => [
+                    'ANCC = Capitaux propres − Actif fictif + Plus-values latentes − Moins-values latentes ± Fiscalité différée.',
+                    'Valeur mathématique intrinsèque (VMI) = ANCC / Nombre d\'actions.',
+                    'Goodwill = Somme actualisée des superbénéfices (Bénéfice courant − Rémunération de l\'actif économique au taux sans risque).',
+                ],
+                'content_html' => '<h3>Application chiffrée (SA COTONOU-LOGISTIQUE)</h3>'
+                    .'<p>Capitaux propres = 150 000 000 F ; Plus-value sur terrain = + 35 000 000 F ; Moins-value sur stock = − 5 000 000 F ; Provision non justifiée = + 10 000 000 F (Impôt IS 30 % sur réintégration).</p>'
+                    .'<ul><li><strong>ANCC :</strong> 150 000 000 + 35 000 000 − 5 000 000 + 7 000 000 (net d\'IS) = <strong>187 000 000 F CFA</strong>.</li>'
+                    .'<li>Pour 10 000 actions : <strong>VMI = 18 700 F CFA/action</strong>.</li>'
+                    .'<li>Si bénéfice net récurrent = 24 000 000 F et taux de capitalisation = 12 % → <strong>Valeur de rendement = 24 000 000 / 0,12 = 200 000 000 F CFA</strong> (20 000 F/action).</li></ul>',
+            ],
         ];
 
         foreach ($items as $item) {
