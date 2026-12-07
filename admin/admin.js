@@ -440,7 +440,9 @@
     });
     setDrawer(false);
     window.scrollTo({ top: 0, behavior: "instant" });
-    def.fn($("#mainView"));
+    const mainView = $("#mainView");
+    mainView.dataset.screen = screenKey;
+    def.fn(mainView);
   }
 
   /* ============================================================
@@ -2584,19 +2586,19 @@
         </div>
       </div>
 
-      <div id="payKpis" class="kpi-grid" style="margin-bottom:16px">${renderLoading(4)}</div>
+      <div id="payKpis" class="kpi-grid">${renderLoading(4)}</div>
 
-      <div class="card" style="margin-bottom:16px">
-        <div class="toolbar">
+      <div class="panel">
+        <div class="filter-bar" style="margin-bottom:0">
           <input class="input" id="paySearch" type="search" placeholder="Référence CG-..., nom ou e-mail..." aria-label="Rechercher un paiement">
-          <select class="select" id="payStatusFilter" aria-label="Filtrer par statut">
+          <select class="input" id="payStatusFilter" aria-label="Filtrer par statut">
             <option value="">Tous les statuts</option>
             <option value="approved">Validé</option>
             <option value="pending">En attente</option>
             <option value="failed">Échoué</option>
             <option value="refunded">Remboursé</option>
           </select>
-          <select class="select" id="payProviderFilter" aria-label="Filtrer par passerelle">
+          <select class="input" id="payProviderFilter" aria-label="Filtrer par passerelle">
             <option value="">Toutes passerelles</option>
             <option value="fedapay">FedaPay</option>
             <option value="saspay">SasPay</option>
@@ -2636,14 +2638,14 @@
 
       const stats = (res.raw && res.raw.stats) || {};
       kpisEl.innerHTML = `
-        <div class="kpi"><span class="kpi-label">Revenu total</span><strong class="kpi-val">${Number(stats.total_revenue_xof || 0).toLocaleString("fr-FR")} F</strong><small class="kpi-sub">Paiements validés</small></div>
-        <div class="kpi"><span class="kpi-label">30 derniers jours</span><strong class="kpi-val">${Number(stats.month_revenue_xof || 0).toLocaleString("fr-FR")} F</strong><small class="kpi-sub">Encaissements récents</small></div>
-        <div class="kpi"><span class="kpi-label">Transactions</span><strong class="kpi-val">${Number(stats.approved_count || 0)}</strong><small class="kpi-sub">${Number(stats.pending_count || 0)} en attente</small></div>
-        <div class="kpi"><span class="kpi-label">Pass actifs</span><strong class="kpi-val">${Number(stats.active_premium_users || 0)}</strong><small class="kpi-sub">Abonnés Premium en cours</small></div>`;
+        <div class="kpi-card kpi-accent-ok"><span class="kpi-lbl">Revenu total</span><strong class="kpi-val">${Number(stats.total_revenue_xof || 0).toLocaleString("fr-FR")} F</strong><small class="kpi-sub">Paiements validés</small></div>
+        <div class="kpi-card kpi-accent-gold"><span class="kpi-lbl">30 derniers jours</span><strong class="kpi-val">${Number(stats.month_revenue_xof || 0).toLocaleString("fr-FR")} F</strong><small class="kpi-sub">Encaissements récents</small></div>
+        <div class="kpi-card"><span class="kpi-lbl">Transactions</span><strong class="kpi-val">${Number(stats.approved_count || 0)}</strong><small class="kpi-sub">${Number(stats.pending_count || 0)} en attente</small></div>
+        <div class="kpi-card kpi-accent-brand"><span class="kpi-lbl">Pass actifs</span><strong class="kpi-val">${Number(stats.active_premium_users || 0)}</strong><small class="kpi-sub">Abonnés Premium en cours</small></div>`;
 
       const items = Array.isArray(res.data) ? res.data : [];
       if (!items.length) {
-        listEl.innerHTML = `<div class="empty"><strong>Aucune transaction trouvée</strong><p>Les paiements Mobile Money (FedaPay, SasPay, KKiaPay) apparaîtront ici dès qu'un étudiant initiera un Pass Examen.</p></div>`;
+        listEl.innerHTML = `<div class="state-box"><strong>Aucune transaction trouvée</strong>Les paiements Mobile Money (FedaPay, SasPay, KKiaPay) apparaîtront ici dès qu'un étudiant initiera un Pass Examen.</div>`;
         pagerEl.innerHTML = "";
         return;
       }
@@ -2753,6 +2755,16 @@
   $("#drawerBackdrop").addEventListener("click", () => setDrawer(false));
   $("#btnBottomMore").addEventListener("click", () => setDrawer(true));
   $("#btnQuickLogout").addEventListener("click", doLogout);
+  const themeToggleBtn = $("#btnThemeToggle");
+  if (themeToggleBtn) {
+    themeToggleBtn.addEventListener("click", () => {
+      const cur = document.documentElement.getAttribute("data-theme") || "light";
+      const next = cur === "dark" ? "light" : "dark";
+      document.documentElement.setAttribute("data-theme", next);
+      try { localStorage.setItem(STORAGE_THEME, next); } catch (e) {}
+      toast(next === "dark" ? "Thème sombre activé." : "Thème clair activé.");
+    });
+  }
   window.addEventListener("hashchange", route);
 
   /* ── PWA : Installation Android (beforeinstallprompt) & Hors-ligne ── */
