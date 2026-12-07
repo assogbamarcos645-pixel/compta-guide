@@ -376,7 +376,7 @@
   }
 
   /* ============================================================
-     ÉCRAN 1 : TABLEAU DE BORD
+     ÉCRAN 1 : TABLEAU DE BORD (1 requête agrégée, zéro chiffre fictif)
      ============================================================ */
   async function screenDashboard(root) {
     root.innerHTML = `
@@ -384,58 +384,153 @@
         <div>
           <span class="eyebrow">Vue d'ensemble</span>
           <h1>Bonjour, ${esc(currentUser.name || "Administrateur")}</h1>
-          <p>Pilotez les contenus pédagogiques et suivez l'état de l'API.</p>
+          <p>Statistiques temps réel calculées côté serveur et activité récente.</p>
         </div>
         <div class="page-actions">
-          <a class="btn btn-primary" href="#/chapters">Nouveau chapitre</a>
-          <a class="btn btn-outline" href="#/media">Uploader un média</a>
+          <button class="btn btn-outline" id="btnDashRefresh" type="button">Actualiser</button>
+          <a class="btn btn-primary" href="#/courses">Gérer les cours</a>
         </div>
       </div>
       <div id="dashBody">${renderLoading(4)}</div>`;
 
-    const [health, courses, chapters, exercises, quizzes, fiches, glossary, media] = await Promise.all([
-      apiRequest("/health", { auth: false }),
-      apiRequest("/admin/courses?per_page=1"),
-      apiRequest("/admin/chapters?per_page=1"),
-      apiRequest("/admin/exercises?per_page=1"),
-      apiRequest("/admin/quizzes?per_page=1"),
-      apiRequest("/admin/fiches?per_page=1"),
-      apiRequest("/admin/glossary-terms?per_page=1"),
-      apiRequest("/admin/media?per_page=1")
-    ]);
+    const fmtNum = (val) => (typeof val === "number" && isFinite(val)) ? val.toLocaleString("fr-FR") : "Non disponible";
+    const fmtBytes = (bytes) => {
+      if (typeof bytes !== "number" || !isFinite(bytes)) return "Non disponible";
+      if (bytes < 1024) return `${bytes} o`;
+      if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} Ko`;
+      return `${(bytes / (1024 * 1024)).toFixed(2)} Mo`;
+    };
+    const subBreakdown = (bucket) => {
+      if (!bucket || typeof bucket.published !== "number") return "Donnée non disponible";
+      const parts = [`${bucket.published} publié${bucket.published > 1 ? "s" : ""}`, `${bucket.draft} brouillon${bucket.draft > 1 ? "s" : ""}`];
+      if (bucket.archived > 0) parts.push(`${bucket.archived} archivé${bucket.archived > 1 ? "s" : ""}`);
+      return parts.join(" · ");
+    };
 
-    const countOf = (r) => (r.ok && r.meta && typeof r.meta.total === "number") ? r.meta.total : (r.ok && Array.isArray(r.data) ? r.data.length : "—");
-    const dbOk = health.ok && health.data && health.data.status === "ok";
-    const dashBody = $("#dashBody", root);
-    if (!dashBody) return;
+    const loadStats = async () => {
+      const dashBody = $("#dashBody", root);
+      if (!dashBody) return;
+      dashBody.innerHTML = renderLoading(4);
 
-    dashBody.innerHTML = `
-      <div class="panel">
-        <div class="item-head">
-          <div>
-            <strong>État du serveur API</strong>
-            <div class="item-meta mono">${esc(apiBase)}</div>
+      const res = await apiRequest("/admin/dashboard/stats");
+      if (!dashBody.isConnected) return;
+
+      if (!res.ok || !res.data) {
+        dashBody.innerHTML = renderError(res.message || "Statistiques indisponibles (API injoignable).");
+        const retry = $("#btnRetry", dashBody);
+        if (retry) retry.addEventListener("click", loadStats);
+        return;
+      }
+
+      const d = res.data;
+      const dbOk = d.api_status === "ok";
+      const usersAvailable = d.users !== null && d.users !== undefined && typeof d.users.total === "number";
+      const usersVal = usersAvailable ? fmtNum(d.users.total) : "Non disponible";
+      const usersSub = usersAvailable
+        ? Object.entries(d.users.by_role || {}).map(([r, n]) => `${n} ${r}`).join(" · ") || "Aucun compte"
+        : "Permission users.manage requise";
+
+      let activityHtml = "";
+      if (d.recent_activity === null || d.recent_activity === undefined) {
+        activityHtml = `<p class="item-meta" style="margin:0">Activité récente non disponible pour votre rôle (permission <code>logs.view</code> requise).</p>`;
+      } else if (!Array.isArray(d.recent_activity) || d.recent_activity.length === 0) {
+        activityHtml = `<p class="item-meta" style="margin:0">Aucune activité administrative enregistrée pour l'instant.</p>`;
+      } else {
+        activityHtml = `<div class="item-list">${d.recent_activity.map((l) => {
+          const isFail = l.result === "failure";
+          const actorName = l.actor ? (l.actor.name || l.actor.email) : "Système";
+          return `
+            <div class="item-card">
+              <div class="item-head">
+                <strong class="mono" style="font-size:13px">${esc(l.action)}</strong>
+                <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+                  <span class="pill ${isFail ? "pill-bad" : "pill-ok"}">${isFail ? "Échec" : "Succès"}</span>
+                  ${l.resource_type ? `<span class="pill pill-brand">${esc(l.resource_type)}</span>` : ""}
+                  <span class="pill">${l.created_at ? new Date(l.created_at).toLocaleString("fr-FR") : "—"}</span>
+                </div>
+              </div>
+              <div class="item-meta"><strong>${esc(actorName)}</strong> · ${esc(l.description || "—")}</div>
+            </div>`;
+        }).join("")}</div>`;
+      }
+
+      dashBody.innerHTML = `
+        <div class="panel">
+          <div class="item-head">
+            <div>
+              <strong>État du serveur API</strong>
+              <div class="item-meta mono">${esc(apiBase)}${d.generated_at ? " · Mis à jour à " + new Date(d.generated_at).toLocaleTimeString("fr-FR") : ""}</div>
+            </div>
+            <span class="pill ${dbOk ? "pill-ok" : "pill-bad"}">${dbOk ? "API & BDD opérationnelles" : "API indisponible"}</span>
           </div>
-          <span class="pill ${dbOk ? "pill-ok" : "pill-bad"}">${dbOk ? "API & BDD opérationnelles" : "API indisponible"}</span>
         </div>
-      </div>
 
-      <div class="kpi-grid">
-        <a class="kpi-card" href="#/courses"><span class="kpi-val">${countOf(courses)}</span><span class="kpi-lbl">Cours</span></a>
-        <a class="kpi-card" href="#/chapters"><span class="kpi-val">${countOf(chapters)}</span><span class="kpi-lbl">Chapitres</span></a>
-        <a class="kpi-card" href="#/exercises"><span class="kpi-val">${countOf(exercises)}</span><span class="kpi-lbl">Exercices</span></a>
-        <a class="kpi-card" href="#/quizzes"><span class="kpi-val">${countOf(quizzes)}</span><span class="kpi-lbl">Quiz</span></a>
-        <a class="kpi-card" href="#/fiches"><span class="kpi-val">${countOf(fiches)}</span><span class="kpi-lbl">Fiches</span></a>
-        <a class="kpi-card" href="#/glossary"><span class="kpi-val">${countOf(glossary)}</span><span class="kpi-lbl">Glossaire</span></a>
-        <a class="kpi-card" href="#/media"><span class="kpi-val">${countOf(media)}</span><span class="kpi-lbl">Médias</span></a>
-        <a class="kpi-card" href="#/logs"><span class="kpi-val">${esc((currentUser.permissions || []).length)}</span><span class="kpi-lbl">Permissions actives</span></a>
-      </div>
+        <div class="kpi-grid">
+          <a class="kpi-card" href="#/courses?status=published">
+            <span class="kpi-val">${fmtNum(d.courses && d.courses.published)}</span>
+            <span class="kpi-lbl">Cours publiés</span>
+            <span class="item-meta" style="font-size:11.5px;margin-top:4px">${d.courses ? `${d.courses.total} au total` : "Non disponible"}</span>
+          </a>
+          <a class="kpi-card" href="#/courses?status=draft">
+            <span class="kpi-val">${fmtNum(d.courses && d.courses.draft)}</span>
+            <span class="kpi-lbl">Cours brouillons</span>
+            <span class="item-meta" style="font-size:11.5px;margin-top:4px">${d.courses && d.courses.archived ? `${d.courses.archived} archivé(s)` : "En préparation"}</span>
+          </a>
+          <a class="kpi-card" href="#/chapters">
+            <span class="kpi-val">${fmtNum(d.chapters && d.chapters.total)}</span>
+            <span class="kpi-lbl">Chapitres</span>
+            <span class="item-meta" style="font-size:11.5px;margin-top:4px">${subBreakdown(d.chapters)}</span>
+          </a>
+          <a class="kpi-card" href="#/exercises">
+            <span class="kpi-val">${fmtNum(d.exercises && d.exercises.total)}</span>
+            <span class="kpi-lbl">Exercices</span>
+            <span class="item-meta" style="font-size:11.5px;margin-top:4px">${subBreakdown(d.exercises)}</span>
+          </a>
+          <a class="kpi-card" href="#/quizzes">
+            <span class="kpi-val">${fmtNum(d.quizzes && d.quizzes.total)}</span>
+            <span class="kpi-lbl">Quiz</span>
+            <span class="item-meta" style="font-size:11.5px;margin-top:4px">${subBreakdown(d.quizzes)}</span>
+          </a>
+          <a class="kpi-card" href="#/fiches">
+            <span class="kpi-val">${fmtNum(d.fiches && d.fiches.total)}</span>
+            <span class="kpi-lbl">Fiches</span>
+            <span class="item-meta" style="font-size:11.5px;margin-top:4px">${subBreakdown(d.fiches)}</span>
+          </a>
+          <a class="kpi-card" href="#/glossary">
+            <span class="kpi-val">${fmtNum(d.glossary && d.glossary.total)}</span>
+            <span class="kpi-lbl">Termes du glossaire</span>
+            <span class="item-meta" style="font-size:11.5px;margin-top:4px">${subBreakdown(d.glossary)}</span>
+          </a>
+          <a class="kpi-card" href="#/media">
+            <span class="kpi-val">${fmtNum(d.media && d.media.total)}</span>
+            <span class="kpi-lbl">Médias</span>
+            <span class="item-meta" style="font-size:11.5px;margin-top:4px">${d.media ? fmtBytes(d.media.total_bytes) : "Non disponible"}</span>
+          </a>
+          <a class="kpi-card" href="${usersAvailable ? "#/users" : "#/dashboard"}">
+            <span class="kpi-val" style="${usersAvailable ? "" : "font-size:16px;color:var(--muted)"}">${usersVal}</span>
+            <span class="kpi-lbl">Utilisateurs</span>
+            <span class="item-meta" style="font-size:11.5px;margin-top:4px">${esc(usersSub)}</span>
+          </a>
+        </div>
 
-      <div class="panel">
-        <h2>Votre session</h2>
-        <div class="item-meta">Rôle(s) : <strong>${esc((currentUser.roles || [currentUser.role]).join(", "))}</strong></div>
-        <div class="item-meta" style="margin-top:6px">Permissions : ${esc((currentUser.permissions || []).slice(0, 12).join(", "))}${(currentUser.permissions || []).length > 12 ? "..." : ""}</div>
-      </div>`;
+        <div class="panel">
+          <div class="item-head" style="margin-bottom:12px">
+            <h2 style="margin:0">Activité récente</h2>
+            ${d.recent_activity !== null ? `<a class="btn btn-outline btn-sm" href="#/logs">Voir tout le journal</a>` : ""}
+          </div>
+          ${activityHtml}
+        </div>
+
+        <div class="panel">
+          <h2>Votre session</h2>
+          <div class="item-meta">Rôle(s) : <strong>${esc((currentUser.roles || [currentUser.role]).join(", "))}</strong></div>
+          <div class="item-meta" style="margin-top:6px">Permissions : ${esc((currentUser.permissions || []).slice(0, 12).join(", "))}${(currentUser.permissions || []).length > 12 ? "..." : ""}</div>
+        </div>`;
+    };
+
+    const btnRefresh = $("#btnDashRefresh", root);
+    if (btnRefresh) btnRefresh.addEventListener("click", loadStats);
+    loadStats();
   }
 
   /* ============================================================

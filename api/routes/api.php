@@ -5,6 +5,7 @@ use App\Http\Controllers\Api\V1\AdminUserController;
 use App\Http\Controllers\Api\V1\AuthController;
 use App\Http\Controllers\Api\V1\ChapterController;
 use App\Http\Controllers\Api\V1\CourseController;
+use App\Http\Controllers\Api\V1\DashboardController;
 use App\Http\Controllers\Api\V1\ExerciseController;
 use App\Http\Controllers\Api\V1\FicheController;
 use App\Http\Controllers\Api\V1\GlossaryTermController;
@@ -92,6 +93,8 @@ Route::prefix('v1')->group(function (): void {
                     'api_version' => 'v1',
                 ],
             ]))->name('api.v1.admin.status');
+
+            Route::get('/dashboard/stats', [DashboardController::class, 'stats'])->name('api.v1.admin.dashboard.stats');
 
             // Cours
             Route::get('/courses', [CourseController::class, 'index'])->middleware('permission:courses.view')->name('api.v1.admin.courses.index');
