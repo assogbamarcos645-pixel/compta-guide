@@ -218,4 +218,45 @@ class PaymentWebhookTest extends TestCase
         $this->assertSame('premium', $student->plan);
         $this->assertNotNull($student->premium_until);
     }
+
+    public function test_admin_can_list_payments_and_manually_approve_pending_payment(): void
+    {
+        $student = User::factory()->create(['plan' => 'free', 'premium_until' => null]);
+        $payment = Payment::create([
+            'user_id' => $student->id,
+            'provider' => 'saspay',
+            'transaction_ref' => 'CG-MANUAL123456',
+            'plan_code' => 'exam_pass_30d',
+            'amount_xof' => 1500,
+            'duration_days' => 30,
+            'status' => Payment::STATUS_PENDING,
+        ]);
+
+        // Un étudiant n'a pas accès à l'endpoint admin
+        Sanctum::actingAs($student);
+        $this->getJson('/api/v1/admin/payments')->assertForbidden();
+
+        // Le super_admin peut lister et approuver manuellement
+        $admin = User::factory()->create(['role' => 'super_admin']);
+        Sanctum::actingAs($admin);
+
+        $this->getJson('/api/v1/admin/payments')
+            ->assertOk()
+            ->assertJsonPath('stats.pending_count', 1)
+            ->assertJsonPath('stats.total_revenue_xof', 0);
+
+        $this->postJson("/api/v1/admin/payments/{$payment->id}/approve")
+            ->assertOk()
+            ->assertJsonPath('data.status', Payment::STATUS_APPROVED);
+
+        $student->refresh();
+        $this->assertSame('premium', $student->plan);
+        $this->assertNotNull($student->premium_until);
+
+        $this->getJson('/api/v1/admin/payments')
+            ->assertOk()
+            ->assertJsonPath('stats.approved_count', 1)
+            ->assertJsonPath('stats.total_revenue_xof', 1500)
+            ->assertJsonPath('stats.active_premium_users', 1);
+    }
 }

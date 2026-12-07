@@ -1173,6 +1173,23 @@ paths:
         '200': { description: Utilisateur mis à jour }
         '422': { $ref: '#/components/responses/ValidationError' }
 
+  /admin/payments:
+    get:
+      tags: [Admin - Utilisateurs & Paramètres]
+      security: [{ bearerAuth: [] }]
+      x-permission: users.manage
+      summary: Lister les paiements Mobile Money et indicateurs de revenus en F CFA
+      responses: { '200': { description: "Liste paginée des paiements et statistiques de revenus" }, '403': { $ref: '#/components/responses/Forbidden' } }
+
+  /admin/payments/{payment}/approve:
+    post:
+      tags: [Admin - Utilisateurs & Paramètres]
+      security: [{ bearerAuth: [] }]
+      x-permission: users.manage
+      summary: Valider manuellement un paiement en attente et activer le Pass Examen
+      parameters: [{ name: payment, in: path, required: true, schema: { type: string, format: uuid } }]
+      responses: { '200': { description: Paiement validé et Pass activé }, '403': { $ref: '#/components/responses/Forbidden' }, '404': { $ref: '#/components/responses/NotFound' } }
+
   /admin/activity-logs:
     get:
       tags: [Admin - Tableau de bord & Audit]

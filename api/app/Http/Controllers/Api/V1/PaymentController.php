@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
 use App\Models\Payment;
+use App\Models\User;
 use App\Services\ActivityLogger;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -68,6 +69,124 @@ class PaymentController extends Controller
                 'premium_until' => $user->premium_until?->toIso8601String(),
                 'payments' => $payments,
             ],
+        ]);
+    }
+
+    /**
+     * Liste administrateur des paiements + indicateurs de revenus (permission: users.manage).
+     */
+    public function adminIndex(Request $request): JsonResponse
+    {
+        $perPage = min(50, max(1, (int) $request->query('per_page', 15)));
+        $status = trim((string) $request->query('status', ''));
+        $provider = trim((string) $request->query('provider', ''));
+        $q = trim((string) $request->query('q', ''));
+
+        $query = Payment::query()
+            ->with('user:id,name,email,plan,premium_until')
+            ->latest('created_at');
+
+        if ($status !== '' && in_array($status, [
+            Payment::STATUS_PENDING,
+            Payment::STATUS_APPROVED,
+            Payment::STATUS_FAILED,
+            Payment::STATUS_REFUNDED,
+        ], true)) {
+            $query->where('status', $status);
+        }
+
+        if ($provider !== '' && in_array($provider, Payment::PROVIDERS, true)) {
+            $query->where('provider', $provider);
+        }
+
+        if ($q !== '') {
+            $like = '%'.strtolower($q).'%';
+            $query->where(function ($sub) use ($like): void {
+                $sub->whereRaw('LOWER(transaction_ref) LIKE ?', [$like])
+                    ->orWhereRaw('LOWER(plan_code) LIKE ?', [$like])
+                    ->orWhereHas('user', static function ($u) use ($like): void {
+                        $u->whereRaw('LOWER(name) LIKE ?', [$like])
+                            ->orWhereRaw('LOWER(email) LIKE ?', [$like]);
+                    });
+            });
+        }
+
+        $paginator = $query->paginate($perPage);
+
+        $totalRevenue = (int) Payment::query()->where('status', Payment::STATUS_APPROVED)->sum('amount_xof');
+        $monthRevenue = (int) Payment::query()
+            ->where('status', Payment::STATUS_APPROVED)
+            ->where('paid_at', '>=', now()->subDays(30))
+            ->sum('amount_xof');
+        $approvedCount = Payment::query()->where('status', Payment::STATUS_APPROVED)->count();
+        $pendingCount = Payment::query()->where('status', Payment::STATUS_PENDING)->count();
+        $activePremium = User::query()
+            ->where('plan', 'premium')
+            ->where('premium_until', '>', now())
+            ->count();
+
+        return response()->json([
+            'data' => $paginator->items(),
+            'stats' => [
+                'total_revenue_xof' => $totalRevenue,
+                'month_revenue_xof' => $monthRevenue,
+                'approved_count' => $approvedCount,
+                'pending_count' => $pendingCount,
+                'active_premium_users' => $activePremium,
+            ],
+            'meta' => [
+                'current_page' => $paginator->currentPage(),
+                'last_page' => $paginator->lastPage(),
+                'per_page' => $paginator->perPage(),
+                'total' => $paginator->total(),
+            ],
+        ]);
+    }
+
+    /**
+     * Validation manuelle par un administrateur d'un paiement en attente (activation du Pass).
+     */
+    public function adminApprove(Request $request, Payment $payment): JsonResponse
+    {
+        if ($payment->status === Payment::STATUS_APPROVED) {
+            return response()->json([
+                'data' => $payment->load('user:id,name,email,plan,premium_until'),
+                'message' => 'Paiement déjà validé.',
+            ]);
+        }
+
+        DB::transaction(function () use ($payment, $request): void {
+            $payment->status = Payment::STATUS_APPROVED;
+            $payment->paid_at = now();
+            $meta = is_array($payment->metadata) ? $payment->metadata : [];
+            $meta['approved_manually_by'] = $request->user()->email;
+            $payment->metadata = $meta;
+            $payment->save();
+
+            if ($payment->user) {
+                $user = $payment->user;
+                $baseDate = ($user->premium_until && $user->premium_until->isFuture())
+                    ? $user->premium_until
+                    : now();
+                $user->plan = 'premium';
+                $user->premium_until = $baseDate->copy()->addDays($payment->duration_days);
+                $user->save();
+            }
+
+            $this->activityLogger->log(
+                $request->user(),
+                'payment.approved_manual',
+                $payment,
+                "Validation manuelle du paiement {$payment->transaction_ref} ({$payment->amount_xof} F CFA)",
+                ['amount_xof' => $payment->amount_xof, 'plan_code' => $payment->plan_code],
+                $request,
+                'success',
+            );
+        });
+
+        return response()->json([
+            'data' => $payment->fresh()->load('user:id,name,email,plan,premium_until'),
+            'message' => 'Paiement validé et Pass Examen activé.',
         ]);
     }
 

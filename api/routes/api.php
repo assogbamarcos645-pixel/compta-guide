@@ -213,6 +213,10 @@ Route::prefix('v1')->group(function (): void {
             Route::get('/users', [AdminUserController::class, 'index'])->middleware('permission:users.manage')->name('api.v1.admin.users.index');
             Route::patch('/users/{user}', [AdminUserController::class, 'update'])->middleware('permission:users.manage')->name('api.v1.admin.users.update');
 
+            // Revenus & Paiements Mobile Money (permission: users.manage)
+            Route::get('/payments', [PaymentController::class, 'adminIndex'])->middleware('permission:users.manage')->name('api.v1.admin.payments.index');
+            Route::post('/payments/{payment}/approve', [PaymentController::class, 'adminApprove'])->middleware('permission:users.manage')->name('api.v1.admin.payments.approve');
+
             // Journaux d'activité (permission: logs.view)
             Route::get('/activity-logs', [ActivityLogController::class, 'index'])->middleware('permission:logs.view')->name('api.v1.admin.logs.index');
             Route::get('/activity-logs/{activityLog}', [ActivityLogController::class, 'show'])->middleware('permission:logs.view')->name('api.v1.admin.logs.show');

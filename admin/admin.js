@@ -385,6 +385,7 @@
     glossary: { title: "Glossaire", fn: screenGlossary },
     media: { title: "Médias", fn: screenMedia },
     users: { title: "Utilisateurs", fn: screenUsers },
+    payments: { title: "Revenus & Paiements", fn: screenPayments },
     logs: { title: "Journal d'activité", fn: screenLogs },
     settings: { title: "Paramètres", fn: screenSettings }
   };
@@ -417,6 +418,8 @@
       if (logsLink) logsLink.hidden = !hasPermission("logs.view");
       const usersLink = $('#sideNav a[data-screen="users"]');
       if (usersLink) usersLink.hidden = !hasPermission("users.manage");
+      const paymentsLink = $('#sideNav a[data-screen="payments"]');
+      if (paymentsLink) paymentsLink.hidden = !hasPermission("users.manage");
     }
     route();
   }
@@ -2557,6 +2560,159 @@
     clearSession();
     toast("Déconnexion réussie.", "ok");
     showLogin();
+  }
+
+  /* ============================================================
+     ÉCRAN 12 : REVENUS & PAIEMENTS MOBILE MONEY (users.manage)
+     ============================================================ */
+  async function screenPayments(root) {
+    if (!hasPermission("users.manage")) {
+      root.innerHTML = `<div class="page-head"><div><h1>Revenus &amp; Paiements</h1></div></div>${renderError("Accès réservé aux administrateurs disposant de la permission users.manage.")}`;
+      return;
+    }
+
+    const st = { q: "", status: "", provider: "", page: 1 };
+    root.innerHTML = `
+      <div class="page-head">
+        <div>
+          <span class="eyebrow">Monétisation Mobile Money</span>
+          <h1>Revenus &amp; Paiements</h1>
+          <p>Suivi des transactions FedaPay, SasPay et KKiaPay en F CFA et activation manuelle des Pass Examen.</p>
+        </div>
+        <div class="page-actions">
+          <button class="btn btn-outline" id="btnPayRefresh" type="button">Actualiser</button>
+        </div>
+      </div>
+
+      <div id="payKpis" class="kpi-grid" style="margin-bottom:16px">${renderLoading(4)}</div>
+
+      <div class="card" style="margin-bottom:16px">
+        <div class="toolbar">
+          <input class="input" id="paySearch" type="search" placeholder="Référence CG-..., nom ou e-mail..." aria-label="Rechercher un paiement">
+          <select class="select" id="payStatusFilter" aria-label="Filtrer par statut">
+            <option value="">Tous les statuts</option>
+            <option value="approved">Validé</option>
+            <option value="pending">En attente</option>
+            <option value="failed">Échoué</option>
+            <option value="refunded">Remboursé</option>
+          </select>
+          <select class="select" id="payProviderFilter" aria-label="Filtrer par passerelle">
+            <option value="">Toutes passerelles</option>
+            <option value="fedapay">FedaPay</option>
+            <option value="saspay">SasPay</option>
+            <option value="kkiapay">KKiaPay</option>
+          </select>
+        </div>
+      </div>
+
+      <div id="payList">${renderLoading(3)}</div>
+      <div id="payPager"></div>`;
+
+    const statusBadge = (s) => {
+      if (s === "approved") return '<span class="pill pill-ok">Validé</span>';
+      if (s === "pending") return '<span class="pill pill-warn">En attente</span>';
+      if (s === "failed") return '<span class="pill pill-bad">Échoué</span>';
+      return `<span class="pill">${esc(s)}</span>`;
+    };
+
+    const load = async () => {
+      const kpisEl = $("#payKpis", root);
+      const listEl = $("#payList", root);
+      const pagerEl = $("#payPager", root);
+      if (!listEl) return;
+      listEl.innerHTML = renderLoading(3);
+
+      const sp = new URLSearchParams({ page: String(st.page), per_page: "15" });
+      if (st.q) sp.set("q", st.q);
+      if (st.status) sp.set("status", st.status);
+      if (st.provider) sp.set("provider", st.provider);
+
+      const res = await apiRequest(`/admin/payments?${sp.toString()}`);
+      if (!listEl.isConnected) return;
+      if (!res.ok) {
+        listEl.innerHTML = renderError(res.message || "Impossible de charger les paiements.");
+        return;
+      }
+
+      const stats = (res.raw && res.raw.stats) || {};
+      kpisEl.innerHTML = `
+        <div class="kpi"><span class="kpi-label">Revenu total</span><strong class="kpi-val">${Number(stats.total_revenue_xof || 0).toLocaleString("fr-FR")} F</strong><small class="kpi-sub">Paiements validés</small></div>
+        <div class="kpi"><span class="kpi-label">30 derniers jours</span><strong class="kpi-val">${Number(stats.month_revenue_xof || 0).toLocaleString("fr-FR")} F</strong><small class="kpi-sub">Encaissements récents</small></div>
+        <div class="kpi"><span class="kpi-label">Transactions</span><strong class="kpi-val">${Number(stats.approved_count || 0)}</strong><small class="kpi-sub">${Number(stats.pending_count || 0)} en attente</small></div>
+        <div class="kpi"><span class="kpi-label">Pass actifs</span><strong class="kpi-val">${Number(stats.active_premium_users || 0)}</strong><small class="kpi-sub">Abonnés Premium en cours</small></div>`;
+
+      const items = Array.isArray(res.data) ? res.data : [];
+      if (!items.length) {
+        listEl.innerHTML = `<div class="empty"><strong>Aucune transaction trouvée</strong><p>Les paiements Mobile Money (FedaPay, SasPay, KKiaPay) apparaîtront ici dès qu'un étudiant initiera un Pass Examen.</p></div>`;
+        pagerEl.innerHTML = "";
+        return;
+      }
+
+      listEl.innerHTML = `<div class="item-list">${items.map((p) => {
+        const u = p.user || {};
+        const dt = p.created_at ? new Date(p.created_at).toLocaleString("fr-FR") : "—";
+        return `
+          <div class="item-card">
+            <div class="item-head">
+              <div>
+                <strong class="mono">${esc(p.transaction_ref)}</strong>
+                <span class="pill pill-brand" style="margin-left:6px">${esc(String(p.provider || "").toUpperCase())}</span>
+              </div>
+              <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
+                <strong>${Number(p.amount_xof || 0).toLocaleString("fr-FR")} F CFA</strong>
+                ${statusBadge(p.status)}
+              </div>
+            </div>
+            <div class="item-meta">
+              <strong>${esc(u.name || "Étudiant")}</strong> (${esc(u.email || "—")}) · Offre : <code>${esc(p.plan_code)}</code> (${p.duration_days || 30} j) · ${esc(dt)}
+            </div>
+            ${p.status === "pending" ? `
+              <div class="item-actions" style="margin-top:8px">
+                <button class="btn btn-primary btn-sm btn-approve-pay" type="button" data-id="${esc(p.id)}" data-ref="${esc(p.transaction_ref)}" data-amt="${esc(p.amount_xof)}">Valider &amp; Activer le Pass</button>
+              </div>` : ""}
+          </div>`;
+      }).join("")}</div>`;
+
+      $$(".btn-approve-pay", listEl).forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          const ok = await confirmAction(
+            "Valider ce paiement ?",
+            `Confirmez-vous la réception de ${Number(btn.dataset.amt).toLocaleString("fr-FR")} F CFA pour ${btn.dataset.ref} ? Le Pass Examen de l'étudiant sera activé immédiatement.`,
+            "Valider et activer"
+          );
+          if (!ok) return;
+          btn.disabled = true;
+          const r = await apiRequest(`/admin/payments/${encodeURIComponent(btn.dataset.id)}/approve`, { method: "POST" });
+          if (r.ok) {
+            toast("Paiement validé et Pass Examen activé !", "ok");
+            load();
+          } else {
+            btn.disabled = false;
+            toast(r.message || "Échec de validation.", "err");
+          }
+        });
+      });
+
+      const meta = res.meta || { current_page: 1, last_page: 1 };
+      pagerEl.innerHTML = meta.last_page > 1
+        ? `<div class="pager"><button class="btn btn-outline btn-sm" id="payPrev" ${meta.current_page <= 1 ? "disabled" : ""}>Précédent</button><span>Page ${meta.current_page} / ${meta.last_page}</span><button class="btn btn-outline btn-sm" id="payNext" ${meta.current_page >= meta.last_page ? "disabled" : ""}>Suivant</button></div>`
+        : "";
+      const prev = $("#payPrev", pagerEl);
+      const next = $("#payNext", pagerEl);
+      if (prev) prev.addEventListener("click", () => { st.page--; load(); });
+      if (next) next.addEventListener("click", () => { st.page++; load(); });
+    };
+
+    let searchTimer = null;
+    $("#paySearch", root).addEventListener("input", (e) => {
+      clearTimeout(searchTimer);
+      searchTimer = setTimeout(() => { st.q = e.target.value.trim(); st.page = 1; load(); }, 260);
+    });
+    $("#payStatusFilter", root).addEventListener("change", (e) => { st.status = e.target.value; st.page = 1; load(); });
+    $("#payProviderFilter", root).addEventListener("change", (e) => { st.provider = e.target.value; st.page = 1; load(); });
+    $("#btnPayRefresh", root).addEventListener("click", load);
+
+    load();
   }
 
   $("#loginForm").addEventListener("submit", async (e) => {
