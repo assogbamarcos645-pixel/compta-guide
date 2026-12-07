@@ -6871,8 +6871,7 @@
       a.classList.toggle("active", on);
       if (on) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
     });
-    $("#nav").classList.remove("open");
-    $("#menuToggle").setAttribute("aria-expanded", "false");
+    setMobileMenu(false);
     search.close();
 
     const titles = { home: "Accueil", cours: "Cours", exercices: "Exercices", outils: "Outils", quiz: "Quiz", fiches: "Fiches de synthèse", glossaire: "Glossaire & Pièges", dashboard: "Tableau de bord", admin: "Administration" };
@@ -7052,11 +7051,46 @@
     window.AUTH.onAuthChange(() => setSyncUI("synced"));
   }
 
-  // Menu mobile
-  $("#menuToggle").addEventListener("click", () => {
-    const open = $("#nav").classList.toggle("open");
-    $("#menuToggle").setAttribute("aria-expanded", open);
-  });
+  // Menu mobile fiable (ouverture/fermeture propre, clic extérieur, Échap, clic lien)
+  const navEl = $("#nav");
+  const menuBtn = $("#menuToggle");
+  const ICON_MENU = '<svg class="ic" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg>';
+  const ICON_CLOSE = '<svg class="ic" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg>';
+
+  function setMobileMenu(open) {
+    if (!navEl || !menuBtn) return;
+    const isOpen = !!open;
+    navEl.classList.toggle("open", isOpen);
+    menuBtn.setAttribute("aria-expanded", String(isOpen));
+    menuBtn.setAttribute("aria-label", isOpen ? "Fermer le menu" : "Ouvrir le menu");
+    menuBtn.innerHTML = isOpen ? ICON_CLOSE : ICON_MENU;
+  }
+
+  if (menuBtn && navEl) {
+    menuBtn.addEventListener("click", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      setMobileMenu(!navEl.classList.contains("open"));
+    });
+
+    navEl.addEventListener("click", (e) => {
+      if (e.target.closest("a")) setMobileMenu(false);
+    });
+
+    document.addEventListener("click", (e) => {
+      if (!navEl.classList.contains("open")) return;
+      if (e.target.closest("#nav") || e.target.closest("#menuToggle")) return;
+      setMobileMenu(false);
+    });
+
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && navEl.classList.contains("open")) setMobileMenu(false);
+    });
+
+    window.addEventListener("resize", () => {
+      if (window.innerWidth > 960 && navEl.classList.contains("open")) setMobileMenu(false);
+    });
+  }
 
   // Modale Mentions Légales & Code du Numérique
   const legalModal = $("#legalModal");

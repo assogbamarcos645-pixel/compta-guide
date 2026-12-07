@@ -2822,3 +2822,41 @@ a.bento-card:hover {
   color: #fcd34d !important;
   box-shadow: 0 10px 24px -6px rgba(4, 21, 17, 0.55) !important;
 }
+
+
+/* Menu mobile robuste et fluide (sans conflit avec level-bar ni débordement) */
+@media (max-width: 960px) {
+  .menu-btn[aria-expanded="true"] {
+    border-color: var(--brand);
+    background: var(--brand-soft);
+    color: var(--brand);
+  }
+  .nav {
+    position: fixed !important;
+    top: calc(var(--topbar-h) + 6px) !important;
+    left: 12px !important;
+    right: 12px !important;
+    z-index: 140 !important;
+    max-height: calc(100dvh - var(--topbar-h) - 104px);
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    padding: 10px !important;
+    border-radius: 16px !important;
+    background: var(--surface) !important;
+    border: 1px solid var(--line) !important;
+    box-shadow: 0 24px 48px -8px rgba(4, 21, 17, 0.35) !important;
+    gap: 4px !important;
+  }
+  .nav a {
+    min-height: 44px;
+    display: flex;
+    align-items: center;
+    padding: 10px 14px !important;
+    border-radius: 10px;
+    font-weight: 600;
+  }
+  .nav a.active {
+    background: var(--brand-soft) !important;
+    color: var(--brand) !important;
+  }
+}
