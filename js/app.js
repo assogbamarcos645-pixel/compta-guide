@@ -745,6 +745,16 @@
     if (i < 0) i = Math.max(0, chapterIndex(store.get("last", "")));
     const ch = C.chapters[i];
     store.set("last", ch.id);
+
+    // Mise à jour dynamique SEO / Open Graph pour le chapitre courant
+    const seoTitle = `${ch.title} — ${C.course?.shortTitle || "Compta Guide"} (SYSCOHADA)`;
+    const seoDesc = String(ch.content || "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().slice(0, 155) || "Cours de comptabilité SYSCOHADA révisé (L1, L2, L3) sur Compta Guide.";
+    document.title = seoTitle;
+    const setMeta = (sel, val) => { const el = document.querySelector(sel); if (el) el.setAttribute("content", val); };
+    setMeta('meta[name="description"]', seoDesc);
+    setMeta('meta[property="og:title"]', seoTitle);
+    setMeta('meta[property="og:description"]', seoDesc);
+
     const prev = C.chapters[i - 1], next = C.chapters[i + 1];
 
     app.innerHTML = `

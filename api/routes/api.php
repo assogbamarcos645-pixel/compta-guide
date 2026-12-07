@@ -12,6 +12,7 @@ use App\Http\Controllers\Api\V1\GlossaryTermController;
 use App\Http\Controllers\Api\V1\HealthController;
 use App\Http\Controllers\Api\V1\LevelBundleController;
 use App\Http\Controllers\Api\V1\MediaController;
+use App\Http\Controllers\Api\V1\PaymentController;
 use App\Http\Controllers\Api\V1\QuizController;
 use App\Http\Controllers\Api\V1\QuizQuestionController;
 use App\Http\Controllers\Api\V1\StudentProgressController;
@@ -72,6 +73,12 @@ Route::prefix('v1')->group(function (): void {
     Route::get('/glossary-terms', [GlossaryTermController::class, 'index'])->name('api.v1.glossary-terms.index');
     Route::get('/glossary-terms/{glossaryTerm}', [GlossaryTermController::class, 'show'])->name('api.v1.glossary-terms.show');
 
+    // Offres & Monétisation Mobile Money (FedaPay / KKiaPay)
+    Route::get('/plans', [PaymentController::class, 'plans'])->name('api.v1.plans.index');
+    Route::post('/webhooks/payments/{provider}', [PaymentController::class, 'webhook'])
+        ->middleware('throttle:60,1')
+        ->name('api.v1.webhooks.payments');
+
     // Authentification Sanctum (protégée par rate limiting)
     Route::prefix('auth')->group(function (): void {
         Route::post('/register', [AuthController::class, 'register'])
@@ -99,6 +106,14 @@ Route::prefix('v1')->group(function (): void {
         ->group(function (): void {
             Route::get('/progress', [StudentProgressController::class, 'index'])->name('api.v1.student.progress.index');
             Route::put('/progress/{level}', [StudentProgressController::class, 'upsert'])->name('api.v1.student.progress.upsert');
+        });
+
+    // Paiements étudiant Mobile Money (auth:sanctum)
+    Route::prefix('payments')
+        ->middleware(['auth:sanctum', 'throttle:15,1'])
+        ->group(function (): void {
+            Route::get('/me', [PaymentController::class, 'myPayments'])->name('api.v1.payments.me');
+            Route::post('/checkout', [PaymentController::class, 'checkout'])->name('api.v1.payments.checkout');
         });
 
     // Espace Administration protégé par Sanctum + rôles + permissions granulaires + rate limiting

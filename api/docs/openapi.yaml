@@ -497,6 +497,48 @@ paths:
         '200': { description: Détail du terme }
         '404': { $ref: '#/components/responses/NotFound' }
 
+  /plans:
+    get:
+      tags: [Public]
+      summary: Lister les offres Pass Examen Mobile Money (F CFA)
+      responses:
+        '200': { description: Liste des offres disponibles }
+
+  /payments/me:
+    get:
+      tags: [Public]
+      security: [{ bearerAuth: [] }]
+      summary: Consulter le statut premium et l'historique des paiements de l'étudiant connecté
+      responses:
+        '200': { description: "Plan courant, date d'expiration premium et paiements récents" }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /payments/checkout:
+    post:
+      tags: [Public]
+      security: [{ bearerAuth: [] }]
+      summary: Initialiser un paiement Mobile Money (FedaPay ou KKiaPay)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            example: { plan_code: "exam_pass_30d", provider: "fedapay" }
+      responses:
+        '201': { description: Transaction créée en attente de règlement }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+
+  /webhooks/payments/{provider}:
+    post:
+      tags: [Public]
+      summary: Webhook sécurisé FedaPay ou KKiaPay vérifié par signature HMAC-SHA256
+      parameters:
+        - { name: provider, in: path, required: true, schema: { type: string, enum: [fedapay, kkiapay] } }
+      responses:
+        '200': { description: Notification traitée (ou déjà traitée par idempotence) }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
   /auth/register:
     post:
       tags: [Authentification]

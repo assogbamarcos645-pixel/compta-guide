@@ -1,0 +1,22 @@
+name: Monitoring Production (Uptime)
+
+on:
+  schedule:
+    - cron: '*/30 * * * *'
+  workflow_dispatch:
+
+jobs:
+  check-uptime:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Vérifier l'API Laravel (Railway EU West)
+        run: |
+          response=$(curl -fsS --max-time 15 https://compta-guide-production.up.railway.app/api/v1/health)
+          echo "$response"
+          echo "$response" | grep -q '"status":"ok"'
+
+      - name: Vérifier le site public (Vercel)
+        run: |
+          curl -fsSI --max-time 15 https://compta-guide.vercel.app/ | head -n 5
+          curl -fsSI --max-time 15 https://compta-guide.vercel.app/admin/ | head -n 5
+          curl -fsSI --max-time 15 https://compta-guide.vercel.app/sitemap.xml | head -n 5

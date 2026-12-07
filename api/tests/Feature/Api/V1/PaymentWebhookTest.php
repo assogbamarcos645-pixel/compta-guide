@@ -1,0 +1,117 @@
+<?php
+
+namespace Tests\Feature\Api\V1;
+
+use App\Models\Payment;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Laravel\Sanctum\Sanctum;
+use Tests\TestCase;
+
+class PaymentWebhookTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_plans_endpoint_returns_available_mobile_money_offers(): void
+    {
+        $response = $this->getJson('/api/v1/plans');
+
+        $response->assertOk()
+            ->assertJsonCount(2, 'data')
+            ->assertJsonFragment(['code' => 'exam_pass_30d', 'amount_xof' => 1500]);
+    }
+
+    public function test_student_checkout_and_signed_webhook_activates_premium_idempotently(): void
+    {
+        $secret = 'test_fedapay_hmac_secret_2026';
+        putenv("FEDAPAY_WEBHOOK_SECRET={$secret}");
+        $_ENV['FEDAPAY_WEBHOOK_SECRET'] = $secret;
+        $_SERVER['FEDAPAY_WEBHOOK_SECRET'] = $secret;
+
+        $student = User::factory()->create(['plan' => 'free', 'premium_until' => null]);
+        Sanctum::actingAs($student);
+
+        // 1. Création d'un checkout Mobile Money FedaPay
+        $checkout = $this->postJson('/api/v1/payments/checkout', [
+            'plan_code' => 'exam_pass_30d',
+            'provider' => 'fedapay',
+        ]);
+
+        $checkout->assertCreated()
+            ->assertJsonPath('data.provider', 'fedapay')
+            ->assertJsonPath('data.amount_xof', 1500)
+            ->assertJsonPath('data.status', Payment::STATUS_PENDING);
+
+        $ref = $checkout->json('data.transaction_ref');
+
+        // 2. Rejet strict si signature HMAC invalide ou absente
+        $payload = json_encode([
+            'transaction_ref' => $ref,
+            'status' => Payment::STATUS_APPROVED,
+            'provider_tx_id' => 'FEDA-TX-998877',
+        ], JSON_THROW_ON_ERROR);
+
+        $this->call(
+            'POST',
+            '/api/v1/webhooks/payments/fedapay',
+            [],
+            [],
+            [],
+            [
+                'CONTENT_TYPE' => 'application/json',
+                'HTTP_ACCEPT' => 'application/json',
+                'HTTP_X_WEBHOOK_SIGNATURE' => 'bad_signature',
+            ],
+            $payload,
+        )->assertUnauthorized()
+            ->assertJsonPath('error.code', 'INVALID_WEBHOOK_SIGNATURE');
+
+        // 3. Signature HMAC-SHA256 valide -> activation du plan premium
+        $validSig = hash_hmac('sha256', $payload, $secret);
+
+        $this->call(
+            'POST',
+            '/api/v1/webhooks/payments/fedapay',
+            [],
+            [],
+            [],
+            [
+                'CONTENT_TYPE' => 'application/json',
+                'HTTP_ACCEPT' => 'application/json',
+                'HTTP_X_WEBHOOK_SIGNATURE' => $validSig,
+            ],
+            $payload,
+        )->assertOk()
+            ->assertJsonPath('data.status', Payment::STATUS_APPROVED);
+
+        $student->refresh();
+        $this->assertSame('premium', $student->plan);
+        $this->assertNotNull($student->premium_until);
+        $firstExpiry = $student->premium_until->toIso8601String();
+
+        // 4. Idempotence : un second appel identique ne prolonge pas deux fois
+        $this->call(
+            'POST',
+            '/api/v1/webhooks/payments/fedapay',
+            [],
+            [],
+            [],
+            [
+                'CONTENT_TYPE' => 'application/json',
+                'HTTP_ACCEPT' => 'application/json',
+                'HTTP_X_WEBHOOK_SIGNATURE' => $validSig,
+            ],
+            $payload,
+        )->assertOk()
+            ->assertJsonPath('data.status', 'already_processed');
+
+        $student->refresh();
+        $this->assertSame($firstExpiry, $student->premium_until->toIso8601String());
+
+        // 5. Historique /payments/me renvoie le statut premium et la transaction
+        $this->getJson('/api/v1/payments/me')
+            ->assertOk()
+            ->assertJsonPath('data.plan', 'premium')
+            ->assertJsonCount(1, 'data.payments');
+    }
+}
