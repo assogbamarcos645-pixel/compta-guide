@@ -165,4 +165,57 @@ class PaymentWebhookTest extends TestCase
         $this->assertSame('premium', $student->plan);
         $this->assertNotNull($student->premium_until);
     }
+
+    public function test_saspay_checkout_and_signed_webhook_activates_premium(): void
+    {
+        $secret = 'saspay_wh_secret_test_2026';
+        putenv("SASPAY_WEBHOOK_SECRET={$secret}");
+        $_ENV['SASPAY_WEBHOOK_SECRET'] = $secret;
+        $_SERVER['SASPAY_WEBHOOK_SECRET'] = $secret;
+
+        $student = User::factory()->create(['plan' => 'free', 'premium_until' => null]);
+        Sanctum::actingAs($student);
+
+        $checkout = $this->postJson('/api/v1/payments/checkout', [
+            'plan_code' => 'exam_pass_30d',
+            'provider' => 'saspay',
+            'phone' => '+2290161000000',
+            'network' => 'mtn_bj',
+        ])->assertCreated()
+            ->assertJsonPath('data.provider', 'saspay');
+
+        $ref = $checkout->json('data.transaction_ref');
+
+        $sasPayload = json_encode([
+            'event' => 'payment.success',
+            'data' => [
+                'id' => 'SP-TX-4455',
+                'reference' => $ref,
+                'status' => 'SUCCESS',
+                'amount' => 1500,
+                'currency' => 'XOF',
+            ],
+        ], JSON_THROW_ON_ERROR);
+
+        $sig = hash_hmac('sha256', $sasPayload, $secret);
+
+        $this->call(
+            'POST',
+            '/api/v1/webhooks/payments/saspay',
+            [],
+            [],
+            [],
+            [
+                'CONTENT_TYPE' => 'application/json',
+                'HTTP_ACCEPT' => 'application/json',
+                'HTTP_X_SASPAY_SIGNATURE' => $sig,
+            ],
+            $sasPayload,
+        )->assertOk()
+            ->assertJsonPath('data.status', Payment::STATUS_APPROVED);
+
+        $student->refresh();
+        $this->assertSame('premium', $student->plan);
+        $this->assertNotNull($student->premium_until);
+    }
 }

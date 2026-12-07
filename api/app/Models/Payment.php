@@ -15,7 +15,7 @@ class Payment extends Model
     public const STATUS_FAILED = 'failed';
     public const STATUS_REFUNDED = 'refunded';
 
-    public const PROVIDERS = ['fedapay', 'kkiapay'];
+    public const PROVIDERS = ['fedapay', 'saspay', 'kkiapay'];
 
     protected $fillable = [
         'user_id',

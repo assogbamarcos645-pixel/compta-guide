@@ -377,12 +377,15 @@
       if (!tok) return { ok: false, data: null };
       return httpRequest("GET", "/payments/me", { token: tok });
     },
-    async checkout({ planCode, provider }) {
+    async checkout({ planCode, provider, phone = "", network = "" }) {
       const tok = this.getToken();
       if (!tok) return { ok: false, data: null, message: "Veuillez vous connecter à votre compte étudiant." };
+      const body = { plan_code: planCode, provider };
+      if (phone) body.phone = phone;
+      if (network) body.network = network;
       return httpRequest("POST", "/payments/checkout", {
         token: tok,
-        body: { plan_code: planCode, provider }
+        body
       });
     }
   };

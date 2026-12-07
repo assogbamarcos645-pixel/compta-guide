@@ -531,9 +531,9 @@ paths:
   /webhooks/payments/{provider}:
     post:
       tags: [Public]
-      summary: Webhook sécurisé FedaPay ou KKiaPay vérifié par signature HMAC-SHA256
+      summary: Webhook sécurisé FedaPay, SasPay ou KKiaPay vérifié par signature HMAC-SHA256
       parameters:
-        - { name: provider, in: path, required: true, schema: { type: string, enum: [fedapay, kkiapay] } }
+        - { name: provider, in: path, required: true, schema: { type: string, enum: [fedapay, saspay, kkiapay] } }
       responses:
         '200': { description: Notification traitée (ou déjà traitée par idempotence) }
         '401': { $ref: '#/components/responses/Unauthorized' }

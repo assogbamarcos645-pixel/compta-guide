@@ -5682,10 +5682,18 @@
 
         <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:16px">
           <label for="mmProviderSelect" style="font-size:13.5px;font-weight:600;color:var(--fg)">Passerelle Mobile Money :</label>
-          <select class="input" id="mmProviderSelect" style="width:auto;min-width:210px">
+          <select class="input" id="mmProviderSelect" style="width:auto;min-width:220px">
             <option value="fedapay">FedaPay (MTN MoMo / Moov Money)</option>
+            <option value="saspay">SasPay (MTN MoMo / Moov Money · Push USSD)</option>
             <option value="kkiapay">KKiaPay (MTN MoMo / Moov Money)</option>
           </select>
+          <div id="mmSasPayFields" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center" hidden>
+            <input class="input" id="mmPhoneInput" type="tel" placeholder="+229 01 XX XX XX XX" aria-label="Numéro Mobile Money" style="width:190px">
+            <select class="input" id="mmNetworkSelect" aria-label="Réseau Mobile Money" style="width:auto">
+              <option value="mtn_bj">MTN MoMo (BJ)</option>
+              <option value="moov_bj">Moov Money (BJ)</option>
+            </select>
+          </div>
         </div>
 
         <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(260px, 1fr));gap:16px">
@@ -5728,6 +5736,13 @@
       `;
 
       const resBox = $("#mmCheckoutResult", box);
+      const provSelect = $("#mmProviderSelect", box);
+      const sasFields = $("#mmSasPayFields", box);
+      if (provSelect && sasFields) {
+        provSelect.addEventListener("change", () => {
+          sasFields.hidden = provSelect.value !== "saspay";
+        });
+      }
       $$(".mm-checkout-btn", box).forEach(btn => {
         btn.addEventListener("click", async () => {
           if (!loggedIn) {
@@ -5736,10 +5751,12 @@
             if (cloudBox) cloudBox.scrollIntoView({ behavior: "smooth", block: "center" });
             return;
           }
-          const provider = $("#mmProviderSelect", box)?.value || "fedapay";
+          const provider = provSelect?.value || "fedapay";
           const planCode = btn.getAttribute("data-plan");
+          const phone = provider === "saspay" ? ($("#mmPhoneInput", box)?.value.trim() || "") : "";
+          const network = provider === "saspay" ? ($("#mmNetworkSelect", box)?.value || "mtn_bj") : "";
           btn.disabled = true;
-          const r = await stApi.checkout({ planCode, provider });
+          const r = await stApi.checkout({ planCode, provider, phone, network });
           btn.disabled = false;
           if (!r.ok || !r.data) {
             toast(r.message || "Impossible d'initialiser le paiement.");

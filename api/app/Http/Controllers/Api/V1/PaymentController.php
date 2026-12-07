@@ -76,6 +76,8 @@ class PaymentController extends Controller
         $data = $request->validate([
             'plan_code' => ['required', 'string', Rule::in(array_keys(self::PLANS))],
             'provider' => ['required', 'string', Rule::in(Payment::PROVIDERS)],
+            'phone' => ['nullable', 'string', 'max:24'],
+            'network' => ['nullable', 'string', Rule::in(['mtn_bj', 'moov_bj'])],
         ]);
 
         $user = $request->user();
@@ -92,6 +94,23 @@ class PaymentController extends Controller
             $providerNotice = $feda['notice'];
             if (! empty($feda['provider_tx_id'])) {
                 $meta['provider_tx_id'] = (string) $feda['provider_tx_id'];
+            }
+            if ($checkoutUrl) {
+                $meta['checkout_url'] = $checkoutUrl;
+            }
+            if ($providerNotice) {
+                $meta['provider_notice'] = $providerNotice;
+            }
+        } elseif ($data['provider'] === 'saspay') {
+            $sas = $this->createSasPayCheckout($plan, $ref, $data['phone'] ?? null, $data['network'] ?? 'mtn_bj');
+            $checkoutUrl = $sas['checkout_url'];
+            $providerNotice = $sas['notice'];
+            if (! empty($sas['provider_tx_id'])) {
+                $meta['provider_tx_id'] = (string) $sas['provider_tx_id'];
+            }
+            if (! empty($data['phone'])) {
+                $meta['phone'] = $data['phone'];
+                $meta['network'] = $data['network'] ?? 'mtn_bj';
             }
             if ($checkoutUrl) {
                 $meta['checkout_url'] = $checkoutUrl;
@@ -209,6 +228,72 @@ class PaymentController extends Controller
     }
 
     /**
+     * Crée une transaction SasPay (Bénin MTN MoMo / Moov Money — XOF).
+     *
+     * @return array{checkout_url: ?string, provider_tx_id: ?string, notice: ?string}
+     */
+    private function createSasPayCheckout(array $plan, string $ref, ?string $phone, string $network): array
+    {
+        $secretKey = trim((string) env('SASPAY_SECRET_KEY', ''));
+        if ($secretKey === '') {
+            return ['checkout_url' => null, 'provider_tx_id' => null, 'notice' => 'Passerelle SasPay prête : ajoutez SASPAY_SECRET_KEY dans Railway pour activer l\'encaissement direct.'];
+        }
+
+        $envMode = strtolower(trim((string) env('SASPAY_ENV', 'live')));
+        $baseUrl = $envMode === 'sandbox'
+            ? 'https://sandbox-api.saspay.me/api/v1'
+            : 'https://api.saspay.me/api/v1';
+
+        $callbackUrl = 'https://compta-guide-production.up.railway.app/api/v1/webhooks/payments/saspay';
+
+        try {
+            $payload = [
+                'amount' => (int) $plan['amount_xof'],
+                'currency' => 'XOF',
+                'country' => 'BJ',
+                'network' => $network,
+                'reference' => $ref,
+                'callback_url' => $callbackUrl,
+            ];
+            if ($phone && trim($phone) !== '') {
+                $payload['phone'] = trim($phone);
+            }
+
+            $res = Http::withToken($secretKey)
+                ->acceptJson()
+                ->timeout(10)
+                ->post("{$baseUrl}/payments/softpay", $payload);
+
+            if (! $res->successful()) {
+                $errMsg = $res->json('message') ?? "SasPay HTTP {$res->status()}";
+
+                return [
+                    'checkout_url' => null,
+                    'provider_tx_id' => null,
+                    'notice' => "Passerelle SasPay : {$errMsg}",
+                ];
+            }
+
+            $json = $res->json();
+            $data = is_array($json['data'] ?? null) ? $json['data'] : $json;
+
+            return [
+                'checkout_url' => $data['checkout_url'] ?? $data['payment_url'] ?? $data['url'] ?? null,
+                'provider_tx_id' => isset($data['id']) ? (string) $data['id'] : null,
+                'notice' => empty($data['checkout_url']) && ! empty($payload['phone'])
+                    ? 'Validez la demande Mobile Money (USSD / PIN) sur votre téléphone.'
+                    : null,
+            ];
+        } catch (\Throwable) {
+            return [
+                'checkout_url' => null,
+                'provider_tx_id' => null,
+                'notice' => 'Passerelle SasPay temporairement injoignable.',
+            ];
+        }
+    }
+
+    /**
      * Webhook sécurisé FedaPay / KKiaPay vérifié par signature HMAC-SHA256.
      * Supporte à la fois l'en-tête officiel X-FEDAPAY-SIGNATURE (t=...,s=...)
      * et l'en-tête standard X-Webhook-Signature (HMAC-SHA256 hex).
@@ -219,9 +304,11 @@ class PaymentController extends Controller
             abort(404);
         }
 
-        $secret = $provider === 'fedapay'
-            ? (string) env('FEDAPAY_WEBHOOK_SECRET', '')
-            : (string) env('KKIAPAY_WEBHOOK_SECRET', '');
+        $secret = match ($provider) {
+            'fedapay' => (string) env('FEDAPAY_WEBHOOK_SECRET', ''),
+            'saspay' => (string) env('SASPAY_WEBHOOK_SECRET', ''),
+            default => (string) env('KKIAPAY_WEBHOOK_SECRET', ''),
+        };
 
         $rawBody = $request->getContent();
         if (! $this->verifyWebhookSignature($request, $provider, $rawBody, $secret)) {
@@ -243,15 +330,18 @@ class PaymentController extends Controller
             ], 401);
         }
 
-        // Normalisation du payload officiel FedaPay (entity.*) ou format direct
+        // Normalisation du payload officiel FedaPay (entity.*), SasPay (data.*) ou format direct
         $payload = $request->all();
         $entity = is_array($payload['entity'] ?? null) ? $payload['entity'] : null;
+        $sasData = is_array($payload['data'] ?? null) ? $payload['data'] : null;
 
         $txRef = $payload['transaction_ref']
-            ?? ($entity['custom_metadata']['transaction_ref'] ?? null);
+            ?? ($entity['custom_metadata']['transaction_ref'] ?? null)
+            ?? ($sasData['reference'] ?? null);
         $providerTxId = $payload['provider_tx_id']
-            ?? (isset($entity['id']) ? (string) $entity['id'] : null);
-        $rawStatus = (string) ($payload['status'] ?? ($entity['status'] ?? ''));
+            ?? (isset($entity['id']) ? (string) $entity['id'] : null)
+            ?? (isset($sasData['id']) ? (string) $sasData['id'] : null);
+        $rawStatus = (string) ($payload['status'] ?? ($entity['status'] ?? ($sasData['status'] ?? '')));
 
         $normalizedStatus = match (strtolower($rawStatus)) {
             'approved', 'completed', 'success' => Payment::STATUS_APPROVED,
@@ -361,8 +451,8 @@ class PaymentController extends Controller
             }
         }
 
-        // 2. Format HMAC-SHA256 direct : X-Webhook-Signature: <hmac_sha256(payload)>
-        $providedSig = (string) $request->header('X-Webhook-Signature', '');
+        // 2. Format HMAC-SHA256 direct : X-SasPay-Signature ou X-Webhook-Signature
+        $providedSig = (string) ($request->header('X-SasPay-Signature') ?: $request->header('X-Webhook-Signature', ''));
         if ($providedSig === '') {
             return false;
         }
