@@ -5839,8 +5839,8 @@
         <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:16px">
           <label for="mmProviderSelect" style="font-size:13.5px;font-weight:600;color:var(--fg)">Passerelle Mobile Money :</label>
           <select class="input" id="mmProviderSelect" style="width:auto;min-width:220px">
+            <option value="saspay" selected>SasPay (MTN MoMo / Moov Money · Actif)</option>
             <option value="fedapay">FedaPay (MTN MoMo / Moov Money)</option>
-            <option value="saspay">SasPay (MTN MoMo / Moov Money · Push USSD)</option>
             <option value="kkiapay">KKiaPay (MTN MoMo / Moov Money)</option>
           </select>
           <div id="mmSasPayFields" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center" hidden>
@@ -6288,8 +6288,8 @@
           </div>` : `
           <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:14px">
             <select class="input" id="pdfProviderSel" style="width:auto;min-width:210px">
+              <option value="saspay" selected>SasPay (MTN MoMo / Moov Money)</option>
               <option value="fedapay">FedaPay (MTN MoMo / Moov Money)</option>
-              <option value="saspay">SasPay (Push USSD MTN / Moov)</option>
               <option value="kkiapay">KKiaPay (MTN MoMo / Moov Money)</option>
             </select>
             <input class="input" id="pdfPhoneInp" type="tel" placeholder="+229 01 XX XX XX XX" style="width:185px" hidden>

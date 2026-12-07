@@ -192,17 +192,37 @@ class PaymentWebhookTest extends TestCase
         $ref = $checkout->json('data.transaction_ref');
 
         $sasPayload = json_encode([
-            'event' => 'payment.success',
+            'event' => 'transaction.success',
             'data' => [
                 'id' => 'SP-TX-4455',
                 'reference' => $ref,
                 'status' => 'SUCCESS',
-                'amount' => 1500,
+                'amount' => '1000.00',
                 'currency' => 'XOF',
             ],
         ], JSON_THROW_ON_ERROR);
 
-        $sig = hash_hmac('sha256', $sasPayload, $secret);
+        $ts = (string) time();
+        $sig = hash_hmac('sha256', "{$ts}.{$sasPayload}", $secret);
+
+        // Vérification du ping webhook.test officiel SasPay
+        $testPayload = json_encode(['event' => 'webhook.test', 'data' => []], JSON_THROW_ON_ERROR);
+        $testSig = hash_hmac('sha256', "{$ts}.{$testPayload}", $secret);
+        $this->call(
+            'POST',
+            '/api/v1/webhooks/payments/saspay',
+            [],
+            [],
+            [],
+            [
+                'CONTENT_TYPE' => 'application/json',
+                'HTTP_ACCEPT' => 'application/json',
+                'HTTP_X_WEBHOOK_EVENT' => 'webhook.test',
+                'HTTP_X_WEBHOOK_TIMESTAMP' => $ts,
+                'HTTP_X_WEBHOOK_SIGNATURE' => $testSig,
+            ],
+            $testPayload,
+        )->assertOk()->assertJsonPath('data.event', 'webhook.test');
 
         $this->call(
             'POST',
@@ -213,7 +233,9 @@ class PaymentWebhookTest extends TestCase
             [
                 'CONTENT_TYPE' => 'application/json',
                 'HTTP_ACCEPT' => 'application/json',
-                'HTTP_X_SASPAY_SIGNATURE' => $sig,
+                'HTTP_X_WEBHOOK_EVENT' => 'transaction.success',
+                'HTTP_X_WEBHOOK_TIMESTAMP' => $ts,
+                'HTTP_X_WEBHOOK_SIGNATURE' => $sig,
             ],
             $sasPayload,
         )->assertOk()

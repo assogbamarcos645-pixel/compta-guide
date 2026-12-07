@@ -255,7 +255,7 @@ class PaymentController extends Controller
                 $meta['provider_notice'] = $providerNotice;
             }
         } elseif ($data['provider'] === 'saspay') {
-            $sas = $this->createSasPayCheckout($plan, $ref, $data['phone'] ?? null, $data['network'] ?? 'mtn_bj');
+            $sas = $this->createSasPayCheckout($user, $plan, $ref, $data['phone'] ?? null, $data['network'] ?? 'mtn_bj');
             $checkoutUrl = $sas['checkout_url'];
             $providerNotice = $sas['notice'];
             if (! empty($sas['provider_tx_id'])) {
@@ -389,7 +389,7 @@ class PaymentController extends Controller
                 : 'https://api.saspay.me/api/v1';
 
             try {
-                $res = Http::withToken($secretKey)->acceptJson()->timeout(8)->get("{$baseUrl}/payments/{$providerTxId}");
+                $res = Http::withToken($secretKey)->acceptJson()->timeout(8)->get("{$baseUrl}/payments/{$providerTxId}/verify/");
                 if (! $res->successful()) {
                     return null;
                 }
@@ -523,11 +523,11 @@ class PaymentController extends Controller
     }
 
     /**
-     * Crée une transaction SasPay (Bénin MTN MoMo / Moov Money — XOF).
+     * Crée une session Checkout hébergée ou un paiement Softpay SasPay (Bénin MTN MoMo / Moov Money — XOF).
      *
      * @return array{checkout_url: ?string, provider_tx_id: ?string, notice: ?string}
      */
-    private function createSasPayCheckout(array $plan, string $ref, ?string $phone, string $network): array
+    private function createSasPayCheckout($user, array $plan, string $ref, ?string $phone, string $network): array
     {
         $secretKey = trim((string) env('SASPAY_SECRET_KEY', ''));
         if ($secretKey === '') {
@@ -539,28 +539,46 @@ class PaymentController extends Controller
             ? 'https://sandbox-api.saspay.me/api/v1'
             : 'https://api.saspay.me/api/v1';
 
-        $callbackUrl = 'https://compta-guide-production.up.railway.app/api/v1/webhooks/payments/saspay';
+        $amountDecimal = number_format((int) $plan['amount_xof'], 2, '.', '');
+        $cleanPhone = $phone ? trim($phone) : '';
 
         try {
-            $payload = [
-                'amount' => (int) $plan['amount_xof'],
-                'currency' => 'XOF',
-                'country' => 'BJ',
-                'network' => $network,
-                'reference' => $ref,
-                'callback_url' => $callbackUrl,
-            ];
-            if ($phone && trim($phone) !== '') {
-                $payload['phone'] = trim($phone);
+            if ($cleanPhone !== '') {
+                // Mode Softpay direct USSD
+                $res = Http::withToken($secretKey)
+                    ->withHeaders(['Idempotency-Key' => (string) Str::uuid()])
+                    ->acceptJson()
+                    ->timeout(10)
+                    ->post("{$baseUrl}/payments/softpay/", [
+                        'amount' => $amountDecimal,
+                        'currency' => 'XOF',
+                        'country' => 'BJ',
+                        'network' => $network,
+                        'phone' => $cleanPhone,
+                        'reference' => $ref,
+                        'description' => "Compta Guide - {$plan['name']}",
+                        'metadata' => ['transaction_ref' => $ref, 'plan_code' => $plan['code']],
+                    ]);
+            } else {
+                // Mode Checkout hébergé officiel SasPay
+                $res = Http::withToken($secretKey)
+                    ->withHeaders(['Idempotency-Key' => (string) Str::uuid()])
+                    ->acceptJson()
+                    ->timeout(10)
+                    ->post("{$baseUrl}/checkout-sessions/", [
+                        'amount' => $amountDecimal,
+                        'currency' => 'XOF',
+                        'country' => 'BJ',
+                        'customer_email' => (string) $user->email,
+                        'customer_name' => (string) ($user->name ?: 'Etudiant Compta Guide'),
+                        'description' => "Compta Guide - {$plan['name']} ({$ref})",
+                        'return_url' => 'https://compta-guide.vercel.app/#/dashboard',
+                        'metadata' => ['transaction_ref' => $ref, 'plan_code' => $plan['code']],
+                    ]);
             }
 
-            $res = Http::withToken($secretKey)
-                ->acceptJson()
-                ->timeout(10)
-                ->post("{$baseUrl}/payments/softpay", $payload);
-
             if (! $res->successful()) {
-                $errMsg = $res->json('message') ?? "SasPay HTTP {$res->status()}";
+                $errMsg = $res->json('message') ?? $res->json('detail') ?? "SasPay HTTP {$res->status()}";
 
                 return [
                     'checkout_url' => null,
@@ -574,8 +592,10 @@ class PaymentController extends Controller
 
             return [
                 'checkout_url' => $data['checkout_url'] ?? $data['payment_url'] ?? $data['url'] ?? null,
-                'provider_tx_id' => isset($data['id']) ? (string) $data['id'] : null,
-                'notice' => empty($data['checkout_url']) && ! empty($payload['phone'])
+                'provider_tx_id' => isset($data['payment_id'])
+                    ? (string) $data['payment_id']
+                    : (isset($data['id']) ? (string) $data['id'] : null),
+                'notice' => empty($data['checkout_url']) && $cleanPhone !== ''
                     ? 'Validez la demande Mobile Money (USSD / PIN) sur votre téléphone.'
                     : null,
             ];
@@ -625,6 +645,12 @@ class PaymentController extends Controller
             ], 401);
         }
 
+        // Ping de vérification webhook (ex. SasPay webhook.test)
+        $eventName = strtolower((string) ($request->header('X-Webhook-Event') ?: $request->input('event', '')));
+        if ($eventName === 'webhook.test') {
+            return response()->json(['data' => ['status' => 'ok', 'event' => 'webhook.test']]);
+        }
+
         // Normalisation du payload officiel FedaPay (entity.*), SasPay (data.*) ou format direct
         $payload = $request->all();
         $entity = is_array($payload['entity'] ?? null) ? $payload['entity'] : null;
@@ -632,6 +658,7 @@ class PaymentController extends Controller
 
         $txRef = $payload['transaction_ref']
             ?? ($entity['custom_metadata']['transaction_ref'] ?? null)
+            ?? ($sasData['metadata']['transaction_ref'] ?? null)
             ?? ($sasData['reference'] ?? null);
         $providerTxId = $payload['provider_tx_id']
             ?? (isset($entity['id']) ? (string) $entity['id'] : null)
@@ -748,12 +775,24 @@ class PaymentController extends Controller
             }
         }
 
-        // 2. Format HMAC-SHA256 direct : X-SasPay-Signature ou X-Webhook-Signature
-        $providedSig = (string) ($request->header('X-SasPay-Signature') ?: $request->header('X-Webhook-Signature', ''));
+        // 2. Format officiel SasPay : X-Webhook-Signature + X-Webhook-Timestamp -> HMAC-SHA256("{timestamp}.{rawBody}")
+        $timestampHeader = trim((string) $request->header('X-Webhook-Timestamp', ''));
+        $providedSig = strtolower(trim((string) ($request->header('X-Webhook-Signature') ?: $request->header('X-SasPay-Signature', ''))));
         if ($providedSig === '') {
             return false;
         }
 
-        return hash_equals(hash_hmac('sha256', $rawBody, $secret), $providedSig);
+        if ($timestampHeader !== '') {
+            $tsInt = (int) $timestampHeader;
+            if ($tsInt > 0 && abs(time() - $tsInt) <= 300) {
+                $expectedTs = strtolower(hash_hmac('sha256', "{$timestampHeader}.{$rawBody}", $secret));
+                if (hash_equals($expectedTs, $providedSig)) {
+                    return true;
+                }
+            }
+        }
+
+        // 3. Format HMAC-SHA256 direct : HMAC-SHA256(rawBody)
+        return hash_equals(strtolower(hash_hmac('sha256', $rawBody, $secret)), $providedSig);
     }
 }

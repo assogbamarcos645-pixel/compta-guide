@@ -541,6 +541,13 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
 
   /webhooks/payments/{provider}:
+    get:
+      tags: [Public]
+      summary: Vérification de disponibilité de l'endpoint webhook (ping passerelle)
+      parameters:
+        - { name: provider, in: path, required: true, schema: { type: string, enum: [fedapay, saspay, kkiapay] } }
+      responses:
+        '200': { description: Endpoint webhook joignable }
     post:
       tags: [Public]
       summary: Webhook sécurisé FedaPay, SasPay ou KKiaPay vérifié par signature HMAC-SHA256

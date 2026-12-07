@@ -73,8 +73,11 @@ Route::prefix('v1')->group(function (): void {
     Route::get('/glossary-terms', [GlossaryTermController::class, 'index'])->name('api.v1.glossary-terms.index');
     Route::get('/glossary-terms/{glossaryTerm}', [GlossaryTermController::class, 'show'])->name('api.v1.glossary-terms.show');
 
-    // Offres & Monétisation Mobile Money (FedaPay / KKiaPay)
+    // Offres & Monétisation Mobile Money (FedaPay / SasPay / KKiaPay)
     Route::get('/plans', [PaymentController::class, 'plans'])->name('api.v1.plans.index');
+    Route::get('/webhooks/payments/{provider}', static fn (string $provider): JsonResponse => response()->json([
+        'data' => ['status' => 'ok', 'provider' => $provider],
+    ]))->name('api.v1.webhooks.payments.ping');
     Route::post('/webhooks/payments/{provider}', [PaymentController::class, 'webhook'])
         ->middleware('throttle:60,1')
         ->name('api.v1.webhooks.payments');
