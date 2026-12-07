@@ -13,13 +13,13 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="Compta Admin" />
-  <link rel="icon" type="image/svg+xml" href="../assets/icons/logo.svg" />
-  <link rel="manifest" href="manifest.json" />
-  <link rel="apple-touch-icon" href="../assets/icons/icon-192.png" />
+  <link rel="icon" type="image/svg+xml" href="/assets/icons/logo.svg" />
+  <link rel="manifest" href="/admin/manifest.json" />
+  <link rel="apple-touch-icon" href="/assets/icons/icon-192.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="admin.css" />
+  <link rel="stylesheet" href="/admin/admin.css" />
   <script>
     (function () {
       try {
@@ -216,11 +216,11 @@
   <!-- Toast notifications -->
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-  <script src="admin.js" defer></script>
+  <script src="/admin/admin.js" defer></script>
   <script>
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
-        navigator.serviceWorker.register('./sw.js').catch(() => {});
+        navigator.serviceWorker.register('/admin/sw.js', { scope: '/admin/' }).catch(() => {});
       });
     }
   </script>
