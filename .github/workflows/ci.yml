@@ -1,0 +1,79 @@
+name: CI — Compta Guide 2.0
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_call:
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend-ci:
+    name: Backend API (Lint, Audit, Tests, Build)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: api
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup PHP 8.3
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          extensions: pdo_sqlite, pdo_pgsql, mbstring, zip, intl
+          coverage: none
+
+      - name: Cache Composer dependencies
+        uses: actions/cache@v4
+        with:
+          path: ~/.composer/cache/files
+          key: composer-${{ runner.os }}-${{ hashFiles('api/composer.lock') }}
+          restore-keys: composer-${{ runner.os }}-
+
+      - name: Install Composer dependencies
+        run: composer install --prefer-dist --no-interaction --no-progress
+
+      - name: Prepare isolated test environment
+        run: |
+          cp .env.example .env
+          php artisan key:generate --force
+
+      - name: PHP syntax lint
+        run: |
+          find app routes database config tests -name "*.php" -print0 | xargs -0 -n1 php -l > /dev/null
+
+      - name: Security dependency audit
+        run: composer audit --no-interaction
+
+      - name: Run isolated PHPUnit test suite
+        run: php artisan test --colors=always
+
+      - name: Verify production Docker build
+        working-directory: .
+        run: docker build -t compta-guide-api:ci ./api
+
+  frontend-ci:
+    name: Frontend Public & Admin PWA (Lint, Tests, Pre-flight)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Run pre-flight & JS syntax/secrets/PWA checks
+        run: node scripts/preflight-prod.mjs
+
+      - name: Run frontend unit tests
+        run: node --test tests/frontend/public-api.unit.test.mjs

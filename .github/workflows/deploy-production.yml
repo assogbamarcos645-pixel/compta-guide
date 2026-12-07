@@ -1,0 +1,65 @@
+name: CD — Déploiement Production
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    name: Validation CI complète avant déploiement
+    uses: ./.github/workflows/ci.yml
+
+  deploy-frontend:
+    name: Déploiement Frontend & Admin PWA (Vercel)
+    needs: [verify]
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Deploy to Vercel Production
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+        run: |
+          if [ -z "$VERCEL_TOKEN" ] || [ -z "$VERCEL_ORG_ID" ] || [ -z "$VERCEL_PROJECT_ID" ]; then
+            echo "Secrets Vercel non configurés : déploiement frontend ignoré."
+            exit 0
+          fi
+          npx --yes vercel@latest pull --yes --environment=production --token="$VERCEL_TOKEN"
+          npx --yes vercel@latest build --prod --token="$VERCEL_TOKEN"
+          npx --yes vercel@latest deploy --prebuilt --prod --token="$VERCEL_TOKEN"
+
+  deploy-backend:
+    name: Déploiement API Backend (sans migration destructive)
+    needs: [verify]
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - name: Trigger Backend Deploy Hook
+        env:
+          API_DEPLOY_HOOK_URL: ${{ secrets.API_DEPLOY_HOOK_URL }}
+        run: |
+          if [ -z "$API_DEPLOY_HOOK_URL" ]; then
+            echo "Secret API_DEPLOY_HOOK_URL non configuré : déploiement backend ignoré."
+            exit 0
+          fi
+          curl -fsS -X POST "$API_DEPLOY_HOOK_URL"
+
+      - name: Post-deploy health check
+        env:
+          API_PRODUCTION_URL: ${{ vars.API_PRODUCTION_URL }}
+        run: |
+          if [ -z "$API_PRODUCTION_URL" ]; then
+            echo "Variable API_PRODUCTION_URL non configurée : health check post-déploiement ignoré."
+            exit 0
+          fi
+          sleep 15
+          curl -fsS "${API_PRODUCTION_URL%/}/api/v1/health"

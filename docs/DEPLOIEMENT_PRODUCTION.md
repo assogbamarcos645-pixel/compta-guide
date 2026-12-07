@@ -104,3 +104,12 @@ En cas d'incident critique après déploiement (erreurs `500`, régression bloqu
 - [ ] Vérifier `GET /api/v1/health` → `200 OK`.
 - [ ] Vérifier le chargement du site public (`/`) et la connexion admin (`/admin/`).
 - [ ] Consigner l'incident et ajouter un test de non-régression avant toute nouvelle tentative de déploiement.
+
+---
+
+## 5. CI/CD GitHub Actions (`.github/workflows/`)
+
+- **Pull Request & push (`ci.yml`)** : installe les dépendances Composer (avec cache), vérifie la syntaxe PHP, exécute `composer audit`, lance les 59 tests PHPUnit en base isolée, valide le build `api/Dockerfile`, exécute `node scripts/preflight-prod.mjs` et les tests unitaires frontend.
+- **Production (`deploy-production.yml`)** : exige le succès complet de `ci.yml`, utilise l'environnement protégé GitHub `production` (approbation manuelle activable dans GitHub), **n'exécute aucune migration destructive** et lit tous les secrets exclusivement depuis **GitHub → Settings → Secrets and variables → Actions** :
+  - Secrets : `VERCEL_TOKEN`, `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID`, `API_DEPLOY_HOOK_URL`.
+  - Variable (non secrète) : `API_PRODUCTION_URL` (ex. `https://api.votre-domaine.com`) pour le health check automatique post-déploiement.
