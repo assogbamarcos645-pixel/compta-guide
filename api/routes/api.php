@@ -110,10 +110,11 @@ Route::prefix('v1')->group(function (): void {
 
     // Paiements étudiant Mobile Money (auth:sanctum)
     Route::prefix('payments')
-        ->middleware(['auth:sanctum', 'throttle:15,1'])
+        ->middleware(['auth:sanctum', 'throttle:30,1'])
         ->group(function (): void {
             Route::get('/me', [PaymentController::class, 'myPayments'])->name('api.v1.payments.me');
             Route::post('/checkout', [PaymentController::class, 'checkout'])->name('api.v1.payments.checkout');
+            Route::post('/{payment}/verify', [PaymentController::class, 'verify'])->name('api.v1.payments.verify');
         });
 
     // Espace Administration protégé par Sanctum + rôles + permissions granulaires + rate limiting

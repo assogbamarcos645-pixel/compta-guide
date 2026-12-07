@@ -387,6 +387,11 @@
         token: tok,
         body
       });
+    },
+    async verifyPayment(paymentId) {
+      const tok = this.getToken();
+      if (!tok || !paymentId) return { ok: false, data: null };
+      return httpRequest("POST", `/payments/${encodeURIComponent(paymentId)}/verify`, { token: tok });
     }
   };
 

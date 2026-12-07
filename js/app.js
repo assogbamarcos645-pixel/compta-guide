@@ -5928,13 +5928,36 @@
           resBox.innerHTML = `
             <div class="callout" style="margin:0">
               <strong>Transaction initialisée (${esc(r.data.provider.toUpperCase())})</strong><br>
-              Référence : <code>${esc(r.data.transaction_ref)}</code> · Montant : <strong>${Number(r.data.amount_xof).toLocaleString("fr-FR")} F CFA</strong> · Statut : <strong>${esc(r.data.status)}</strong>.
+              Référence : <code>${esc(r.data.transaction_ref)}</code> · Montant : <strong>${Number(r.data.amount_xof).toLocaleString("fr-FR")} F CFA</strong> · Statut : <strong id="mmLiveStatus">${esc(r.data.status)}</strong>.
               ${payBtnHtml}
               ${noticeHtml}
-              <div style="margin-top:6px"><small style="color:var(--muted)">Dès confirmation par webhook sécurisé Mobile Money, votre Pass Examen est activé automatiquement.</small></div>
+              <div style="margin-top:8px;display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+                <button class="btn btn-outline btn-sm" id="btnVerifyPassNow" type="button">Vérifier &amp; Activer automatiquement</button>
+                <small style="color:var(--muted)">Activation automatique dès confirmation Mobile Money (sans attente admin).</small>
+              </div>
             </div>`;
           toast("Demande de paiement Mobile Money enregistrée !");
-          setTimeout(() => renderPassExamenBox(), 1800);
+
+          const pid = r.data.payment_id;
+          let tries = 0;
+          const runVerify = async (manual = false) => {
+            if (!pid || !stApi.verifyPayment) return false;
+            const vr = await stApi.verifyPayment(pid);
+            if (vr.ok && vr.data && vr.data.approved) {
+              toast("Paiement confirmé ! Votre Pass Examen est activé automatiquement.");
+              renderPassExamenBox();
+              return true;
+            }
+            if (manual) toast("Paiement toujours en attente de confirmation Mobile Money.");
+            return false;
+          };
+          const verifyBtn = $("#btnVerifyPassNow", resBox);
+          if (verifyBtn) verifyBtn.addEventListener("click", () => runVerify(true));
+          const poll = setInterval(async () => {
+            tries++;
+            if (tries > 18 || !resBox.isConnected) { clearInterval(poll); return; }
+            if (await runVerify(false)) clearInterval(poll);
+          }, 5000);
         });
       });
     };
@@ -6283,6 +6306,7 @@
       });
 
       const statusEl = $("#pdfPayStatus", payBox);
+      let activePdfPaymentId = null;
       $("#btnPayPdfNow", payBox).addEventListener("click", async (e) => {
         const btn = e.currentTarget;
         btn.disabled = true;
@@ -6298,6 +6322,7 @@
           toast(r.message || "Impossible d'initialiser le paiement.");
           return;
         }
+        activePdfPaymentId = r.data.payment_id;
         const payLink = r.data.checkout_url
           ? `<div style="margin-top:8px"><a class="btn btn-primary btn-sm" href="${esc(r.data.checkout_url)}" target="_blank" rel="noopener noreferrer">Ouvrir la page de paiement (${offer.amount} F CFA)</a></div>`
           : "";
@@ -6309,13 +6334,39 @@
           <div class="callout" style="margin:0">
             <strong>Paiement initialisé (${offer.amount} F CFA)</strong> · Référence : <code>${esc(r.data.transaction_ref)}</code>.
             ${payLink}${notice}
-            <div style="margin-top:6px"><small style="color:var(--muted)">Une fois le paiement confirmé, cliquez sur « J'ai payé · Générer le PDF ».</small></div>
+            <div style="margin-top:6px"><small style="color:var(--muted)">Vérification automatique active : dès confirmation Mobile Money, votre PDF se génère tout seul.</small></div>
           </div>`;
         toast("Paiement initialisé (" + offer.amount + " F CFA).");
         renderPassExamenBox();
+
+        let pdfTries = 0;
+        const pdfPoll = setInterval(async () => {
+          pdfTries++;
+          if (pdfTries > 18 || payBox.hidden || !payBox.isConnected) { clearInterval(pdfPoll); return; }
+          if (activePdfPaymentId && stApi.verifyPayment) {
+            const vr = await stApi.verifyPayment(activePdfPaymentId);
+            if (vr.ok && vr.data && vr.data.approved) {
+              clearInterval(pdfPoll);
+              markPdfTxUsed(activePdfPaymentId);
+              payBox.hidden = true;
+              toast("Paiement confirmé automatiquement ! Génération du PDF...");
+              offer.run(forceNew);
+            }
+          }
+        }, 5000);
       });
 
       $("#btnVerifyPdfPay", payBox).addEventListener("click", async () => {
+        if (activePdfPaymentId && stApi.verifyPayment) {
+          const vr = await stApi.verifyPayment(activePdfPaymentId);
+          if (vr.ok && vr.data && vr.data.approved) {
+            markPdfTxUsed(activePdfPaymentId);
+            payBox.hidden = true;
+            toast("Paiement confirmé automatiquement ! Génération du PDF...");
+            offer.run(forceNew);
+            return;
+          }
+        }
         const recheck = await checkPdfAccess(offer.code);
         if (recheck.allowed) {
           if (recheck.txId) markPdfTxUsed(recheck.txId);

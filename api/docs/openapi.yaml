@@ -517,7 +517,7 @@ paths:
     post:
       tags: [Public]
       security: [{ bearerAuth: [] }]
-      summary: Initialiser un paiement Mobile Money (FedaPay ou KKiaPay)
+      summary: Initialiser un paiement Mobile Money (FedaPay, SasPay ou KKiaPay)
       requestBody:
         required: true
         content:
@@ -527,6 +527,18 @@ paths:
         '201': { description: Transaction créée en attente de règlement }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '422': { $ref: '#/components/responses/ValidationError' }
+
+  /payments/{payment}/verify:
+    post:
+      tags: [Public]
+      security: [{ bearerAuth: [] }]
+      summary: Vérifier automatiquement le statut d'un paiement auprès de FedaPay/SasPay et activer le Pass instantanément
+      parameters:
+        - { name: payment, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Statut actualisé du paiement et du Pass }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
 
   /webhooks/payments/{provider}:
     post:

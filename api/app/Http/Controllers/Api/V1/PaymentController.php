@@ -298,6 +298,148 @@ class PaymentController extends Controller
     }
 
     /**
+     * Vérification automatique en temps réel auprès de FedaPay ou SasPay (sans attente admin).
+     */
+    public function verify(Request $request, Payment $payment): JsonResponse
+    {
+        $user = $request->user();
+        if ($payment->user_id !== $user->id) {
+            return response()->json([
+                'error' => ['code' => 'FORBIDDEN', 'message' => 'Accès refusé à cette transaction.'],
+            ], 403);
+        }
+
+        if ($payment->status === Payment::STATUS_APPROVED) {
+            return response()->json([
+                'data' => [
+                    'payment_id' => $payment->id,
+                    'transaction_ref' => $payment->transaction_ref,
+                    'status' => $payment->status,
+                    'approved' => true,
+                    'plan' => $user->plan,
+                    'premium_until' => $user->premium_until?->toIso8601String(),
+                ],
+            ]);
+        }
+
+        $remoteStatus = $this->fetchRemoteProviderStatus($payment);
+
+        if ($remoteStatus === Payment::STATUS_APPROVED) {
+            $this->finalizeApprovedPayment($payment, $request, 'payment.approved_auto_verify');
+            $payment->refresh();
+            $user->refresh();
+        } elseif ($remoteStatus === Payment::STATUS_FAILED) {
+            $payment->status = Payment::STATUS_FAILED;
+            $payment->save();
+        }
+
+        return response()->json([
+            'data' => [
+                'payment_id' => $payment->id,
+                'transaction_ref' => $payment->transaction_ref,
+                'status' => $payment->status,
+                'approved' => $payment->status === Payment::STATUS_APPROVED,
+                'plan' => $user->plan,
+                'premium_until' => $user->premium_until?->toIso8601String(),
+            ],
+        ]);
+    }
+
+    private function fetchRemoteProviderStatus(Payment $payment): ?string
+    {
+        $meta = is_array($payment->metadata) ? $payment->metadata : [];
+        $providerTxId = (string) ($meta['provider_tx_id'] ?? '');
+
+        if ($payment->provider === 'fedapay') {
+            $secretKey = trim((string) env('FEDAPAY_SECRET_KEY', ''));
+            if ($secretKey === '' || $providerTxId === '') {
+                return null;
+            }
+            $baseUrl = strtolower(trim((string) env('FEDAPAY_ENV', 'live'))) === 'sandbox'
+                ? 'https://sandbox-api.fedapay.com/v1'
+                : 'https://api.fedapay.com/v1';
+
+            try {
+                $res = Http::withToken($secretKey)->acceptJson()->timeout(8)->get("{$baseUrl}/transactions/{$providerTxId}");
+                if (! $res->successful()) {
+                    return null;
+                }
+                $json = $res->json();
+                $raw = strtolower((string) ($json['v1/transaction']['status'] ?? $json['status'] ?? ''));
+
+                return match ($raw) {
+                    'approved', 'completed', 'transferred' => Payment::STATUS_APPROVED,
+                    'declined', 'canceled', 'cancelled', 'failed' => Payment::STATUS_FAILED,
+                    default => Payment::STATUS_PENDING,
+                };
+            } catch (\Throwable) {
+                return null;
+            }
+        }
+
+        if ($payment->provider === 'saspay') {
+            $secretKey = trim((string) env('SASPAY_SECRET_KEY', ''));
+            if ($secretKey === '' || $providerTxId === '') {
+                return null;
+            }
+            $baseUrl = strtolower(trim((string) env('SASPAY_ENV', 'live'))) === 'sandbox'
+                ? 'https://sandbox-api.saspay.me/api/v1'
+                : 'https://api.saspay.me/api/v1';
+
+            try {
+                $res = Http::withToken($secretKey)->acceptJson()->timeout(8)->get("{$baseUrl}/payments/{$providerTxId}");
+                if (! $res->successful()) {
+                    return null;
+                }
+                $json = $res->json();
+                $data = is_array($json['data'] ?? null) ? $json['data'] : $json;
+                $raw = strtolower((string) ($data['status'] ?? ''));
+
+                return match ($raw) {
+                    'success', 'approved', 'completed' => Payment::STATUS_APPROVED,
+                    'failed', 'declined', 'canceled', 'cancelled' => Payment::STATUS_FAILED,
+                    default => Payment::STATUS_PENDING,
+                };
+            } catch (\Throwable) {
+                return null;
+            }
+        }
+
+        return null;
+    }
+
+    private function finalizeApprovedPayment(Payment $payment, Request $request, string $action): void
+    {
+        DB::transaction(function () use ($payment, $request, $action): void {
+            $payment->status = Payment::STATUS_APPROVED;
+            $payment->paid_at = now();
+            $payment->save();
+
+            if ($payment->user) {
+                $user = $payment->user;
+                if ($payment->duration_days > 0) {
+                    $baseDate = ($user->premium_until && $user->premium_until->isFuture())
+                        ? $user->premium_until
+                        : now();
+                    $user->plan = 'premium';
+                    $user->premium_until = $baseDate->copy()->addDays($payment->duration_days);
+                    $user->save();
+                }
+
+                $this->activityLogger->log(
+                    $user,
+                    $action,
+                    $payment,
+                    "Validation automatique {$payment->plan_code} ({$payment->amount_xof} F CFA via {$payment->provider})",
+                    ['amount_xof' => $payment->amount_xof, 'premium_until' => $user->premium_until?->toIso8601String()],
+                    $request,
+                    'success',
+                );
+            }
+        });
+    }
+
+    /**
      * Crée une transaction FedaPay REST v1 et génère l'URL de paiement Mobile Money.
      *
      * @return array{checkout_url: ?string, provider_tx_id: ?string, notice: ?string}

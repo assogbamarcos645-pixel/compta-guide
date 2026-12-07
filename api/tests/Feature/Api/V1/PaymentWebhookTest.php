@@ -5,6 +5,7 @@ namespace Tests\Feature\Api\V1;
 use App\Models\Payment;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Http;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
 
@@ -287,5 +288,41 @@ class PaymentWebhookTest extends TestCase
         $student->refresh();
         $this->assertSame('free', $student->plan);
         $this->assertNull($student->premium_until);
+    }
+
+    public function test_verify_endpoint_automatically_activates_pass_when_provider_confirms_payment(): void
+    {
+        putenv('FEDAPAY_SECRET_KEY=sk_live_fake_verify_key');
+        $_ENV['FEDAPAY_SECRET_KEY'] = 'sk_live_fake_verify_key';
+        $_SERVER['FEDAPAY_SECRET_KEY'] = 'sk_live_fake_verify_key';
+
+        Http::fake([
+            'api.fedapay.com/v1/transactions/990011' => Http::response([
+                'v1/transaction' => ['id' => 990011, 'status' => 'approved'],
+            ], 200),
+        ]);
+
+        $student = User::factory()->create(['plan' => 'free', 'premium_until' => null]);
+        $payment = Payment::create([
+            'user_id' => $student->id,
+            'provider' => 'fedapay',
+            'transaction_ref' => 'CG-AUTOVERIFY01',
+            'plan_code' => 'exam_pass_30d',
+            'amount_xof' => 1000,
+            'duration_days' => 30,
+            'status' => Payment::STATUS_PENDING,
+            'metadata' => ['provider_tx_id' => '990011'],
+        ]);
+
+        Sanctum::actingAs($student);
+
+        $this->postJson("/api/v1/payments/{$payment->id}/verify")
+            ->assertOk()
+            ->assertJsonPath('data.approved', true)
+            ->assertJsonPath('data.plan', 'premium');
+
+        $student->refresh();
+        $this->assertSame('premium', $student->plan);
+        $this->assertNotNull($student->premium_until);
     }
 }
