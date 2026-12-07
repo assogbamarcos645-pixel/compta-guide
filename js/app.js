@@ -5746,11 +5746,19 @@
             return;
           }
           resBox.hidden = false;
+          const payBtnHtml = r.data.checkout_url
+            ? `<div style="margin-top:10px"><a class="btn btn-primary btn-sm" href="${esc(r.data.checkout_url)}" target="_blank" rel="noopener noreferrer">Payer maintenant sur FedaPay (MTN MoMo / Moov Money)</a></div>`
+            : "";
+          const noticeHtml = r.data.provider_notice
+            ? `<div style="margin-top:6px;font-size:12.5px;color:var(--warn, var(--gold))">${esc(r.data.provider_notice)}</div>`
+            : "";
           resBox.innerHTML = `
             <div class="callout" style="margin:0">
               <strong>Transaction initialisée (${esc(r.data.provider.toUpperCase())})</strong><br>
-              Référence : <code>${esc(r.data.transaction_ref)}</code> · Montant : <strong>${Number(r.data.amount_xof).toLocaleString("fr-FR")} F CFA</strong> · Statut : <strong>${esc(r.data.status)}</strong>.<br>
-              <small style="color:var(--muted)">Dès confirmation par webhook sécurisé Mobile Money, votre Pass Examen est activé automatiquement.</small>
+              Référence : <code>${esc(r.data.transaction_ref)}</code> · Montant : <strong>${Number(r.data.amount_xof).toLocaleString("fr-FR")} F CFA</strong> · Statut : <strong>${esc(r.data.status)}</strong>.
+              ${payBtnHtml}
+              ${noticeHtml}
+              <div style="margin-top:6px"><small style="color:var(--muted)">Dès confirmation par webhook sécurisé Mobile Money, votre Pass Examen est activé automatiquement.</small></div>
             </div>`;
           toast("Demande de paiement Mobile Money enregistrée !");
           setTimeout(() => renderPassExamenBox(), 1800);

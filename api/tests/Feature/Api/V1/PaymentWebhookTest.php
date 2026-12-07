@@ -114,4 +114,55 @@ class PaymentWebhookTest extends TestCase
             ->assertJsonPath('data.plan', 'premium')
             ->assertJsonCount(1, 'data.payments');
     }
+
+    public function test_official_fedapay_signature_header_and_entity_payload_activates_premium(): void
+    {
+        $secret = 'wh_live_test_secret_fedapay_2026';
+        putenv("FEDAPAY_WEBHOOK_SECRET={$secret}");
+        $_ENV['FEDAPAY_WEBHOOK_SECRET'] = $secret;
+        $_SERVER['FEDAPAY_WEBHOOK_SECRET'] = $secret;
+
+        $student = User::factory()->create(['plan' => 'free', 'premium_until' => null]);
+        Sanctum::actingAs($student);
+
+        $checkout = $this->postJson('/api/v1/payments/checkout', [
+            'plan_code' => 'semester_pass_120d',
+            'provider' => 'fedapay',
+        ])->assertCreated();
+
+        $ref = $checkout->json('data.transaction_ref');
+
+        $fedaPayload = json_encode([
+            'name' => 'transaction.approved',
+            'entity' => [
+                'id' => 987654,
+                'status' => 'approved',
+                'custom_metadata' => [
+                    'transaction_ref' => $ref,
+                ],
+            ],
+        ], JSON_THROW_ON_ERROR);
+
+        $ts = '1765115000';
+        $sig = hash_hmac('sha256', "{$ts}.{$fedaPayload}", $secret);
+
+        $this->call(
+            'POST',
+            '/api/v1/webhooks/payments/fedapay',
+            [],
+            [],
+            [],
+            [
+                'CONTENT_TYPE' => 'application/json',
+                'HTTP_ACCEPT' => 'application/json',
+                'HTTP_X_FEDAPAY_SIGNATURE' => "t={$ts},s={$sig}",
+            ],
+            $fedaPayload,
+        )->assertOk()
+            ->assertJsonPath('data.status', Payment::STATUS_APPROVED);
+
+        $student->refresh();
+        $this->assertSame('premium', $student->plan);
+        $this->assertNotNull($student->premium_until);
+    }
 }
