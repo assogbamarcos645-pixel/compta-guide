@@ -253,6 +253,10 @@ body::before {
   z-index: 1;
 }
 
+#app {
+  min-height: 75vh;
+}
+
 img, svg { display: block; }
 a { color: inherit; }
 button { font: inherit; color: inherit; cursor: pointer; }

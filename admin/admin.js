@@ -586,14 +586,11 @@
         </div>
       </div>`;
 
-    // Charger niveaux & catégories depuis l'API
-    const [lvlRes, catRes] = await Promise.all([
-      apiRequest("/levels", { auth: false }),
-      apiRequest("/categories", { auth: false })
-    ]);
+    // Charger niveaux & catégories depuis le cache partagé loadTaxonomy()
+    const tax = await loadTaxonomy();
     if (!root.isConnected) return;
-    levels = (lvlRes.ok && Array.isArray(lvlRes.data)) ? lvlRes.data : [];
-    categories = (catRes.ok && Array.isArray(catRes.data)) ? catRes.data : [];
+    levels = tax.levels;
+    categories = tax.categories;
 
     const fLevel = $("#fLevel", root);
     const fCategory = $("#fCategory", root);

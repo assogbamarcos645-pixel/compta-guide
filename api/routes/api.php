@@ -27,14 +27,14 @@ Route::prefix('v1')->group(function (): void {
     // Santé de l'API (public)
     Route::get('/health', HealthController::class)->name('api.v1.health');
 
-    // Référentiels publics (niveaux & catégories)
+    // Référentiels publics (niveaux & catégories — cache HTTP court)
     Route::get('/levels', static fn (): JsonResponse => response()->json([
         'data' => Level::query()->published()->orderBy('position')->get(['id', 'code', 'slug', 'short_name', 'name', 'position']),
-    ]))->name('api.v1.levels.index');
+    ])->header('Cache-Control', 'public, max-age=60, stale-while-revalidate=300'))->name('api.v1.levels.index');
 
     Route::get('/categories', static fn (): JsonResponse => response()->json([
         'data' => Category::query()->published()->orderBy('position')->get(['id', 'slug', 'name', 'position']),
-    ]))->name('api.v1.categories.index');
+    ])->header('Cache-Control', 'public, max-age=60, stale-while-revalidate=300'))->name('api.v1.categories.index');
 
     // Lecture publique des contenus publiés
     Route::get('/levels/{level}/bundle', LevelBundleController::class)->name('api.v1.levels.bundle');

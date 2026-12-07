@@ -43,6 +43,7 @@ class LevelBundleController extends Controller
                 ],
                 'generated_at' => now()->toIso8601String(),
             ],
-        ])->header('X-API-Version', 'v1');
+        ])->header('X-API-Version', 'v1')
+            ->header('Cache-Control', 'public, max-age=60, stale-while-revalidate=300');
     }
 }

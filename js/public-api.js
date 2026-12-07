@@ -241,15 +241,21 @@
     return { ok: false, source: "local", data: [], meta: null };
   }
 
+  let categoriesMemCache = null;
   async function fetchCategories() {
     if (!isEnabled()) return { ok: false, data: [] };
+    if (Array.isArray(categoriesMemCache)) return { ok: true, data: categoriesMemCache };
     const res = await httpGet("/categories");
     if (res.ok && Array.isArray(res.data)) {
+      categoriesMemCache = res.data;
       writeCache("categories", res.data);
       return { ok: true, data: res.data };
     }
     const cached = readCache("categories");
-    if (Array.isArray(cached)) return { ok: true, data: cached };
+    if (Array.isArray(cached)) {
+      categoriesMemCache = cached;
+      return { ok: true, data: cached };
+    }
     return { ok: false, data: [] };
   }
 
