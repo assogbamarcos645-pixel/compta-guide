@@ -9,6 +9,7 @@ use App\Models\Chapter;
 use App\Models\Course;
 use App\Services\ActivityLogger;
 use App\Services\HtmlSanitizer;
+use App\Support\ContentQuery;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
@@ -26,37 +27,38 @@ class ChapterController extends Controller
     {
         $query = Chapter::query();
 
-        if ($request->filled('level_id')) {
-            $query->forLevel((string) $request->string('level_id'));
-        }
+        $isAdminRoute = $request->is('api/v1/admin/*');
+
+        ContentQuery::applyLevelCode($query, $request);
 
         if ($request->filled('course_id')) {
             $query->where('course_id', (string) $request->string('course_id'));
         }
 
-        if (! $request->is('api/v1/admin/*') || ! $request->boolean('include_drafts', true)) {
-            $query->published();
-        } elseif ($request->filled('status')) {
-            $query->where('status', (string) $request->string('status'));
+        if ($request->filled('category_id')) {
+            $catId = trim((string) $request->string('category_id'));
+            $query->whereHas('course', static fn ($q) => $q->where('category_id', $catId));
         }
 
-        if ($request->filled('q')) {
-            $search = '%'.trim((string) $request->string('q')).'%';
+        if ($request->filled('category')) {
+            $catSlug = trim((string) $request->string('category'));
+            $query->whereHas('course.category', static fn ($q) => $q->where('slug', $catSlug));
+        }
+
+        ContentQuery::applyVisibility($query, $request, $isAdminRoute, true);
+
+        if (($term = ContentQuery::searchTerm($request)) !== null) {
+            $search = '%'.$term.'%';
             $query->where(static function ($q) use ($search): void {
                 $q->where('title', 'like', $search)->orWhere('summary', 'like', $search);
             });
         }
 
-        $sort = in_array((string) $request->string('sort'), self::ALLOWED_SORTS, true)
-            ? (string) $request->string('sort')
-            : 'position';
-        $dir = strtolower((string) $request->string('dir', 'asc')) === 'desc' ? 'desc' : 'asc';
+        ContentQuery::applySort($query, $request, self::ALLOWED_SORTS, 'position', 'asc', 'created_at', 'asc');
 
-        $query->orderBy($sort, $dir)->orderBy('created_at');
+        $perPage = ContentQuery::perPage($request, 20);
 
-        $perPage = min(100, max(1, (int) $request->integer('per_page', 50)));
-
-        return ChapterResource::collection($query->paginate($perPage));
+        return ChapterResource::collection($query->paginate($perPage)->withQueryString());
     }
 
     public function show(Request $request, Chapter $chapter): ChapterResource

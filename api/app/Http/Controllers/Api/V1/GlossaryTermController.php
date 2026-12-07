@@ -7,6 +7,7 @@ use App\Http\Requests\Api\V1\GlossaryTermRequest;
 use App\Http\Resources\Api\V1\GlossaryTermResource;
 use App\Models\GlossaryTerm;
 use App\Services\ActivityLogger;
+use App\Support\ContentQuery;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
@@ -14,6 +15,8 @@ use Illuminate\Support\Str;
 
 class GlossaryTermController extends Controller
 {
+    private const ALLOWED_SORTS = ['term', 'created_at', 'updated_at', 'account_ref'];
+
     public function __construct(
         private readonly ActivityLogger $activityLogger,
     ) {}
@@ -24,24 +27,9 @@ class GlossaryTermController extends Controller
 
         $query = GlossaryTerm::query()->with(['category']);
 
-        if (! $isAdmin || ! $request->boolean('include_drafts', true)) {
-            $query->published();
-        } elseif ($request->filled('status')) {
-            $query->where('status', (string) $request->string('status'));
-        }
-
-        if ($request->filled('level_id')) {
-            $query->forLevel((string) $request->string('level_id'));
-        }
-
-        if ($request->filled('category_id')) {
-            $query->where('category_id', (string) $request->string('category_id'));
-        }
-
-        if ($request->filled('category')) {
-            $catSlug = (string) $request->string('category');
-            $query->whereHas('category', static fn ($q) => $q->where('slug', $catSlug));
-        }
+        ContentQuery::applyVisibility($query, $request, $isAdmin, true);
+        ContentQuery::applyLevelCode($query, $request);
+        ContentQuery::applyCategory($query, $request);
 
         if ($request->filled('letter')) {
             $letter = mb_substr(trim((string) $request->string('letter')), 0, 1);
@@ -50,8 +38,8 @@ class GlossaryTermController extends Controller
             }
         }
 
-        if ($request->filled('q')) {
-            $search = '%'.trim((string) $request->string('q')).'%';
+        if (($term = ContentQuery::searchTerm($request)) !== null) {
+            $search = '%'.$term.'%';
             $query->where(static function ($q) use ($search): void {
                 $q->where('term', 'like', $search)
                     ->orWhere('definition', 'like', $search)
@@ -60,12 +48,11 @@ class GlossaryTermController extends Controller
             });
         }
 
-        $dir = strtolower((string) $request->string('dir', 'asc')) === 'desc' ? 'desc' : 'asc';
-        $query->orderBy('term', $dir);
+        ContentQuery::applySort($query, $request, self::ALLOWED_SORTS, 'term', 'asc', 'term', 'asc');
 
-        $perPage = min(100, max(1, (int) $request->integer('per_page', 50)));
+        $perPage = ContentQuery::perPage($request, 25);
 
-        return GlossaryTermResource::collection($query->paginate($perPage));
+        return GlossaryTermResource::collection($query->paginate($perPage)->withQueryString());
     }
 
     public function show(Request $request, GlossaryTerm $glossaryTerm): GlossaryTermResource

@@ -185,16 +185,72 @@
   }
 
   async function fetchFiches(levelId) {
-    if (!isEnabled()) return { ok: false, source: "local", data: [] };
-    const cacheKey = "fiches-" + levelId;
-    const res = await httpGet(`/fiches?level=${encodeURIComponent(levelId)}&per_page=50`);
+    const res = await fetchFichesPage({ level: levelId, perPage: 12, page: 1 });
+    return { ok: res.ok, source: res.source, data: res.data, meta: res.meta };
+  }
+
+  async function fetchFichesPage({ level = "", category = "", q = "", sort = "position", dir = "asc", page = 1, perPage = 8 } = {}) {
+    if (!isEnabled()) return { ok: false, source: "local", data: [], meta: null };
+    const sp = new URLSearchParams({
+      page: String(Math.max(1, Number(page) || 1)),
+      per_page: String(Math.min(50, Math.max(1, Number(perPage) || 8))),
+      sort: sort || "position",
+      dir: dir === "desc" ? "desc" : "asc"
+    });
+    if (level) sp.set("level", level);
+    if (category) sp.set("category", category);
+    if (q && q.trim()) sp.set("q", q.trim());
+
+    const cacheKey = "fiches-" + sp.toString();
+    const res = await httpGet(`/fiches?${sp.toString()}`);
     if (res.ok && Array.isArray(res.data)) {
-      writeCache(cacheKey, res.data);
-      return { ok: true, source: "laravel", data: res.data };
+      writeCache(cacheKey, { data: res.data, meta: res.meta || null });
+      return { ok: true, source: "laravel", data: res.data, meta: res.meta || null };
     }
     const cached = readCache(cacheKey);
-    if (Array.isArray(cached)) return { ok: true, source: "cache", data: cached };
-    return { ok: false, source: "local", data: [] };
+    if (cached && Array.isArray(cached.data)) {
+      return { ok: true, source: "cache", data: cached.data, meta: cached.meta || null };
+    }
+    return { ok: false, source: "local", data: [], meta: null };
+  }
+
+  async function fetchGlossaryPage({ level = "", category = "", q = "", letter = "", sort = "term", dir = "asc", page = 1, perPage = 12 } = {}) {
+    if (!isEnabled()) return { ok: false, source: "local", data: [], meta: null };
+    const sp = new URLSearchParams({
+      page: String(Math.max(1, Number(page) || 1)),
+      per_page: String(Math.min(50, Math.max(1, Number(perPage) || 12))),
+      sort: sort || "term",
+      dir: dir === "desc" ? "desc" : "asc"
+    });
+    if (level) sp.set("level", level);
+    if (category) sp.set("category", category);
+    if (letter) sp.set("letter", letter);
+    if (q && q.trim()) sp.set("q", q.trim());
+
+    const cacheKey = "glossary-" + sp.toString();
+    const res = await httpGet(`/glossary?${sp.toString()}`);
+    if (res.ok && Array.isArray(res.data)) {
+      const mapped = res.data.map(mapGlossary);
+      writeCache(cacheKey, { data: mapped, meta: res.meta || null });
+      return { ok: true, source: "laravel", data: mapped, meta: res.meta || null };
+    }
+    const cached = readCache(cacheKey);
+    if (cached && Array.isArray(cached.data)) {
+      return { ok: true, source: "cache", data: cached.data, meta: cached.meta || null };
+    }
+    return { ok: false, source: "local", data: [], meta: null };
+  }
+
+  async function fetchCategories() {
+    if (!isEnabled()) return { ok: false, data: [] };
+    const res = await httpGet("/categories");
+    if (res.ok && Array.isArray(res.data)) {
+      writeCache("categories", res.data);
+      return { ok: true, data: res.data };
+    }
+    const cached = readCache("categories");
+    if (Array.isArray(cached)) return { ok: true, data: cached };
+    return { ok: false, data: [] };
   }
 
   async function health() {
@@ -207,6 +263,9 @@
     isEnabled,
     fetchLevelBundle,
     fetchFiches,
+    fetchFichesPage,
+    fetchGlossaryPage,
+    fetchCategories,
     health
   };
 })();

@@ -321,6 +321,28 @@
   const num = (v) => { const x = parseFloat(String(v).replace(/\s/g, "").replace(",", ".")); return isFinite(x) ? x : 0; };
   const norm = (s) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const debounce = (fn, delay = 250) => {
+    let t = null;
+    return (...args) => { clearTimeout(t); t = setTimeout(() => fn(...args), delay); };
+  };
+  const readPublicParams = () => {
+    const raw = location.hash || "";
+    const idx = raw.indexOf("?");
+    return new URLSearchParams(idx >= 0 ? raw.slice(idx + 1) : "");
+  };
+  const writePublicParams = (routePath, values, defaults = {}) => {
+    const sp = new URLSearchParams();
+    Object.entries(values || {}).forEach(([k, v]) => {
+      const str = v === undefined || v === null ? "" : String(v).trim();
+      const def = defaults[k] === undefined || defaults[k] === null ? "" : String(defaults[k]);
+      if (str !== "" && str !== def) sp.set(k, str);
+    });
+    const qs = sp.toString();
+    const nextHash = `#/${routePath}${qs ? "?" + qs : ""}`;
+    if (location.hash !== nextHash) {
+      try { history.replaceState(null, "", nextHash); } catch (e) {}
+    }
+  };
   const shuffle = (a) => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
   const chapterIndex = (id) => C.chapters.findIndex((c) => c.id === id);
 
@@ -2793,6 +2815,13 @@
 
     const exs = C.exercises || [];
     const doneCount = exs.filter(e => state.exDone.has(e.id)).length;
+    const hp = readPublicParams();
+    let q = hp.get("q") || "";
+    let typeFilter = hp.get("type") || "";
+    let etatFilter = hp.get("etat") || "";
+    let sortBy = hp.get("sort") || "position";
+    let page = Math.max(1, Number(hp.get("page")) || 1);
+    const PER_PAGE = 6;
 
     app.innerHTML = `
       <div class="wrap">
@@ -2805,28 +2834,108 @@
           </div>
         </div>
 
-        <div class="ex-grid fade-in">
-          ${exs.map((e, idx) => {
-            const isDone = state.exDone.has(e.id);
-            const chObj = C.chapters.find(c => c.id === e.ch);
-            return `
-              <a class="ex-card" href="#/exercices/${e.id}">
-                <div>
-                  <div class="ex-meta" style="margin-bottom:10px">
-                    <span class="ex-badge ${isDone ? 'done' : ''}">${isDone ? icon('check', 'ic-sm') + ' Validé' : 'Niveau ' + e.level}</span>
-                    <span style="color:var(--muted)">${e.source || 'Cours'}</span>
-                  </div>
-                  <h3>${esc(e.title)}</h3>
-                  <p style="margin-top:8px">${chObj ? esc(chObj.title) : ''}</p>
-                </div>
-                <div style="display:flex;justify-content:space-between;align-items:center;margin-top:14px">
-                  <span style="font-size:13px;color:var(--brand);font-weight:600">Type : ${e.type.toUpperCase()}</span>
-                  <span class="btn btn-outline btn-sm">${isDone ? 'Refaire' : 'Résoudre'}</span>
-                </div>
-              </a>`;
-          }).join('')}
+        <div class="filter-bar fade-in" style="margin-bottom:20px;display:grid;grid-template-columns:repeat(auto-fit, minmax(170px, 1fr));gap:10px;align-items:center">
+          <input class="input" id="exSearch" type="search" value="${esc(q)}" placeholder="Rechercher un exercice..." aria-label="Rechercher un exercice" />
+          <select class="input" id="exType" aria-label="Filtrer par type">
+            <option value="" ${typeFilter === "" ? "selected" : ""}>Tous les types</option>
+            <option value="journal" ${typeFilter === "journal" ? "selected" : ""}>Journal</option>
+            <option value="facture" ${typeFilter === "facture" ? "selected" : ""}>Facture</option>
+            <option value="compte" ${typeFilter === "compte" ? "selected" : ""}>Compte en T</option>
+            <option value="bilan" ${typeFilter === "bilan" ? "selected" : ""}>Bilan</option>
+          </select>
+          <select class="input" id="exEtat" aria-label="Filtrer par statut">
+            <option value="" ${etatFilter === "" ? "selected" : ""}>Tous les états</option>
+            <option value="todo" ${etatFilter === "todo" ? "selected" : ""}>À faire</option>
+            <option value="done" ${etatFilter === "done" ? "selected" : ""}>Validés</option>
+          </select>
+          <select class="input" id="exSort" aria-label="Trier les exercices">
+            <option value="position" ${sortBy === "position" ? "selected" : ""}>Ordre du programme</option>
+            <option value="title" ${sortBy === "title" ? "selected" : ""}>Titre (A-Z)</option>
+          </select>
         </div>
+
+        <div id="exResultsMeta" style="font-size:13px;color:var(--muted);margin-bottom:12px"></div>
+        <div class="ex-grid fade-in" id="exGrid"></div>
+        <div id="exPager" style="display:flex;justify-content:center;align-items:center;gap:12px;margin-top:22px;flex-wrap:wrap"></div>
       </div>`;
+
+    const drawEx = () => {
+      writePublicParams("exercices", { q, type: typeFilter, etat: etatFilter, sort: sortBy, page }, { sort: "position", page: 1 });
+      const nq = norm(q);
+      let list = exs.filter((e) => {
+        if (typeFilter && e.type !== typeFilter) return false;
+        const isDone = state.exDone.has(e.id);
+        if (etatFilter === "done" && !isDone) return false;
+        if (etatFilter === "todo" && isDone) return false;
+        if (nq) {
+          const chObj = C.chapters.find(c => c.id === e.ch);
+          const hay = norm(`${e.title} ${e.source || ""} ${e.type || ""} ${chObj ? chObj.title : ""}`);
+          if (!hay.includes(nq)) return false;
+        }
+        return true;
+      });
+
+      if (sortBy === "title") {
+        list = list.slice().sort((a, b) => a.title.localeCompare(b.title, "fr"));
+      }
+
+      const totalPages = Math.max(1, Math.ceil(list.length / PER_PAGE));
+      if (page > totalPages) page = totalPages;
+      const slice = list.slice((page - 1) * PER_PAGE, page * PER_PAGE);
+
+      const metaEl = $("#exResultsMeta");
+      if (metaEl) metaEl.textContent = `${list.length} exercice${list.length > 1 ? "s" : ""} trouvé${list.length > 1 ? "s" : ""}`;
+
+      const grid = $("#exGrid");
+      if (!slice.length) {
+        grid.innerHTML = `<div class="panel" style="grid-column:1/-1;text-align:center;padding:28px"><p style="margin:0 0 12px;color:var(--muted)">Aucun exercice ne correspond à vos critères.</p><button class="btn btn-outline btn-sm" id="exResetFilters" type="button">Réinitialiser les filtres</button></div>`;
+        const rst = $("#exResetFilters");
+        if (rst) rst.addEventListener("click", () => {
+          q = ""; typeFilter = ""; etatFilter = ""; sortBy = "position"; page = 1;
+          $("#exSearch").value = ""; $("#exType").value = ""; $("#exEtat").value = ""; $("#exSort").value = "position";
+          drawEx();
+        });
+      } else {
+        grid.innerHTML = slice.map((e) => {
+          const isDone = state.exDone.has(e.id);
+          const chObj = C.chapters.find(c => c.id === e.ch);
+          return `
+            <a class="ex-card" href="#/exercices/${e.id}">
+              <div>
+                <div class="ex-meta" style="margin-bottom:10px">
+                  <span class="ex-badge ${isDone ? 'done' : ''}">${isDone ? icon('check', 'ic-sm') + ' Validé' : 'Niveau ' + e.level}</span>
+                  <span style="color:var(--muted)">${e.source || 'Cours'}</span>
+                </div>
+                <h3>${esc(e.title)}</h3>
+                <p style="margin-top:8px">${chObj ? esc(chObj.title) : ''}</p>
+              </div>
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-top:14px">
+                <span style="font-size:13px;color:var(--brand);font-weight:600">Type : ${e.type.toUpperCase()}</span>
+                <span class="btn btn-outline btn-sm">${isDone ? 'Refaire' : 'Résoudre'}</span>
+              </div>
+            </a>`;
+        }).join('');
+      }
+
+      const pager = $("#exPager");
+      if (totalPages > 1) {
+        pager.innerHTML = `
+          <button class="btn btn-outline btn-sm" id="exPrev" type="button" ${page <= 1 ? "disabled" : ""}>Précédent</button>
+          <span style="font-size:13px;color:var(--muted)">Page ${page} / ${totalPages}</span>
+          <button class="btn btn-outline btn-sm" id="exNext" type="button" ${page >= totalPages ? "disabled" : ""}>Suivant</button>`;
+        $("#exPrev").addEventListener("click", () => { if (page > 1) { page--; drawEx(); } });
+        $("#exNext").addEventListener("click", () => { if (page < totalPages) { page++; drawEx(); } });
+      } else {
+        pager.innerHTML = "";
+      }
+    };
+
+    const debouncedEx = debounce(() => { page = 1; drawEx(); }, 250);
+    $("#exSearch").addEventListener("input", (e) => { q = e.target.value.trim(); debouncedEx(); });
+    $("#exType").addEventListener("change", (e) => { typeFilter = e.target.value; page = 1; drawEx(); });
+    $("#exEtat").addEventListener("change", (e) => { etatFilter = e.target.value; page = 1; drawEx(); });
+    $("#exSort").addEventListener("change", (e) => { sortBy = e.target.value; page = 1; drawEx(); });
+    drawEx();
   }
 
   function renderSingleExercise(exId) {
@@ -3057,6 +3166,13 @@
      FICHES MÉMO & RÉSUMÉS IMPRIMABLES
      ============================================================ */
   function viewFichesSummary() {
+    const hp = readPublicParams();
+    let q = hp.get("q") || "";
+    let catSlug = hp.get("category") || "";
+    let sortBy = hp.get("sort") || "position";
+    let page = Math.max(1, Number(hp.get("page")) || 1);
+    const apiEnabled = !!(window.PUBLIC_API && window.PUBLIC_API.isEnabled());
+
     app.innerHTML = `
       <div class="wrap">
         <div class="page-head fade-in">
@@ -3079,64 +3195,125 @@
           </div>
         </div>
 
+        <div class="filter-bar fade-in" style="margin-bottom:20px;display:grid;grid-template-columns:repeat(auto-fit, minmax(180px, 1fr));gap:10px;align-items:center">
+          <input class="input" id="fichesSearch" type="search" value="${esc(q)}" placeholder="Rechercher une fiche ou notion..." aria-label="Rechercher une fiche" />
+          ${apiEnabled ? `<select class="input" id="fichesCat" aria-label="Filtrer par catégorie"><option value="">Toutes les catégories</option></select>` : ""}
+          <select class="input" id="fichesSort" aria-label="Trier les fiches">
+            <option value="position" ${sortBy === "position" ? "selected" : ""}>Ordre du programme</option>
+            <option value="title" ${sortBy === "title" ? "selected" : ""}>Titre (A-Z)</option>
+          </select>
+        </div>
+
         <div id="apiFichesSection" class="fade-in" style="margin-bottom:24px" hidden></div>
 
-        <div class="recap-grid fade-in">
-          ${C.chapters.map((ch, idx) => `
-            <div class="recap-card">
-              <h3>${String(idx + 1).padStart(2, '0')}. ${esc(ch.title)}</h3>
-              <ul>
-                ${(ch.recap || []).map(r => `<li>${r}</li>`).join('')}
-              </ul>
-            </div>`).join('')}
-        </div>
+        <div class="recap-grid fade-in" id="localRecapGrid"></div>
       </div>`;
 
     const btnAntiseche = $("#btn-antiseche-a4");
     if (btnAntiseche) btnAntiseche.addEventListener("click", generateAntisecheA4);
 
-    if (window.PUBLIC_API && window.PUBLIC_API.isEnabled()) {
-      const box = $("#apiFichesSection");
-      if (box) {
-        box.hidden = false;
-        box.innerHTML = `<div class="recap-card"><p style="margin:0;color:var(--muted)">Chargement des fiches pédagogiques publiées...</p></div>`;
-        const lvlAtCall = currentLevelId;
-        window.PUBLIC_API.fetchFiches(lvlAtCall).then((res) => {
-          if (!box.isConnected || lvlAtCall !== currentLevelId) return;
-          if (!res.ok) {
-            box.innerHTML = `<div class="recap-card"><p style="margin:0;color:var(--muted)">Fiches en ligne temporairement indisponibles. Les fiches locales restent accessibles ci-dessous.</p></div>`;
-            return;
-          }
-          const items = Array.isArray(res.data) ? res.data : [];
-          if (!items.length) {
-            box.hidden = true;
-            return;
-          }
-          box.innerHTML = `
-            <div style="margin-bottom:12px">
-              <span class="eyebrow">Fiches publiées (API)</span>
-              <h2 style="margin:4px 0 0;font-size:20px">Ressources complémentaires téléchargeables</h2>
-            </div>
-            <div class="recap-grid">
-              ${items.map((f) => {
-                const mediaList = Array.isArray(f.media) ? f.media.filter((m) => m && m.url) : [];
-                const pdfLinks = mediaList.map((m) => `<a class="btn btn-outline" href="${esc(m.url)}" target="_blank" rel="noopener noreferrer" style="margin-top:10px;display:inline-flex;align-items:center;gap:6px">Télécharger : ${esc(m.original_name || "Document PDF")}</a>`).join(" ");
-                const pts = Array.isArray(f.key_points) && f.key_points.length
-                  ? `<ul>${f.key_points.map((p) => `<li>${esc(p)}</li>`).join("")}</ul>`
-                  : "";
-                return `
-                  <div class="recap-card">
-                    ${f.category && f.category.name ? `<span class="eyebrow">${esc(f.category.name)}</span>` : ""}
-                    <h3>${esc(f.title)}</h3>
-                    ${f.description ? `<p style="color:var(--ink-2);font-size:14px">${esc(f.description)}</p>` : ""}
-                    ${pts}
-                    ${pdfLinks ? `<div>${pdfLinks}</div>` : ""}
-                  </div>`;
-              }).join("")}
-            </div>`;
-        });
+    const drawLocalRecaps = () => {
+      const grid = $("#localRecapGrid");
+      if (!grid) return;
+      const nq = norm(q);
+      let list = C.chapters.map((ch, idx) => ({ ch, idx }));
+      if (nq) {
+        list = list.filter(({ ch }) => norm(`${ch.title} ${(ch.recap || []).join(" ")}`).includes(nq));
       }
+      if (sortBy === "title") {
+        list = list.slice().sort((a, b) => a.ch.title.localeCompare(b.ch.title, "fr"));
+      }
+      if (!list.length) {
+        grid.innerHTML = `<div class="recap-card" style="grid-column:1/-1"><p style="margin:0;color:var(--muted)">Aucune fiche locale ne correspond à « ${esc(q)} ».</p></div>`;
+        return;
+      }
+      grid.innerHTML = list.map(({ ch, idx }) => `
+        <div class="recap-card">
+          <h3>${String(idx + 1).padStart(2, '0')}. ${esc(ch.title)}</h3>
+          <ul>
+            ${(ch.recap || []).map(r => `<li>${r}</li>`).join('')}
+          </ul>
+        </div>`).join('');
+    };
+
+    const loadApiFiches = () => {
+      if (!apiEnabled) return;
+      const box = $("#apiFichesSection");
+      if (!box) return;
+      box.hidden = false;
+      box.innerHTML = `<div class="recap-card"><p style="margin:0;color:var(--muted)">Chargement des fiches pédagogiques publiées...</p></div>`;
+      const lvlAtCall = currentLevelId;
+      window.PUBLIC_API.fetchFichesPage({ level: lvlAtCall, category: catSlug, q, sort: sortBy, dir: "asc", page, perPage: 6 }).then((res) => {
+        if (!box.isConnected || lvlAtCall !== currentLevelId) return;
+        if (!res.ok) {
+          box.innerHTML = `<div class="recap-card"><p style="margin:0;color:var(--muted)">Fiches en ligne temporairement indisponibles. Les fiches locales restent accessibles ci-dessous.</p></div>`;
+          return;
+        }
+        const items = Array.isArray(res.data) ? res.data : [];
+        const meta = res.meta || null;
+        if (!items.length) {
+          if (q || catSlug) {
+            box.innerHTML = `<div class="recap-card"><p style="margin:0;color:var(--muted)">Aucune fiche publiée ne correspond aux filtres sélectionnés.</p></div>`;
+          } else {
+            box.hidden = true;
+          }
+          return;
+        }
+        const pagerHtml = meta && meta.last_page > 1 ? `
+          <div style="display:flex;justify-content:center;align-items:center;gap:12px;margin-top:16px">
+            <button class="btn btn-outline btn-sm" id="apiFichesPrev" type="button" ${meta.current_page <= 1 ? "disabled" : ""}>Précédent</button>
+            <span style="font-size:13px;color:var(--muted)">Page ${meta.current_page} / ${meta.last_page} (${meta.total})</span>
+            <button class="btn btn-outline btn-sm" id="apiFichesNext" type="button" ${meta.current_page >= meta.last_page ? "disabled" : ""}>Suivant</button>
+          </div>` : "";
+        box.innerHTML = `
+          <div style="margin-bottom:12px">
+            <span class="eyebrow">Fiches publiées (API)</span>
+            <h2 style="margin:4px 0 0;font-size:20px">Ressources complémentaires téléchargeables</h2>
+          </div>
+          <div class="recap-grid">
+            ${items.map((f) => {
+              const mediaList = Array.isArray(f.media) ? f.media.filter((m) => m && m.url) : [];
+              const pdfLinks = mediaList.map((m) => `<a class="btn btn-outline" href="${esc(m.url)}" target="_blank" rel="noopener noreferrer" style="margin-top:10px;display:inline-flex;align-items:center;gap:6px">Télécharger : ${esc(m.original_name || "Document PDF")}</a>`).join(" ");
+              const pts = Array.isArray(f.key_points) && f.key_points.length
+                ? `<ul>${f.key_points.map((p) => `<li>${esc(p)}</li>`).join("")}</ul>`
+                : "";
+              return `
+                <div class="recap-card">
+                  ${f.category && f.category.name ? `<span class="eyebrow">${esc(f.category.name)}</span>` : ""}
+                  <h3>${esc(f.title)}</h3>
+                  ${f.description ? `<p style="color:var(--ink-2);font-size:14px">${esc(f.description)}</p>` : ""}
+                  ${pts}
+                  ${pdfLinks ? `<div>${pdfLinks}</div>` : ""}
+                </div>`;
+            }).join("")}
+          </div>${pagerHtml}`;
+        const prevB = $("#apiFichesPrev", box), nextB = $("#apiFichesNext", box);
+        if (prevB) prevB.addEventListener("click", () => { if (page > 1) { page--; refreshFiches(); } });
+        if (nextB) nextB.addEventListener("click", () => { page++; refreshFiches(); });
+      });
+    };
+
+    const refreshFiches = () => {
+      writePublicParams("fiches", { q, category: catSlug, sort: sortBy, page }, { sort: "position", page: 1 });
+      drawLocalRecaps();
+      loadApiFiches();
+    };
+
+    if (apiEnabled && window.PUBLIC_API.fetchCategories) {
+      window.PUBLIC_API.fetchCategories().then((res) => {
+        const sel = $("#fichesCat");
+        if (!sel || !sel.isConnected || !res.ok) return;
+        sel.innerHTML = `<option value="">Toutes les catégories</option>` + res.data.map((c) => `<option value="${esc(c.slug)}" ${c.slug === catSlug ? "selected" : ""}>${esc(c.name)}</option>`).join("");
+      });
     }
+
+    const debouncedFiches = debounce(() => { page = 1; refreshFiches(); }, 250);
+    $("#fichesSearch").addEventListener("input", (e) => { q = e.target.value.trim(); debouncedFiches(); });
+    $("#fichesSort").addEventListener("change", (e) => { sortBy = e.target.value; page = 1; refreshFiches(); });
+    const catSel = $("#fichesCat");
+    if (catSel) catSel.addEventListener("change", (e) => { catSlug = e.target.value; page = 1; refreshFiches(); });
+
+    refreshFiches();
   }
 
   /* ============================================================
@@ -3905,6 +4082,16 @@
      GLOSSAIRE & PIÈGES FRÉQUENTS
      ============================================================ */
   function viewGlossary() {
+    const hp = readPublicParams();
+    let q = hp.get("q") || "";
+    let letter = (hp.get("letter") || "").toUpperCase().slice(0, 1);
+    let dir = hp.get("dir") === "desc" ? "desc" : "asc";
+    let tab = hp.get("tab") === "traps" ? "traps" : "glossary";
+    let page = Math.max(1, Number(hp.get("page")) || 1);
+    const PER_PAGE = 12;
+
+    const allLetters = Array.from(new Set((C.glossary || []).map((g) => (g.term || "").trim().charAt(0).toUpperCase()).filter((c) => /[A-Z]/.test(c)))).sort();
+
     app.innerHTML = `
       <div class="wrap">
         <div class="page-head fade-in">
@@ -3913,30 +4100,29 @@
           <p>Les ${(C.glossary || []).length} définitions incontournables et les ${(C.traps || []).length} erreurs classiques à éviter absolument le jour du contrôle (${esc(C.title)}).</p>
         </div>
 
-        <div class="filter-bar fade-in" style="margin-bottom:24px;display:flex;gap:12px;flex-wrap:wrap;align-items:center">
-          <div style="position:relative;flex:1;min-width:260px">
-            <input class="input" id="glossarySearch" type="text" placeholder="Rechercher un terme, un principe, un mot-clé..." aria-label="Rechercher dans le glossaire">
-          </div>
-          <div style="display:flex;gap:8px">
-            <button class="btn btn-primary" id="tab-btn-glossary" type="button">Termes clés (${(C.glossary || []).length})</button>
-            <button class="btn btn-outline" id="tab-btn-traps" type="button">Pièges d'examen (${(C.traps || []).length})</button>
-          </div>
-        </div>
-
-        <div id="glossarySection" class="fade-in">
-          <div class="recap-grid" id="glossaryGrid">
-            ${(C.glossary || []).map(g => `
-              <div class="recap-card term-card" data-term="${esc(g.term.toLowerCase())} ${esc(g.def.toLowerCase())}">
-                <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;margin-bottom:8px">
-                  <h3 style="margin:0;color:var(--brand)">${esc(g.term)}</h3>
-                  <span class="badge-pill" style="font-size:11px;background:var(--bg-subtle);color:var(--muted);padding:2px 8px;border-radius:12px">${esc(g.badge || "SYSCOHADA")}</span>
-                </div>
-                <p style="margin:0;font-size:14px;line-height:1.6;color:var(--fg-dim)">${esc(g.def)}</p>
-              </div>`).join("")}
+        <div class="filter-bar fade-in" style="margin-bottom:18px;display:grid;grid-template-columns:repeat(auto-fit, minmax(170px, 1fr));gap:10px;align-items:center">
+          <input class="input" id="glossarySearch" type="search" value="${esc(q)}" placeholder="Rechercher un terme, compte ou mot-clé..." aria-label="Rechercher dans le glossaire">
+          <select class="input" id="glossaryLetter" aria-label="Filtrer par lettre">
+            <option value="">Toutes les lettres</option>
+            ${allLetters.map((L) => `<option value="${L}" ${letter === L ? "selected" : ""}>Lettre ${L}</option>`).join("")}
+          </select>
+          <select class="input" id="glossaryDir" aria-label="Ordre alphabétique">
+            <option value="asc" ${dir === "asc" ? "selected" : ""}>Ordre A → Z</option>
+            <option value="desc" ${dir === "desc" ? "selected" : ""}>Ordre Z → A</option>
+          </select>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <button class="btn ${tab === "glossary" ? "btn-primary" : "btn-outline"} btn-sm" id="tab-btn-glossary" type="button">Termes (${(C.glossary || []).length})</button>
+            <button class="btn ${tab === "traps" ? "btn-primary" : "btn-outline"} btn-sm" id="tab-btn-traps" type="button">Pièges (${(C.traps || []).length})</button>
           </div>
         </div>
 
-        <div id="trapsSection" class="fade-in" style="display:none">
+        <div id="glossarySection" class="fade-in" style="display:${tab === "glossary" ? "block" : "none"}">
+          <div id="glossaryMeta" style="font-size:13px;color:var(--muted);margin-bottom:12px"></div>
+          <div class="recap-grid" id="glossaryGrid"></div>
+          <div id="glossaryPager" style="display:flex;justify-content:center;align-items:center;gap:12px;margin-top:22px;flex-wrap:wrap"></div>
+        </div>
+
+        <div id="trapsSection" class="fade-in" style="display:${tab === "traps" ? "block" : "none"}">
           <div class="traps-grid" style="display:grid;grid-template-columns:repeat(auto-fit, minmax(min(100%, 290px), 1fr));gap:16px">
             ${(C.traps || []).map((t, idx) => `
               <div class="panel trap-card" style="border-left:4px solid var(--bad);padding:20px;background:var(--card-bg)">
@@ -3959,35 +4145,90 @@
       </div>`;
 
     const gSearch = $("#glossarySearch");
+    const gLetter = $("#glossaryLetter");
+    const gDir = $("#glossaryDir");
     const gGrid = $("#glossaryGrid");
+    const gMeta = $("#glossaryMeta");
+    const gPager = $("#glossaryPager");
     const gSec = $("#glossarySection");
     const tSec = $("#trapsSection");
     const btnG = $("#tab-btn-glossary");
     const btnT = $("#tab-btn-traps");
 
+    const drawGlossary = () => {
+      writePublicParams("glossaire", { q, letter, dir, tab, page }, { dir: "asc", tab: "glossary", page: 1 });
+      const nq = norm(q);
+      let list = (C.glossary || []).filter((g) => {
+        if (letter && norm(g.term || "").charAt(0).toUpperCase() !== letter) return false;
+        if (nq && !norm(`${g.term} ${g.def} ${g.account || ""} ${g.example || ""}`).includes(nq)) return false;
+        return true;
+      });
+      list = list.slice().sort((a, b) => {
+        const cmp = (a.term || "").localeCompare(b.term || "", "fr");
+        return dir === "desc" ? -cmp : cmp;
+      });
+
+      const totalPages = Math.max(1, Math.ceil(list.length / PER_PAGE));
+      if (page > totalPages) page = totalPages;
+      const slice = list.slice((page - 1) * PER_PAGE, page * PER_PAGE);
+
+      if (gMeta) gMeta.textContent = `${list.length} terme${list.length > 1 ? "s" : ""} affiché${list.length > 1 ? "s" : ""}`;
+      if (!slice.length) {
+        gGrid.innerHTML = `<div class="recap-card" style="grid-column:1/-1;text-align:center"><p style="margin:0 0 10px;color:var(--muted)">Aucun terme ne correspond à votre recherche.</p><button class="btn btn-outline btn-sm" id="glReset" type="button">Réinitialiser</button></div>`;
+        const rst = $("#glReset");
+        if (rst) rst.addEventListener("click", () => {
+          q = ""; letter = ""; dir = "asc"; page = 1;
+          gSearch.value = ""; gLetter.value = ""; gDir.value = "asc";
+          drawGlossary();
+        });
+      } else {
+        gGrid.innerHTML = slice.map((g) => `
+          <div class="recap-card term-card">
+            <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;margin-bottom:8px">
+              <h3 style="margin:0;color:var(--brand)">${esc(g.term)}</h3>
+              <span class="badge-pill" style="font-size:11px;background:var(--bg-subtle);color:var(--muted);padding:2px 8px;border-radius:12px">${esc(g.account ? "Compte " + g.account : (g.badge || "SYSCOHADA"))}</span>
+            </div>
+            <p style="margin:0;font-size:14px;line-height:1.6;color:var(--fg-dim)">${esc(g.def)}</p>
+            ${g.example ? `<p style="margin:8px 0 0;font-size:13px;color:var(--muted)"><strong>Exemple :</strong> ${esc(g.example)}</p>` : ""}
+          </div>`).join("");
+      }
+
+      if (totalPages > 1) {
+        gPager.innerHTML = `
+          <button class="btn btn-outline btn-sm" id="glPrev" type="button" ${page <= 1 ? "disabled" : ""}>Précédent</button>
+          <span style="font-size:13px;color:var(--muted)">Page ${page} / ${totalPages}</span>
+          <button class="btn btn-outline btn-sm" id="glNext" type="button" ${page >= totalPages ? "disabled" : ""}>Suivant</button>`;
+        $("#glPrev").addEventListener("click", () => { if (page > 1) { page--; drawGlossary(); } });
+        $("#glNext").addEventListener("click", () => { if (page < totalPages) { page++; drawGlossary(); } });
+      } else {
+        gPager.innerHTML = "";
+      }
+    };
+
     btnG.addEventListener("click", () => {
-      btnG.className = "btn btn-primary";
-      btnT.className = "btn btn-outline";
+      tab = "glossary";
+      btnG.className = "btn btn-primary btn-sm";
+      btnT.className = "btn btn-outline btn-sm";
       gSec.style.display = "block";
       tSec.style.display = "none";
+      writePublicParams("glossaire", { q, letter, dir, tab, page }, { dir: "asc", tab: "glossary", page: 1 });
     });
 
     btnT.addEventListener("click", () => {
-      btnT.className = "btn btn-primary";
-      btnG.className = "btn btn-outline";
+      tab = "traps";
+      btnT.className = "btn btn-primary btn-sm";
+      btnG.className = "btn btn-outline btn-sm";
       gSec.style.display = "none";
       tSec.style.display = "block";
+      writePublicParams("glossaire", { q, letter, dir, tab, page }, { dir: "asc", tab: "glossary", page: 1 });
     });
 
-    if (gSearch) {
-      gSearch.addEventListener("input", () => {
-        const q = gSearch.value.trim().toLowerCase();
-        $$(".term-card", gGrid).forEach(card => {
-          const match = card.getAttribute("data-term").includes(q);
-          card.style.display = match ? "block" : "none";
-        });
-      });
-    }
+    const debouncedGl = debounce(() => { page = 1; drawGlossary(); }, 250);
+    gSearch.addEventListener("input", (e) => { q = e.target.value.trim(); debouncedGl(); });
+    gLetter.addEventListener("change", (e) => { letter = e.target.value; page = 1; drawGlossary(); });
+    gDir.addEventListener("change", (e) => { dir = e.target.value; page = 1; drawGlossary(); });
+
+    drawGlossary();
   }
 
   // Ouvrir un document imprimable / PDF (Compatible 100% PC, Android et iOS)
@@ -5871,7 +6112,7 @@
 
   function render() {
     if (cleanup) { cleanup(); cleanup = null; }
-    const parts = location.hash.replace(/^#\/?/, "").split("/");
+    const parts = location.hash.replace(/^#\/?/, "").split("?")[0].split("/");
     const route = ["cours", "exercices", "outils", "quiz", "fiches", "glossaire", "dashboard", "admin"].includes(parts[0]) ? parts[0] : "home";
 
     $$(".nav a, #mobileTabbar a").forEach((a) => {
@@ -5915,7 +6156,7 @@
     if (!LEVELS_MAP[lvlId] || lvlId === currentLevelId) return;
     setLevelInternal(lvlId);
     toast(`Niveau sélectionné : ${C.short} — ${C.title}`);
-    const parts = location.hash.replace(/^#\/?/, "").split("/");
+    const parts = location.hash.replace(/^#\/?/, "").split("?")[0].split("/");
     if ((parts[0] === "cours" || parts[0] === "exercices") && parts[1]) {
       location.hash = "#/" + parts[0];
     } else {

@@ -13,6 +13,7 @@ use App\Models\Question;
 use App\Models\Quiz;
 use App\Services\ActivityLogger;
 use App\Services\QuizEvaluationService;
+use App\Support\ContentQuery;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
@@ -21,6 +22,8 @@ use Illuminate\Support\Str;
 
 class QuizController extends Controller
 {
+    private const ALLOWED_SORTS = ['created_at', 'title', 'published_at', 'duration_minutes', 'passing_score'];
+
     public function __construct(
         private readonly QuizEvaluationService $evaluator,
         private readonly ActivityLogger $activityLogger,
@@ -36,15 +39,8 @@ class QuizController extends Controller
             }
         }]);
 
-        if (! $isAdmin) {
-            $query->published();
-        } elseif ($request->filled('status')) {
-            $query->where('status', (string) $request->string('status'));
-        }
-
-        if ($request->filled('level_id')) {
-            $query->where('level_id', (string) $request->string('level_id'));
-        }
+        ContentQuery::applyVisibility($query, $request, $isAdmin);
+        ContentQuery::applyLevelRelation($query, $request);
 
         if ($request->filled('course_id')) {
             $query->where('course_id', (string) $request->string('course_id'));
@@ -54,17 +50,27 @@ class QuizController extends Controller
             $query->where('chapter_id', (string) $request->string('chapter_id'));
         }
 
-        if ($request->filled('q')) {
-            $search = '%'.trim((string) $request->string('q')).'%';
+        if ($request->filled('category_id')) {
+            $catId = trim((string) $request->string('category_id'));
+            $query->whereHas('course', static fn ($q) => $q->where('category_id', $catId));
+        }
+
+        if ($request->filled('category')) {
+            $catSlug = trim((string) $request->string('category'));
+            $query->whereHas('course.category', static fn ($q) => $q->where('slug', $catSlug));
+        }
+
+        if (($term = ContentQuery::searchTerm($request)) !== null) {
+            $search = '%'.$term.'%';
             $query->where(static function ($q) use ($search): void {
                 $q->where('title', 'like', $search)->orWhere('description', 'like', $search);
             });
         }
 
-        $query->orderBy('created_at', 'desc');
-        $perPage = min(100, max(1, (int) $request->integer('per_page', 20)));
+        ContentQuery::applySort($query, $request, self::ALLOWED_SORTS, 'created_at', 'desc');
+        $perPage = ContentQuery::perPage($request, 20);
 
-        return QuizResource::collection($query->paginate($perPage));
+        return QuizResource::collection($query->paginate($perPage)->withQueryString());
     }
 
     public function showBySlug(Request $request, string $slug): QuizResource

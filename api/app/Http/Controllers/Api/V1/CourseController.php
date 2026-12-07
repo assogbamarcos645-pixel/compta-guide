@@ -9,6 +9,7 @@ use App\Http\Resources\Api\V1\CourseResource;
 use App\Models\Course;
 use App\Services\ActivityLogger;
 use App\Services\HtmlSanitizer;
+use App\Support\ContentQuery;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
@@ -35,32 +36,12 @@ class CourseController extends Controller
                 }
             }]);
 
-        if (! $isAdminRoute) {
-            $query->published();
-        } elseif ($request->filled('status')) {
-            $query->where('status', (string) $request->string('status'));
-        }
+        ContentQuery::applyVisibility($query, $request, $isAdminRoute);
+        ContentQuery::applyLevelRelation($query, $request);
+        ContentQuery::applyCategory($query, $request);
 
-        if ($request->filled('level_id')) {
-            $query->where('level_id', (string) $request->string('level_id'));
-        }
-
-        if ($request->filled('level')) {
-            $levelCode = (string) $request->string('level');
-            $query->whereHas('level', static fn ($q) => $q->where('code', $levelCode));
-        }
-
-        if ($request->filled('category_id')) {
-            $query->where('category_id', (string) $request->string('category_id'));
-        }
-
-        if ($request->filled('category')) {
-            $catSlug = (string) $request->string('category');
-            $query->whereHas('category', static fn ($q) => $q->where('slug', $catSlug));
-        }
-
-        if ($request->filled('q')) {
-            $search = '%'.trim((string) $request->string('q')).'%';
+        if (($term = ContentQuery::searchTerm($request)) !== null) {
+            $search = '%'.$term.'%';
             $query->where(static function ($q) use ($search): void {
                 $q->where('title', 'like', $search)
                     ->orWhere('summary', 'like', $search)
@@ -68,16 +49,11 @@ class CourseController extends Controller
             });
         }
 
-        $sort = in_array((string) $request->string('sort'), self::ALLOWED_SORTS, true)
-            ? (string) $request->string('sort')
-            : 'position';
-        $dir = strtolower((string) $request->string('dir', 'asc')) === 'desc' ? 'desc' : 'asc';
+        ContentQuery::applySort($query, $request, self::ALLOWED_SORTS, 'position', 'asc');
 
-        $query->orderBy($sort, $dir)->orderBy('created_at', 'desc');
+        $perPage = ContentQuery::perPage($request, 15);
 
-        $perPage = min(100, max(1, (int) $request->integer('per_page', 15)));
-
-        return CourseResource::collection($query->paginate($perPage));
+        return CourseResource::collection($query->paginate($perPage)->withQueryString());
     }
 
     public function showBySlug(Request $request, string $slug): CourseResource

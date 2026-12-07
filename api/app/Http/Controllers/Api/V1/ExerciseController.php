@@ -8,6 +8,7 @@ use App\Http\Resources\Api\V1\ExerciseResource;
 use App\Models\Exercise;
 use App\Services\ActivityLogger;
 use App\Services\HtmlSanitizer;
+use App\Support\ContentQuery;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
@@ -28,15 +29,8 @@ class ExerciseController extends Controller
 
         $query = Exercise::query()->with(['category']);
 
-        if (! $isAdminRoute || ! $request->boolean('include_drafts', true)) {
-            $query->published();
-        } elseif ($request->filled('status')) {
-            $query->where('status', (string) $request->string('status'));
-        }
-
-        if ($request->filled('level_id')) {
-            $query->forLevel((string) $request->string('level_id'));
-        }
+        ContentQuery::applyVisibility($query, $request, $isAdminRoute, true);
+        ContentQuery::applyLevelCode($query, $request);
 
         if ($request->filled('course_id')) {
             $query->where('course_id', (string) $request->string('course_id'));
@@ -46,14 +40,7 @@ class ExerciseController extends Controller
             $query->where('chapter_id', (string) $request->string('chapter_id'));
         }
 
-        if ($request->filled('category_id')) {
-            $query->where('category_id', (string) $request->string('category_id'));
-        }
-
-        if ($request->filled('category')) {
-            $catSlug = (string) $request->string('category');
-            $query->whereHas('category', static fn ($q) => $q->where('slug', $catSlug));
-        }
+        ContentQuery::applyCategory($query, $request);
 
         if ($request->filled('type')) {
             $query->where('type', (string) $request->string('type'));
@@ -63,8 +50,8 @@ class ExerciseController extends Controller
             $query->where('difficulty', (string) $request->string('difficulty'));
         }
 
-        if ($request->filled('q')) {
-            $search = '%'.trim((string) $request->string('q')).'%';
+        if (($term = ContentQuery::searchTerm($request)) !== null) {
+            $search = '%'.$term.'%';
             $query->where(static function ($q) use ($search): void {
                 $q->where('title', 'like', $search)
                     ->orWhere('context', 'like', $search)
@@ -72,16 +59,11 @@ class ExerciseController extends Controller
             });
         }
 
-        $sort = in_array((string) $request->string('sort'), self::ALLOWED_SORTS, true)
-            ? (string) $request->string('sort')
-            : 'position';
-        $dir = strtolower((string) $request->string('dir', 'asc')) === 'desc' ? 'desc' : 'asc';
+        ContentQuery::applySort($query, $request, self::ALLOWED_SORTS, 'position', 'asc', 'created_at', 'asc');
 
-        $query->orderBy($sort, $dir)->orderBy('created_at');
+        $perPage = ContentQuery::perPage($request, 20);
 
-        $perPage = min(100, max(1, (int) $request->integer('per_page', 50)));
-
-        return ExerciseResource::collection($query->paginate($perPage));
+        return ExerciseResource::collection($query->paginate($perPage)->withQueryString());
     }
 
     public function show(Request $request, Exercise $exercise): ExerciseResource

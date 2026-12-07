@@ -266,6 +266,34 @@
       </details>`;
   }
 
+  function debounce(fn, delay = 280) {
+    let timer = null;
+    return (...args) => {
+      clearTimeout(timer);
+      timer = setTimeout(() => fn(...args), delay);
+    };
+  }
+
+  function readHashParams() {
+    const raw = location.hash || "";
+    const qIdx = raw.indexOf("?");
+    return new URLSearchParams(qIdx >= 0 ? raw.slice(qIdx + 1) : "");
+  }
+
+  function writeHashParams(screenKey, values, defaults = {}) {
+    const sp = new URLSearchParams();
+    Object.entries(values || {}).forEach(([k, v]) => {
+      const str = v === undefined || v === null ? "" : String(v).trim();
+      const def = defaults[k] === undefined || defaults[k] === null ? "" : String(defaults[k]);
+      if (str !== "" && str !== def) sp.set(k, str);
+    });
+    const qs = sp.toString();
+    const nextHash = `#/${screenKey}${qs ? "?" + qs : ""}`;
+    if (location.hash !== nextHash) {
+      try { history.replaceState(null, "", nextHash); } catch (e) {}
+    }
+  }
+
   let taxonomyCache = null;
   async function loadTaxonomy() {
     if (taxonomyCache) return taxonomyCache;
@@ -325,7 +353,7 @@
 
   function route() {
     if (!authToken || !currentUser) { showLogin(); return; }
-    const key = (location.hash.replace(/^#\/?/, "").split("/")[0]) || "dashboard";
+    const key = (location.hash.replace(/^#\/?/, "").split("?")[0].split("/")[0]) || "dashboard";
     const screenKey = SCREENS[key] ? key : "dashboard";
     const def = SCREENS[screenKey];
 
@@ -404,7 +432,14 @@
      ÉCRAN 2 : COURS (CRUD complet, aperçu, validation, filtres)
      ============================================================ */
   async function screenCourses(root) {
-    let page = 1, q = "", status = "", levelCode = "", catSlug = "", sort = "position", editing = null;
+    const hp = readHashParams();
+    let page = Math.max(1, Number(hp.get("page")) || 1);
+    let q = hp.get("q") || "";
+    let status = hp.get("status") || "";
+    let levelCode = hp.get("level") || "";
+    let catSlug = hp.get("category") || "";
+    let sort = hp.get("sort") || "position";
+    let editing = null;
     let levels = [], categories = [];
 
     root.innerHTML = `
@@ -459,10 +494,15 @@
     const fCategory = $("#fCategory", root);
     if (fLevel) {
       fLevel.innerHTML = `<option value="">Tous les niveaux</option>` + levels.map((l) => `<option value="${esc(l.code)}">${esc(l.short_name)} · ${esc(l.name)}</option>`).join("");
+      fLevel.value = levelCode;
     }
     if (fCategory) {
       fCategory.innerHTML = `<option value="">Toutes les catégories</option>` + categories.map((c) => `<option value="${esc(c.slug)}">${esc(c.name)}</option>`).join("");
+      fCategory.value = catSlug;
     }
+    $("#fSearch", root).value = q;
+    $("#fStatus", root).value = status;
+    $("#fSort", root).value = sort;
 
     const renderCoursePreviewHtml = (course) => {
       const lvlName = course.level ? `${course.level.short_name} · ${course.level.name}` : (levels.find((l) => l.id === course.level_id)?.short_name || "—");
@@ -655,6 +695,7 @@
       const box = $("#listBox", root);
       if (!box) return;
       box.innerHTML = renderLoading(3);
+      writeHashParams("courses", { q, status, level: levelCode, category: catSlug, sort, page }, { sort: "position", page: 1 });
       const params = new URLSearchParams({ page: String(page), per_page: "10", sort });
       if (q) params.set("q", q);
       if (status) params.set("status", status);
@@ -736,8 +777,9 @@
       $$("[data-page]", box).forEach((b) => b.addEventListener("click", () => { page = Number(b.dataset.page); load(); }));
     };
 
+    const debouncedLoadCourses = debounce(() => { page = 1; load(); }, 280);
     $("#btnNew", root).addEventListener("click", () => { editing = null; drawForm(); window.scrollTo({ top: 0, behavior: "smooth" }); });
-    $("#fSearch", root).addEventListener("input", (e) => { q = e.target.value.trim(); page = 1; load(); });
+    $("#fSearch", root).addEventListener("input", (e) => { q = e.target.value.trim(); debouncedLoadCourses(); });
     $("#fStatus", root).addEventListener("change", (e) => { status = e.target.value; page = 1; load(); });
     if (fLevel) fLevel.addEventListener("change", (e) => { levelCode = e.target.value; page = 1; load(); });
     if (fCategory) fCategory.addEventListener("change", (e) => { catSlug = e.target.value; page = 1; load(); });
@@ -751,7 +793,11 @@
      ÉCRAN 3 : CHAPITRES
      ============================================================ */
   function screenChapters(root) {
-    let page = 1, q = "", levelId = "l1", editing = null;
+    const hp = readHashParams();
+    let page = Math.max(1, Number(hp.get("page")) || 1);
+    let q = hp.get("q") || "";
+    let levelId = hp.get("level") || "l1";
+    let editing = null;
     root.innerHTML = `
       <div class="page-head">
         <div><span class="eyebrow">Pédagogie</span><h1>Chapitres</h1></div>
@@ -821,6 +867,7 @@
       const box = $("#listBox", root);
       if (!box) return;
       box.innerHTML = renderLoading(3);
+      writeHashParams("chapters", { q, level: levelId, page }, { level: "l1", page: 1 });
       const params = new URLSearchParams({ level_id: levelId, page: String(page), per_page: "10" });
       if (q) params.set("q", q);
       const res = await apiRequest(`/admin/chapters?${params.toString()}`);
@@ -848,8 +895,11 @@
       $$("[data-page]", box).forEach((b) => b.addEventListener("click", () => { page = Number(b.dataset.page); load(); }));
     };
 
+    $("#fSearch", root).value = q;
+    $("#fLevel", root).value = levelId;
+    const debouncedLoadChapters = debounce(() => { page = 1; load(); }, 280);
     $("#btnNew", root).addEventListener("click", () => { editing = null; drawForm(); });
-    $("#fSearch", root).addEventListener("input", (e) => { q = e.target.value.trim(); page = 1; load(); });
+    $("#fSearch", root).addEventListener("input", (e) => { q = e.target.value.trim(); debouncedLoadChapters(); });
     $("#fLevel", root).addEventListener("change", (e) => { levelId = e.target.value; page = 1; drawForm(); load(); });
     drawForm(); load();
   }
@@ -858,7 +908,14 @@
      ÉCRAN 4 : EXERCICES (CRUD complet, sections pliables, aperçu)
      ============================================================ */
   async function screenExercises(root) {
-    let page = 1, q = "", levelId = "l1", catSlug = "", typeFilter = "", statusFilter = "", editing = null;
+    const hp = readHashParams();
+    let page = Math.max(1, Number(hp.get("page")) || 1);
+    let q = hp.get("q") || "";
+    let levelId = hp.get("level") || "l1";
+    let catSlug = hp.get("category") || "";
+    let typeFilter = hp.get("type") || "";
+    let statusFilter = hp.get("status") || "";
+    let editing = null;
     root.innerHTML = `
       <div class="page-head">
         <div><span class="eyebrow">Pédagogie</span><h1>Exercices</h1><p>Gérez les énoncés, corrections privées/publiques et statuts.</p></div>
@@ -896,7 +953,14 @@
     const { categories } = await loadTaxonomy();
     if (!root.isConnected) return;
     const fCat = $("#fCategory", root);
-    if (fCat) fCat.innerHTML = `<option value="">Toutes catégories</option>` + categories.map((c) => `<option value="${esc(c.slug)}">${esc(c.name)}</option>`).join("");
+    if (fCat) {
+      fCat.innerHTML = `<option value="">Toutes catégories</option>` + categories.map((c) => `<option value="${esc(c.slug)}">${esc(c.name)}</option>`).join("");
+      fCat.value = catSlug;
+    }
+    $("#fSearch", root).value = q;
+    $("#fLevel", root).value = levelId;
+    $("#fType", root).value = typeFilter;
+    $("#fStatus", root).value = statusFilter;
 
     const drawForm = () => {
       const panel = $("#formPanel", root);
@@ -996,6 +1060,7 @@
       const box = $("#listBox", root);
       if (!box) return;
       box.innerHTML = renderLoading(3);
+      writeHashParams("exercises", { q, level: levelId, category: catSlug, type: typeFilter, status: statusFilter, page }, { level: "l1", page: 1 });
       const params = new URLSearchParams({ level_id: levelId, page: String(page), per_page: "10" });
       if (q) params.set("q", q);
       if (catSlug) params.set("category", catSlug);
@@ -1051,8 +1116,9 @@
       $$("[data-page]", box).forEach((b) => b.addEventListener("click", () => { page = Number(b.dataset.page); load(); }));
     };
 
+    const debouncedLoadEx = debounce(() => { page = 1; load(); }, 280);
     $("#btnNew", root).addEventListener("click", () => { editing = null; drawForm(); window.scrollTo({ top: 0, behavior: "smooth" }); });
-    $("#fSearch", root).addEventListener("input", (e) => { q = e.target.value.trim(); page = 1; load(); });
+    $("#fSearch", root).addEventListener("input", (e) => { q = e.target.value.trim(); debouncedLoadEx(); });
     $("#fLevel", root).addEventListener("change", (e) => { levelId = e.target.value; page = 1; load(); });
     if (fCat) fCat.addEventListener("change", (e) => { catSlug = e.target.value; page = 1; load(); });
     $("#fType", root).addEventListener("change", (e) => { typeFilter = e.target.value; page = 1; load(); });
@@ -1064,7 +1130,11 @@
      ÉCRAN 5 : QUIZ + GESTION QUESTIONS, RÉPONSES & RÉORGANISATION
      ============================================================ */
   function screenQuizzes(root) {
-    let page = 1, q = "", statusFilter = "", editingQuiz = null;
+    const hp = readHashParams();
+    let page = Math.max(1, Number(hp.get("page")) || 1);
+    let q = hp.get("q") || "";
+    let statusFilter = hp.get("status") || "";
+    let editingQuiz = null;
     let activeQuizId = null;
 
     const renderQuizListScreen = () => {
@@ -1149,6 +1219,7 @@
         const box = $("#listBox", root);
         if (!box) return;
         box.innerHTML = renderLoading(3);
+        writeHashParams("quizzes", { q, status: statusFilter, page }, { page: 1 });
         const params = new URLSearchParams({ page: String(page), per_page: "10" });
         if (q) params.set("q", q);
         if (statusFilter) params.set("status", statusFilter);
@@ -1189,8 +1260,9 @@
         $$("[data-page]", box).forEach((b) => b.addEventListener("click", () => { page = Number(b.dataset.page); load(); }));
       };
 
+      const debouncedLoadQuizzes = debounce(() => { page = 1; load(); }, 280);
       $("#btnNew", root).addEventListener("click", () => { editingQuiz = null; drawForm(); });
-      $("#fSearch", root).addEventListener("input", (e) => { q = e.target.value.trim(); page = 1; load(); });
+      $("#fSearch", root).addEventListener("input", (e) => { q = e.target.value.trim(); debouncedLoadQuizzes(); });
       $("#fStatus", root).addEventListener("change", (e) => { statusFilter = e.target.value; page = 1; load(); });
       drawForm(); load();
     };
@@ -1469,7 +1541,13 @@
      ÉCRAN 6 : FICHES PÉDAGOGIQUES (+ Upload PDF & Aperçu)
      ============================================================ */
   async function screenFiches(root) {
-    let page = 1, q = "", levelCode = "", catSlug = "", statusFilter = "", editing = null;
+    const hp = readHashParams();
+    let page = Math.max(1, Number(hp.get("page")) || 1);
+    let q = hp.get("q") || "";
+    let levelCode = hp.get("level") || "";
+    let catSlug = hp.get("category") || "";
+    let statusFilter = hp.get("status") || "";
+    let editing = null;
     root.innerHTML = `
       <div class="page-head">
         <div><span class="eyebrow">Pédagogie</span><h1>Fiches de synthèse</h1><p>Créez vos fiches, joignez des PDF privés ou publics et prévisualisez-les.</p></div>
@@ -1496,8 +1574,16 @@
     const { levels, categories } = await loadTaxonomy();
     if (!root.isConnected) return;
     const fLvl = $("#fLevel", root), fCat = $("#fCat", root);
-    if (fLvl) fLvl.innerHTML = `<option value="">Tous niveaux</option>` + levels.map((l) => `<option value="${esc(l.code)}">${esc(l.short_name)}</option>`).join("");
-    if (fCat) fCat.innerHTML = `<option value="">Toutes catégories</option>` + categories.map((c) => `<option value="${esc(c.slug)}">${esc(c.name)}</option>`).join("");
+    if (fLvl) {
+      fLvl.innerHTML = `<option value="">Tous niveaux</option>` + levels.map((l) => `<option value="${esc(l.code)}">${esc(l.short_name)}</option>`).join("");
+      fLvl.value = levelCode;
+    }
+    if (fCat) {
+      fCat.innerHTML = `<option value="">Toutes catégories</option>` + categories.map((c) => `<option value="${esc(c.slug)}">${esc(c.name)}</option>`).join("");
+      fCat.value = catSlug;
+    }
+    $("#fSearch", root).value = q;
+    $("#fStatus", root).value = statusFilter;
 
     const drawForm = () => {
       const panel = $("#formPanel", root);
@@ -1661,6 +1747,7 @@
       const box = $("#listBox", root);
       if (!box) return;
       box.innerHTML = renderLoading(3);
+      writeHashParams("fiches", { q, level: levelCode, category: catSlug, status: statusFilter, page }, { page: 1 });
       const params = new URLSearchParams({ page: String(page), per_page: "10" });
       if (q) params.set("q", q);
       if (levelCode) params.set("level", levelCode);
@@ -1698,8 +1785,9 @@
       $$("[data-page]", box).forEach((b) => b.addEventListener("click", () => { page = Number(b.dataset.page); load(); }));
     };
 
+    const debouncedLoadFiches = debounce(() => { page = 1; load(); }, 280);
     $("#btnNew", root).addEventListener("click", () => { editing = null; drawForm(); window.scrollTo({ top: 0, behavior: "smooth" }); });
-    $("#fSearch", root).addEventListener("input", (e) => { q = e.target.value.trim(); page = 1; load(); });
+    $("#fSearch", root).addEventListener("input", (e) => { q = e.target.value.trim(); debouncedLoadFiches(); });
     if (fLvl) fLvl.addEventListener("change", (e) => { levelCode = e.target.value; page = 1; load(); });
     if (fCat) fCat.addEventListener("change", (e) => { catSlug = e.target.value; page = 1; load(); });
     $("#fStatus", root).addEventListener("change", (e) => { statusFilter = e.target.value; page = 1; load(); });
@@ -1710,7 +1798,13 @@
      ÉCRAN 7 : GLOSSAIRE (CRUD complet, filtres, validation)
      ============================================================ */
   async function screenGlossary(root) {
-    let page = 1, q = "", levelId = "", catSlug = "", statusFilter = "", editing = null;
+    const hp = readHashParams();
+    let page = Math.max(1, Number(hp.get("page")) || 1);
+    let q = hp.get("q") || "";
+    let levelId = hp.get("level") || "";
+    let catSlug = hp.get("category") || "";
+    let statusFilter = hp.get("status") || "";
+    let editing = null;
     root.innerHTML = `
       <div class="page-head">
         <div><span class="eyebrow">Référentiel SYSCOHADA</span><h1>Glossaire</h1><p>Terme, compte, définition, exemple et statut de publication.</p></div>
@@ -1741,7 +1835,13 @@
     const { categories } = await loadTaxonomy();
     if (!root.isConnected) return;
     const fCat = $("#fCat", root);
-    if (fCat) fCat.innerHTML = `<option value="">Toutes catégories</option>` + categories.map((c) => `<option value="${esc(c.slug)}">${esc(c.name)}</option>`).join("");
+    if (fCat) {
+      fCat.innerHTML = `<option value="">Toutes catégories</option>` + categories.map((c) => `<option value="${esc(c.slug)}">${esc(c.name)}</option>`).join("");
+      fCat.value = catSlug;
+    }
+    $("#fSearch", root).value = q;
+    $("#fLevel", root).value = levelId;
+    $("#fStatus", root).value = statusFilter;
 
     const drawForm = () => {
       const panel = $("#formPanel", root);
@@ -1833,6 +1933,7 @@
       const box = $("#listBox", root);
       if (!box) return;
       box.innerHTML = renderLoading(3);
+      writeHashParams("glossary", { q, level: levelId, category: catSlug, status: statusFilter, page }, { page: 1 });
       const params = new URLSearchParams({ page: String(page), per_page: "15" });
       if (q) params.set("q", q);
       if (levelId) params.set("level_id", levelId);
@@ -1870,8 +1971,9 @@
       $$("[data-page]", box).forEach((b) => b.addEventListener("click", () => { page = Number(b.dataset.page); load(); }));
     };
 
+    const debouncedLoadGl = debounce(() => { page = 1; load(); }, 280);
     $("#btnNew", root).addEventListener("click", () => { editing = null; drawForm(); });
-    $("#fSearch", root).addEventListener("input", (e) => { q = e.target.value.trim(); page = 1; load(); });
+    $("#fSearch", root).addEventListener("input", (e) => { q = e.target.value.trim(); debouncedLoadGl(); });
     $("#fLevel", root).addEventListener("change", (e) => { levelId = e.target.value; page = 1; load(); });
     if (fCat) fCat.addEventListener("change", (e) => { catSlug = e.target.value; page = 1; load(); });
     $("#fStatus", root).addEventListener("change", (e) => { statusFilter = e.target.value; page = 1; load(); });

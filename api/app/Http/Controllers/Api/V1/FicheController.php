@@ -12,6 +12,7 @@ use App\Models\Fiche;
 use App\Models\Media;
 use App\Services\ActivityLogger;
 use App\Services\HtmlSanitizer;
+use App\Support\ContentQuery;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
@@ -20,6 +21,8 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class FicheController extends Controller
 {
+    private const ALLOWED_SORTS = ['position', 'title', 'published_at', 'created_at'];
+
     public function __construct(
         private readonly MediaStorageInterface $storage,
         private readonly HtmlSanitizer $sanitizer,
@@ -32,29 +35,9 @@ class FicheController extends Controller
 
         $query = Fiche::query()->with(['level', 'category', 'media']);
 
-        if (! $isAdmin) {
-            $query->published();
-        } elseif ($request->filled('status')) {
-            $query->where('status', (string) $request->string('status'));
-        }
-
-        if ($request->filled('level_id')) {
-            $query->where('level_id', (string) $request->string('level_id'));
-        }
-
-        if ($request->filled('level')) {
-            $code = (string) $request->string('level');
-            $query->whereHas('level', static fn ($q) => $q->where('code', $code));
-        }
-
-        if ($request->filled('category_id')) {
-            $query->where('category_id', (string) $request->string('category_id'));
-        }
-
-        if ($request->filled('category')) {
-            $slug = (string) $request->string('category');
-            $query->whereHas('category', static fn ($q) => $q->where('slug', $slug));
-        }
+        ContentQuery::applyVisibility($query, $request, $isAdmin);
+        ContentQuery::applyLevelRelation($query, $request);
+        ContentQuery::applyCategory($query, $request);
 
         if ($request->filled('course_id')) {
             $query->where('course_id', (string) $request->string('course_id'));
@@ -64,8 +47,8 @@ class FicheController extends Controller
             $query->where('chapter_id', (string) $request->string('chapter_id'));
         }
 
-        if ($request->filled('q')) {
-            $search = '%'.trim((string) $request->string('q')).'%';
+        if (($term = ContentQuery::searchTerm($request)) !== null) {
+            $search = '%'.$term.'%';
             $query->where(static function ($q) use ($search): void {
                 $q->where('title', 'like', $search)
                     ->orWhere('summary', 'like', $search)
@@ -73,10 +56,10 @@ class FicheController extends Controller
             });
         }
 
-        $query->orderBy('position')->orderBy('created_at', 'desc');
-        $perPage = min(100, max(1, (int) $request->integer('per_page', 20)));
+        ContentQuery::applySort($query, $request, self::ALLOWED_SORTS, 'position', 'asc');
+        $perPage = ContentQuery::perPage($request, 20);
 
-        return FicheResource::collection($query->paginate($perPage));
+        return FicheResource::collection($query->paginate($perPage)->withQueryString());
     }
 
     public function showBySlug(Request $request, string $slug): FicheResource
