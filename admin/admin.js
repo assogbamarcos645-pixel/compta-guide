@@ -2840,6 +2840,8 @@
   $("#drawerBackdrop").addEventListener("click", () => setDrawer(false));
   $("#btnBottomMore").addEventListener("click", () => setDrawer(true));
   $("#btnQuickLogout").addEventListener("click", doLogout);
+  const sidebarLogoutBtn = $("#btnSidebarLogout");
+  if (sidebarLogoutBtn) sidebarLogoutBtn.addEventListener("click", doLogout);
   const themeToggleBtn = $("#btnThemeToggle");
   if (themeToggleBtn) {
     themeToggleBtn.addEventListener("click", () => {

@@ -162,6 +162,9 @@ body {
   transition: border-color .15s, color .15s, background-color .15s;
 }
 .icon-btn:hover { border-color: var(--brand); color: var(--brand); background: var(--brand-soft); }
+.icon-btn-danger:hover { border-color: var(--bad); color: var(--bad); background: var(--bad-soft); }
+.topbar-role { display: none; }
+@media (min-width: 640px) { .topbar-role { display: inline-flex; } }
 
 /* Formulaires */
 .field { display: flex; flex-direction: column; gap: 6px; }
@@ -288,12 +291,18 @@ textarea.input { min-height: 104px; resize: vertical; line-height: 1.55; }
   content: ""; position: absolute; left: 0; top: 8px; bottom: 8px; width: 3.5px;
   border-radius: 0 4px 4px 0; background: linear-gradient(180deg, #fcd34d, #818cf8);
 }
-.sidebar-footer { padding-top: 12px; border-top: 1px solid rgba(255, 255, 255, 0.08); }
+.sidebar-footer { padding-top: 12px; border-top: 1px solid rgba(255, 255, 255, 0.08); display: flex; flex-direction: column; gap: 8px; }
 .sidebar-footer .btn-outline {
   background: rgba(255, 255, 255, 0.06); border-color: rgba(255, 255, 255, 0.14); color: #e2e8f0;
 }
 .sidebar-footer .btn-outline:hover {
   background: rgba(255, 255, 255, 0.12); border-color: #818cf8; color: #ffffff;
+}
+.btn-sidebar-logout {
+  background: rgba(220, 38, 38, 0.14); border: 1px solid rgba(248, 113, 113, 0.28); color: #fca5a5;
+}
+.btn-sidebar-logout:hover {
+  background: rgba(220, 38, 38, 0.28); border-color: #f87171; color: #ffffff;
 }
 
 .main {
