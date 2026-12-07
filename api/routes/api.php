@@ -21,6 +21,7 @@ use App\Models\Level;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('v1')->group(function (): void {
@@ -36,13 +37,13 @@ Route::prefix('v1')->group(function (): void {
         ]);
     })->name('api.v1.openapi');
 
-    // Référentiels publics (niveaux & catégories — cache HTTP court)
+    // Référentiels publics (niveaux & catégories — cache serveur + HTTP)
     Route::get('/levels', static fn (): JsonResponse => response()->json([
-        'data' => Level::query()->published()->orderBy('position')->get(['id', 'code', 'slug', 'short_name', 'name', 'position']),
+        'data' => Cache::remember('api.v1.levels', 120, static fn () => Level::query()->published()->orderBy('position')->get(['id', 'code', 'slug', 'short_name', 'name', 'position'])->all()),
     ])->header('Cache-Control', 'public, max-age=60, stale-while-revalidate=300'))->name('api.v1.levels.index');
 
     Route::get('/categories', static fn (): JsonResponse => response()->json([
-        'data' => Category::query()->published()->orderBy('position')->get(['id', 'slug', 'name', 'position']),
+        'data' => Cache::remember('api.v1.categories', 120, static fn () => Category::query()->published()->orderBy('position')->get(['id', 'slug', 'name', 'position'])->all()),
     ])->header('Cache-Control', 'public, max-age=60, stale-while-revalidate=300'))->name('api.v1.categories.index');
 
     // Lecture publique des contenus publiés

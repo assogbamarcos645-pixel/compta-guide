@@ -1,6 +1,9 @@
 #!/bin/sh
 set -e
 
+export CACHE_STORE="${CACHE_STORE:-file}"
+export SESSION_DRIVER="${SESSION_DRIVER:-file}"
+
 php artisan config:cache
 php artisan route:cache
 php artisan view:cache
@@ -21,4 +24,5 @@ if [ "${RUN_MIGRATIONS_ON_BOOT:-false}" = "true" ]; then
   php artisan db:seed --class=TaxonomySeeder --force || true
 fi
 
+export PHP_CLI_SERVER_WORKERS="${PHP_CLI_SERVER_WORKERS:-4}"
 exec php artisan serve --host=0.0.0.0 --port="${PORT:-8080}"

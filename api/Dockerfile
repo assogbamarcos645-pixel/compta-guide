@@ -6,7 +6,15 @@ RUN apk add --no-cache \
     icu-dev \
     oniguruma-dev \
     curl \
-    && docker-php-ext-install -j$(nproc) pdo_pgsql pgsql zip intl mbstring opcache
+    && docker-php-ext-install -j$(nproc) pdo_pgsql pgsql zip intl mbstring opcache \
+    && { \
+        echo 'opcache.enable=1'; \
+        echo 'opcache.enable_cli=1'; \
+        echo 'opcache.memory_consumption=128'; \
+        echo 'opcache.interned_strings_buffer=16'; \
+        echo 'opcache.max_accelerated_files=10000'; \
+        echo 'opcache.validate_timestamps=0'; \
+    } > /usr/local/etc/php/conf.d/opcache-prod.ini
 
 COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
 
