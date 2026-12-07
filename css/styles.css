@@ -2860,3 +2860,60 @@ a.bento-card:hover {
     color: var(--brand) !important;
   }
 }
+
+
+/* ============================================================
+   ARRIÈRE-PLAN GLOBAL FINANCE AFRICAINE SUR TOUT LE SITE
+   (Voile atmosphérique fixe + cartes verre dépoli haute lisibilité)
+   ============================================================ */
+body {
+  position: relative;
+  isolation: isolate;
+}
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -2;
+  background: url("../assets/images/hero-finance-africa.jpg") center / cover no-repeat;
+  opacity: 0.13;
+  filter: saturate(0.95);
+  pointer-events: none;
+}
+[data-theme="dark"] body::before {
+  opacity: 0.22;
+}
+[data-theme="paper"] body::before {
+  opacity: 0.08;
+  filter: sepia(0.25);
+}
+[data-theme="contrast"] body::before {
+  opacity: 0;
+}
+
+/* Surfaces verre dépoli subtiles laissant respirer l'arrière-plan tout en préservant un contraste parfait */
+.panel,
+.chapter-card,
+.feature,
+.level-card,
+.bento-card:not(.bento-studio),
+.article-head,
+.toc,
+.tabs,
+.glossary-card,
+.fiche-card,
+.ex-card {
+  background: color-mix(in srgb, var(--surface) 92%, transparent);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+.auth-gate {
+  background:
+    linear-gradient(125deg, rgba(4, 21, 17, 0.88) 0%, rgba(6, 48, 37, 0.80) 100%),
+    url("../assets/images/hero-finance-africa.jpg") center / cover no-repeat !important;
+}
+.footer-luxury {
+  background:
+    linear-gradient(180deg, rgba(5, 24, 20, 0.92) 0%, rgba(3, 16, 13, 0.97) 100%),
+    url("../assets/images/hero-finance-africa.jpg") center / cover no-repeat !important;
+}
