@@ -1,3 +1,8 @@
 ﻿_ancienne_version/
 _source/
 *.pdf
+*.log
+.DS_Store
+Thumbs.db
+.phpunit.result.cache
+chrome_*_profile/

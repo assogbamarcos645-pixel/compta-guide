@@ -112,24 +112,46 @@ Le projet a été développé sans framework lourd ni dépendance externe superf
 
 ```text
 Init_Compt_Gen_I/
-├── index.html                        # Point d'entrée principal et intégration PWA
-├── manifest.json                     # Manifeste PWA pour l'installation sur smartphone/desktop
-├── sw.js                             # Service Worker (mise en cache et support hors-ligne)
-├── .gitignore                        # Exclusion des fichiers temporaires et PDF sources
-├── README.md                         # Documentation du projet
-├── css/
-│   └── styles.css                    # Design moderne (mode sombre/clair, responsive, zen, impression)
-├── js/
-│   └── app.js                        # Moteur applicatif (routage SPA, 16 outils, quiz, examens)
-├── data/
+├── index.html                        # Site public (SPA + PWA)
+├── manifest.json                     # Manifeste PWA du site public
+├── sw.js                             # Service Worker public (hors-ligne)
+├── vercel.json                       # Headers HTTPS/sécurité & règles de cache (Vercel)
+├── .gitignore                        # Exclusions Git (secrets, temporaires, PDF)
+├── README.md                         # Documentation générale du projet
+├── admin/                            # Dashboard d'administration mobile-first (PWA)
+│   ├── index.html                    # Interface admin (CSP stricte, 11 écrans)
+│   ├── admin.css                     # Styles responsive mobile-first & thèmes
+│   ├── admin.js                      # Logique CRUD, RBAC UI, upload, audit
+│   ├── manifest.json                 # Manifeste PWA d'administration Android
+│   └── sw.js                         # Service Worker prudent (shell uniquement)
+├── api/                              # Backend REST Laravel / Sanctum (/api/v1)
+│   ├── Dockerfile                    # Image Docker production (PHP 8.3 + PostgreSQL)
+│   ├── .env.example                  # Modèle de configuration sans secrets
+│   ├── app/                          # Contrôleurs, Modèles, Services, Commandes Artisan
+│   ├── database/                     # Migrations SQL & Seeders (RBAC, Taxonomie, Legacy)
+│   ├── docs/                         # Spécification OpenAPI 3.1.0 (openapi.yaml) & API.md
+│   ├── public/docs/                  # Interface Swagger UI interactive (/docs/)
+│   ├── routes/api.php                # Routes versionnées /api/v1
+│   └── tests/                        # 59 tests PHPUnit isolés (645 assertions)
+├── assets/icons/                     # Logo SVG et icônes PWA (192, 512, maskable)
+├── css/styles.css                    # Design du site public (4 thèmes, responsive, impression)
+├── data/                             # Données pédagogiques locales (repli hors-ligne)
 │   ├── data-l1.js                    # 1re année — Comptabilité Générale I (11 chapitres)
 │   ├── data-l2.js                    # 2e année — Travaux d'inventaire (8 chapitres)
 │   └── data-l3.js                    # 3e année — Comptabilité des sociétés (6 chapitres)
-└── assets/
-    └── icons/
-        ├── icon-192.png              # Icône de l'application (192x192 px)
-        ├── icon-512.png              # Icône haute résolution (512x512 px)
-        └── icon-maskable-512.png     # Icône adaptative pour lanceurs Android
+├── docs/                             # Guides techniques & déploiement
+│   └── DEPLOIEMENT_PRODUCTION.md     # Checklist de mise en production & procédure de rollback
+├── js/                               # Scripts du site public
+│   ├── api-config.js                 # Configuration URL de l'API publique
+│   ├── public-api.js                 # Couche HTTP centralisée (/api/v1) avec cache hors-ligne
+│   ├── app.js                        # Moteur applicatif (routage SPA, 16 outils, quiz, examens)
+│   ├── api.js / auth.js              # Intégration optionnelle Supabase
+│   └── supabase-config.js            # Configuration Supabase
+├── scripts/                          # Outillage CLI (Node.js)
+│   ├── export-legacy-data.mjs        # Inventaire, audit doublons & export JSON legacy
+│   └── preflight-prod.mjs            # Contrôle pré-vol avant mise en production (18 checks)
+├── supabase/schema.sql               # Schéma SQL optionnel Supabase
+└── tests/frontend/                   # Tests unitaires JS & E2E navigateur (public + admin)
 ```
 
 ---
