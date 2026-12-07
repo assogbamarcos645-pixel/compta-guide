@@ -1,0 +1,1131 @@
+openapi: 3.1.0
+info:
+  title: Compta Guide API
+  version: 2.0.0
+  description: |
+    API REST versionnée (`/api/v1`) de la plateforme pédagogique **Compta Guide** (SYSCOHADA révisé).
+    - Authentification stateless par token Bearer Laravel Sanctum (`Authorization: Bearer <VOTRE_TOKEN>`).
+    - Autorisations RBAC granulaires (4 rôles, 24 permissions).
+    - Pagination uniforme (`page`, `per_page`, `links`, `meta`) et format d'erreur JSON homogène (`error.code`, `error.message`, `error.details`).
+servers:
+  - url: http://127.0.0.1:8000/api/v1
+    description: Développement local
+  - url: https://api.compta-guide.example/api/v1
+    description: Production (remplacer par votre domaine)
+
+tags:
+  - name: Santé & Référentiels
+  - name: Authentification
+  - name: Public
+  - name: Admin - Tableau de bord & Audit
+  - name: Admin - Cours & Chapitres
+  - name: Admin - Exercices
+  - name: Admin - Quiz
+  - name: Admin - Fiches & Médias
+  - name: Admin - Glossaire
+  - name: Admin - Utilisateurs & Paramètres
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: Sanctum
+      description: Token Bearer obtenu via `POST /auth/login` ou `POST /auth/admin/login` (ne jamais utiliser de vrai token dans la documentation).
+
+  parameters:
+    PageParam:
+      name: page
+      in: query
+      schema: { type: integer, minimum: 1, default: 1 }
+    PerPageParam:
+      name: per_page
+      in: query
+      schema: { type: integer, minimum: 1, maximum: 100, default: 15 }
+    SearchParam:
+      name: q
+      in: query
+      description: Recherche plein texte (max 120 caractères).
+      schema: { type: string, maxLength: 120 }
+    LevelParam:
+      name: level
+      in: query
+      description: Code du niveau (`l1`, `l2`, `l3`).
+      schema: { type: string, enum: [l1, l2, l3] }
+    CategoryParam:
+      name: category
+      in: query
+      description: Slug de la catégorie.
+      schema: { type: string }
+    StatusParam:
+      name: status
+      in: query
+      description: Statut (routes `/admin/*` uniquement).
+      schema: { type: string, enum: [draft, published, archived] }
+    SortParam:
+      name: sort
+      in: query
+      schema: { type: string }
+    DirParam:
+      name: dir
+      in: query
+      schema: { type: string, enum: [asc, desc], default: asc }
+
+  schemas:
+    ErrorResponse:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code: { type: string, example: VALIDATION_ERROR }
+            message: { type: string, example: Les données fournies sont invalides. }
+            details:
+              type: object
+              additionalProperties:
+                type: array
+                items: { type: string }
+    PaginationMeta:
+      type: object
+      properties:
+        current_page: { type: integer, example: 1 }
+        last_page: { type: integer, example: 3 }
+        per_page: { type: integer, example: 15 }
+        total: { type: integer, example: 42 }
+    User:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string, example: Administrateur }
+        email: { type: string, format: email, example: admin@example.com }
+        role: { type: string, example: super_admin }
+        plan: { type: string, enum: [free, premium], example: free }
+        roles: { type: array, items: { type: string } }
+        permissions: { type: array, items: { type: string } }
+    CourseInput:
+      type: object
+      required: [level_id, title]
+      properties:
+        level_id: { type: string, format: uuid }
+        category_id: { type: [string, 'null'], format: uuid }
+        slug: { type: string, example: bilan-syscohada }
+        title: { type: string, minLength: 3, maxLength: 180, example: Le Bilan SYSCOHADA }
+        summary: { type: string }
+        description: { type: string }
+        content_html: { type: string }
+        position: { type: integer, minimum: 0 }
+        status: { type: string, enum: [draft, published, archived], default: draft }
+    ChapterInput:
+      type: object
+      required: [level_id, title]
+      properties:
+        level_id: { type: string, enum: [l1, l2, l3] }
+        course_id: { type: [string, 'null'], format: uuid }
+        slug: { type: string }
+        title: { type: string, example: Principe de la partie double }
+        summary: { type: string }
+        minutes: { type: integer, minimum: 1, example: 15 }
+        position: { type: integer, minimum: 0 }
+        content_html: { type: string }
+        recap: { type: array, items: { type: string } }
+        published: { type: boolean }
+    ExerciseInput:
+      type: object
+      required: [level_id, type, title]
+      properties:
+        level_id: { type: string, enum: [l1, l2, l3] }
+        course_id: { type: [string, 'null'], format: uuid }
+        category_id: { type: [string, 'null'], format: uuid }
+        type: { type: string, enum: [journal, facture, compte, bilan] }
+        difficulty: { type: string, example: Intermédiaire }
+        title: { type: string, example: Facture avec remise et TVA }
+        statement_html: { type: string }
+        correction_html: { type: string }
+        correction_public: { type: boolean, default: false }
+        status: { type: string, enum: [draft, published, archived] }
+    QuizInput:
+      type: object
+      required: [title]
+      properties:
+        level_id: { type: [string, 'null'], format: uuid }
+        course_id: { type: [string, 'null'], format: uuid }
+        title: { type: string, example: Quiz TVA et Facturation }
+        description: { type: string }
+        duration_minutes: { type: integer, minimum: 1, example: 20 }
+        passing_score: { type: integer, minimum: 0, maximum: 100, example: 60 }
+        status: { type: string, enum: [draft, published, archived] }
+    QuestionInput:
+      type: object
+      required: [type, prompt, answers]
+      properties:
+        type: { type: string, enum: [single_choice, multiple_choice, true_false] }
+        prompt: { type: string, example: Quel compte enregistre la TVA facturée ? }
+        explanation: { type: string }
+        points: { type: integer, minimum: 1, maximum: 20 }
+        position: { type: integer, minimum: 0 }
+        answers:
+          type: array
+          minItems: 1
+          items:
+            type: object
+            required: [label, is_correct]
+            properties:
+              label: { type: string, example: "443" }
+              is_correct: { type: boolean }
+    FicheInput:
+      type: object
+      required: [title]
+      properties:
+        level_id: { type: [string, 'null'], format: uuid }
+        category_id: { type: [string, 'null'], format: uuid }
+        title: { type: string, example: Antisèche Bilan SYSCOHADA }
+        description: { type: string }
+        key_points: { type: array, items: { type: string } }
+        status: { type: string, enum: [draft, published, archived] }
+    GlossaryTermInput:
+      type: object
+      required: [level_id, term, definition]
+      properties:
+        level_id: { type: string, enum: [l1, l2, l3] }
+        category_id: { type: [string, 'null'], format: uuid }
+        term: { type: string, example: Escompte de règlement }
+        account_ref: { type: string, example: "673 / 773" }
+        definition: { type: string }
+        example: { type: string }
+        status: { type: string, enum: [draft, published, archived] }
+
+  responses:
+    Unauthorized:
+      description: Non authentifié (401)
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+          example: { error: { code: UNAUTHENTICATED, message: Authentification requise. } }
+    Forbidden:
+      description: Permission ou rôle insuffisant (403)
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+          example: { error: { code: FORBIDDEN, message: Accès refusé. } }
+    NotFound:
+      description: Ressource introuvable (404)
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+          example: { error: { code: NOT_FOUND, message: Ressource introuvable. } }
+    Conflict:
+      description: Conflit métier lors d'une suppression protégée (409)
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+    ValidationError:
+      description: Erreur de validation (422)
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+    TooManyRequests:
+      description: Rate limit dépassé (429)
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+paths:
+  /health:
+    get:
+      tags: [Santé & Référentiels]
+      summary: Vérifier l'état de l'API et de la base de données
+      responses:
+        '200':
+          description: API opérationnelle
+          content:
+            application/json:
+              example: { data: { status: ok, database: connected, api_version: v1 } }
+
+  /openapi.yaml:
+    get:
+      tags: [Santé & Référentiels]
+      summary: Télécharger la spécification OpenAPI 3.1.0
+      responses:
+        '200': { description: Spécification YAML }
+
+  /levels:
+    get:
+      tags: [Santé & Référentiels]
+      summary: Lister les niveaux publiés (L1, L2, L3)
+      responses:
+        '200': { description: Liste des niveaux }
+
+  /categories:
+    get:
+      tags: [Santé & Référentiels]
+      summary: Lister les catégories publiées
+      responses:
+        '200': { description: Liste des catégories }
+
+  /levels/{level}/bundle:
+    get:
+      tags: [Public]
+      summary: Récupérer le bundle complet publié d'un niveau (chapitres, exercices, quiz, glossaire)
+      parameters:
+        - { name: level, in: path, required: true, schema: { type: string, enum: [l1, l2, l3] } }
+      responses:
+        '200': { description: Bundle du niveau }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /courses:
+    get:
+      tags: [Public]
+      summary: Lister les cours publiés (paginés, filtrables, triables)
+      parameters:
+        - { $ref: '#/components/parameters/PageParam' }
+        - { $ref: '#/components/parameters/PerPageParam' }
+        - { $ref: '#/components/parameters/SearchParam' }
+        - { $ref: '#/components/parameters/LevelParam' }
+        - { $ref: '#/components/parameters/CategoryParam' }
+        - { $ref: '#/components/parameters/SortParam' }
+        - { $ref: '#/components/parameters/DirParam' }
+      responses:
+        '200': { description: Liste paginée des cours publiés }
+
+  /courses/{slug}:
+    get:
+      tags: [Public]
+      summary: Consulter un cours publié par slug
+      parameters:
+        - { name: slug, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: Détail du cours }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /courses/{slug}/chapters:
+    get:
+      tags: [Public]
+      summary: Lister les chapitres publiés d'un cours
+      parameters:
+        - { name: slug, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: Chapitres publiés }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /chapters:
+    get:
+      tags: [Public]
+      summary: Lister les chapitres publiés
+      parameters:
+        - { $ref: '#/components/parameters/LevelParam' }
+        - { $ref: '#/components/parameters/SearchParam' }
+        - { $ref: '#/components/parameters/PageParam' }
+        - { $ref: '#/components/parameters/PerPageParam' }
+      responses:
+        '200': { description: Liste paginée }
+
+  /chapters/{chapter}:
+    get:
+      tags: [Public]
+      summary: Consulter un chapitre publié
+      parameters:
+        - { name: chapter, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Détail du chapitre }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /exercises:
+    get:
+      tags: [Public]
+      summary: Lister les exercices publiés
+      parameters:
+        - { $ref: '#/components/parameters/LevelParam' }
+        - { $ref: '#/components/parameters/CategoryParam' }
+        - { $ref: '#/components/parameters/SearchParam' }
+        - { $ref: '#/components/parameters/PageParam' }
+      responses:
+        '200': { description: Liste paginée }
+
+  /exercises/{exercise}:
+    get:
+      tags: [Public]
+      summary: Consulter un exercice publié
+      parameters:
+        - { name: exercise, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Détail de l'exercice }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /exercises/{exercise}/correction:
+    get:
+      tags: [Public]
+      summary: Consulter la correction d'un exercice (uniquement si `correction_public=true` ou admin)
+      parameters:
+        - { name: exercise, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Correction HTML }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /quizzes:
+    get:
+      tags: [Public]
+      summary: Lister les quiz publiés
+      parameters:
+        - { $ref: '#/components/parameters/LevelParam' }
+        - { $ref: '#/components/parameters/SearchParam' }
+        - { $ref: '#/components/parameters/SortParam' }
+        - { $ref: '#/components/parameters/PageParam' }
+      responses:
+        '200': { description: Liste paginée }
+
+  /quizzes/{slug}:
+    get:
+      tags: [Public]
+      summary: Récupérer un quiz publié et ses questions (sans exposer `is_correct`)
+      parameters:
+        - { name: slug, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: Quiz et questions }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /quizzes/{slug}/submit:
+    post:
+      tags: [Public]
+      summary: Soumettre les réponses d'un quiz pour évaluation côté serveur (rate-limité 30/min)
+      parameters:
+        - { name: slug, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            example: { answers: [{ question_id: "<UUID_QUESTION>", answer_ids: ["<UUID_REPONSE>"] }] }
+      responses:
+        '200': { description: "Score, pourcentage, statut réussi et détails par question" }
+        '422': { $ref: '#/components/responses/ValidationError' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+
+  /quiz-questions:
+    get:
+      tags: [Public]
+      summary: Lister les questions QCM simples publiées
+      responses:
+        '200': { description: Liste paginée }
+
+  /quiz-questions/{quizQuestion}:
+    get:
+      tags: [Public]
+      summary: Consulter une question QCM simple publiée
+      parameters:
+        - { name: quizQuestion, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Détail de la question }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /fiches:
+    get:
+      tags: [Public]
+      summary: Lister les fiches pédagogiques publiées et leurs médias
+      parameters:
+        - { $ref: '#/components/parameters/LevelParam' }
+        - { $ref: '#/components/parameters/CategoryParam' }
+        - { $ref: '#/components/parameters/SearchParam' }
+        - { $ref: '#/components/parameters/SortParam' }
+        - { $ref: '#/components/parameters/PageParam' }
+      responses:
+        '200': { description: Liste paginée }
+
+  /fiches/{slug}:
+    get:
+      tags: [Public]
+      summary: Consulter une fiche publiée par slug
+      parameters:
+        - { name: slug, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: Détail de la fiche }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /fiches/{slug}/media/{media}:
+    get:
+      tags: [Public]
+      summary: Télécharger un média rattaché à une fiche (URL signée obligatoire si privé)
+      parameters:
+        - { name: slug, in: path, required: true, schema: { type: string } }
+        - { name: media, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Flux binaire du fichier }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /media/{media}:
+    get:
+      tags: [Public]
+      summary: Télécharger un média (public libre ; privé via URL signée temporaire 15 min ou admin)
+      parameters:
+        - { name: media, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: "Flux binaire (X-Content-Type-Options: nosniff, Cache-Control: private, no-store si privé)" }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /glossary:
+    get:
+      tags: [Public]
+      summary: Consulter le glossaire publié (recherche, filtre alphabétique `letter`, tri, pagination)
+      parameters:
+        - { $ref: '#/components/parameters/LevelParam' }
+        - { $ref: '#/components/parameters/CategoryParam' }
+        - { $ref: '#/components/parameters/SearchParam' }
+        - { name: letter, in: query, schema: { type: string, maxLength: 1 } }
+        - { $ref: '#/components/parameters/SortParam' }
+        - { $ref: '#/components/parameters/DirParam' }
+        - { $ref: '#/components/parameters/PageParam' }
+      responses:
+        '200': { description: Liste paginée }
+
+  /glossary-terms:
+    get:
+      tags: [Public]
+      summary: Alias de `/glossary`
+      responses:
+        '200': { description: Liste paginée }
+
+  /glossary-terms/{glossaryTerm}:
+    get:
+      tags: [Public]
+      summary: Consulter un terme du glossaire publié
+      parameters:
+        - { name: glossaryTerm, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Détail du terme }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /auth/register:
+    post:
+      tags: [Authentification]
+      summary: Créer un compte étudiant (rate-limité 10/min)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            example: { name: "Koffi Mensah", email: "etudiant@example.com", password: "<MOT_DE_PASSE_FORT>", password_confirmation: "<MOT_DE_PASSE_FORT>" }
+      responses:
+        '201': { description: Compte créé et token Bearer émis }
+        '422': { $ref: '#/components/responses/ValidationError' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+
+  /auth/login:
+    post:
+      tags: [Authentification]
+      summary: Connexion utilisateur (rate-limité 20/min)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            example: { email: "etudiant@example.com", password: "<MOT_DE_PASSE>" }
+      responses:
+        '200': { description: Token Bearer et profil utilisateur }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+
+  /auth/admin/login:
+    post:
+      tags: [Authentification]
+      summary: Connexion réservée à l'administration (rôles admin/éditeur, expiration 24h, journalisée)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            example: { email: "admin@example.com", password: "<MOT_DE_PASSE>" }
+      responses:
+        '200': { description: Token admin Bearer et permissions effectives }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+
+  /auth/me:
+    get:
+      tags: [Authentification]
+      security: [{ bearerAuth: [] }]
+      summary: Récupérer le profil, les rôles et permissions du compte connecté
+      responses:
+        '200': { description: Profil courant }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /auth/logout:
+    post:
+      tags: [Authentification]
+      security: [{ bearerAuth: [] }]
+      summary: Révoquer le token courant
+      responses:
+        '200': { description: Déconnexion confirmée }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /auth/logout-all:
+    post:
+      tags: [Authentification]
+      security: [{ bearerAuth: [] }]
+      summary: Révoquer tous les tokens de l'utilisateur sur tous les appareils
+      responses:
+        '200': { description: Toutes les sessions révoquées }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /admin/status:
+    get:
+      tags: [Admin - Tableau de bord & Audit]
+      security: [{ bearerAuth: [] }]
+      summary: Vérifier le statut d'accès admin, les rôles et permissions
+      responses:
+        '200': { description: Statut et permissions }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /admin/dashboard/stats:
+    get:
+      tags: [Admin - Tableau de bord & Audit]
+      security: [{ bearerAuth: [] }]
+      summary: Statistiques agrégées côté serveur (cours, chapitres, exercices, quiz, fiches, glossaire, médias, utilisateurs et activité récente selon permissions)
+      responses:
+        '200': { description: Statistiques réelles }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /admin/courses:
+    get:
+      tags: [Admin - Cours & Chapitres]
+      security: [{ bearerAuth: [] }]
+      x-permission: courses.view
+      summary: Lister tous les cours (brouillons, publiés, archivés)
+      parameters:
+        - { $ref: '#/components/parameters/SearchParam' }
+        - { $ref: '#/components/parameters/LevelParam' }
+        - { $ref: '#/components/parameters/CategoryParam' }
+        - { $ref: '#/components/parameters/StatusParam' }
+        - { $ref: '#/components/parameters/SortParam' }
+        - { $ref: '#/components/parameters/PageParam' }
+      responses:
+        '200': { description: Liste paginée }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [Admin - Cours & Chapitres]
+      security: [{ bearerAuth: [] }]
+      x-permission: courses.create
+      summary: Créer un cours
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CourseInput' }
+      responses:
+        '201': { description: Cours créé }
+        '422': { $ref: '#/components/responses/ValidationError' }
+
+  /admin/courses/{course}:
+    get:
+      tags: [Admin - Cours & Chapitres]
+      security: [{ bearerAuth: [] }]
+      x-permission: courses.view
+      summary: Consulter un cours et ses chapitres
+      parameters: [{ name: course, in: path, required: true, schema: { type: string, format: uuid } }]
+      responses: { '200': { description: Détail du cours }, '404': { $ref: '#/components/responses/NotFound' } }
+    patch:
+      tags: [Admin - Cours & Chapitres]
+      security: [{ bearerAuth: [] }]
+      x-permission: courses.update
+      summary: Modifier, publier ou archiver un cours
+      parameters: [{ name: course, in: path, required: true, schema: { type: string, format: uuid } }]
+      requestBody:
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CourseInput' }
+      responses: { '200': { description: Cours mis à jour }, '422': { $ref: '#/components/responses/ValidationError' } }
+    delete:
+      tags: [Admin - Cours & Chapitres]
+      security: [{ bearerAuth: [] }]
+      x-permission: courses.delete
+      summary: Supprimer (soft-delete) un cours (`?force=1` si chapitres rattachés)
+      parameters:
+        - { name: course, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: force, in: query, schema: { type: boolean } }
+      responses: { '200': { description: Cours supprimé }, '409': { $ref: '#/components/responses/Conflict' } }
+
+  /admin/courses/{course}/chapters:
+    post:
+      tags: [Admin - Cours & Chapitres]
+      security: [{ bearerAuth: [] }]
+      x-permission: courses.create
+      summary: Créer un chapitre directement rattaché à un cours
+      parameters: [{ name: course, in: path, required: true, schema: { type: string, format: uuid } }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ChapterInput' }
+      responses: { '201': { description: Chapitre créé }, '422': { $ref: '#/components/responses/ValidationError' } }
+
+  /admin/chapters:
+    get:
+      tags: [Admin - Cours & Chapitres]
+      security: [{ bearerAuth: [] }]
+      x-permission: courses.view
+      summary: Lister tous les chapitres
+      responses: { '200': { description: Liste paginée } }
+    post:
+      tags: [Admin - Cours & Chapitres]
+      security: [{ bearerAuth: [] }]
+      x-permission: courses.create
+      summary: Créer un chapitre
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ChapterInput' }
+      responses: { '201': { description: Chapitre créé }, '422': { $ref: '#/components/responses/ValidationError' } }
+
+  /admin/chapters/{chapter}:
+    get:
+      tags: [Admin - Cours & Chapitres]
+      security: [{ bearerAuth: [] }]
+      x-permission: courses.view
+      summary: Consulter un chapitre
+      parameters: [{ name: chapter, in: path, required: true, schema: { type: string, format: uuid } }]
+      responses: { '200': { description: Détail } }
+    patch:
+      tags: [Admin - Cours & Chapitres]
+      security: [{ bearerAuth: [] }]
+      x-permission: courses.update
+      summary: Modifier un chapitre
+      parameters: [{ name: chapter, in: path, required: true, schema: { type: string, format: uuid } }]
+      responses: { '200': { description: Mis à jour } }
+    delete:
+      tags: [Admin - Cours & Chapitres]
+      security: [{ bearerAuth: [] }]
+      x-permission: courses.delete
+      summary: Supprimer un chapitre
+      parameters: [{ name: chapter, in: path, required: true, schema: { type: string, format: uuid } }]
+      responses: { '200': { description: Supprimé } }
+
+  /admin/exercises:
+    get:
+      tags: [Admin - Exercices]
+      security: [{ bearerAuth: [] }]
+      x-permission: exercises.view
+      summary: Lister les exercices
+      responses: { '200': { description: Liste paginée } }
+    post:
+      tags: [Admin - Exercices]
+      security: [{ bearerAuth: [] }]
+      x-permission: exercises.create
+      summary: Créer un exercice
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ExerciseInput' }
+      responses: { '201': { description: Exercice créé }, '422': { $ref: '#/components/responses/ValidationError' } }
+
+  /admin/exercises/{exercise}:
+    get:
+      tags: [Admin - Exercices]
+      security: [{ bearerAuth: [] }]
+      x-permission: exercises.view
+      summary: Consulter un exercice (avec correction)
+      parameters: [{ name: exercise, in: path, required: true, schema: { type: string, format: uuid } }]
+      responses: { '200': { description: Détail } }
+    patch:
+      tags: [Admin - Exercices]
+      security: [{ bearerAuth: [] }]
+      x-permission: exercises.update
+      summary: Modifier un exercice
+      parameters: [{ name: exercise, in: path, required: true, schema: { type: string, format: uuid } }]
+      responses: { '200': { description: Mis à jour } }
+    delete:
+      tags: [Admin - Exercices]
+      security: [{ bearerAuth: [] }]
+      x-permission: exercises.delete
+      summary: Supprimer un exercice
+      parameters: [{ name: exercise, in: path, required: true, schema: { type: string, format: uuid } }]
+      responses: { '200': { description: Supprimé } }
+
+  /admin/exercises/{exercise}/publish:
+    post:
+      tags: [Admin - Exercices]
+      security: [{ bearerAuth: [] }]
+      x-permission: exercises.update
+      summary: Publier un exercice
+      parameters: [{ name: exercise, in: path, required: true, schema: { type: string, format: uuid } }]
+      responses: { '200': { description: Exercice publié } }
+
+  /admin/quizzes:
+    get:
+      tags: [Admin - Quiz]
+      security: [{ bearerAuth: [] }]
+      x-permission: quizzes.view
+      summary: Lister les quiz
+      responses: { '200': { description: Liste paginée } }
+    post:
+      tags: [Admin - Quiz]
+      security: [{ bearerAuth: [] }]
+      x-permission: quizzes.create
+      summary: Créer un quiz
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/QuizInput' }
+      responses: { '201': { description: Quiz créé }, '422': { $ref: '#/components/responses/ValidationError' } }
+
+  /admin/quizzes/{quiz}:
+    get:
+      tags: [Admin - Quiz]
+      security: [{ bearerAuth: [] }]
+      x-permission: quizzes.view
+      summary: Consulter un quiz avec ses questions et bonnes réponses
+      parameters: [{ name: quiz, in: path, required: true, schema: { type: string, format: uuid } }]
+      responses: { '200': { description: Détail du quiz } }
+    patch:
+      tags: [Admin - Quiz]
+      security: [{ bearerAuth: [] }]
+      x-permission: quizzes.update
+      summary: Modifier un quiz
+      parameters: [{ name: quiz, in: path, required: true, schema: { type: string, format: uuid } }]
+      responses: { '200': { description: Mis à jour } }
+    delete:
+      tags: [Admin - Quiz]
+      security: [{ bearerAuth: [] }]
+      x-permission: quizzes.delete
+      summary: Supprimer un quiz
+      parameters: [{ name: quiz, in: path, required: true, schema: { type: string, format: uuid } }]
+      responses: { '200': { description: Supprimé } }
+
+  /admin/quizzes/{quiz}/publish:
+    post:
+      tags: [Admin - Quiz]
+      security: [{ bearerAuth: [] }]
+      x-permission: quizzes.update
+      summary: Publier ou dépublier un quiz
+      parameters: [{ name: quiz, in: path, required: true, schema: { type: string, format: uuid } }]
+      requestBody:
+        content:
+          application/json:
+            example: { published: true }
+      responses: { '200': { description: Statut mis à jour } }
+
+  /admin/quizzes/{quiz}/questions:
+    post:
+      tags: [Admin - Quiz]
+      security: [{ bearerAuth: [] }]
+      x-permission: quizzes.create
+      summary: Ajouter une question et ses réponses à un quiz
+      parameters: [{ name: quiz, in: path, required: true, schema: { type: string, format: uuid } }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/QuestionInput' }
+      responses: { '201': { description: Question créée }, '422': { $ref: '#/components/responses/ValidationError' } }
+
+  /admin/quizzes/{quiz}/questions/reorder:
+    post:
+      tags: [Admin - Quiz]
+      security: [{ bearerAuth: [] }]
+      x-permission: quizzes.update
+      summary: Réordonner les questions d'un quiz
+      parameters: [{ name: quiz, in: path, required: true, schema: { type: string, format: uuid } }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            example: { question_ids: ["<UUID_Q2>", "<UUID_Q1>"] }
+      responses: { '200': { description: Ordre mis à jour } }
+
+  /admin/quizzes/{quiz}/questions/{question}:
+    patch:
+      tags: [Admin - Quiz]
+      security: [{ bearerAuth: [] }]
+      x-permission: quizzes.update
+      summary: Modifier une question et ses réponses
+      parameters:
+        - { name: quiz, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: question, in: path, required: true, schema: { type: string, format: uuid } }
+      responses: { '200': { description: Question mise à jour } }
+    delete:
+      tags: [Admin - Quiz]
+      security: [{ bearerAuth: [] }]
+      x-permission: quizzes.delete
+      summary: Supprimer une question d'un quiz
+      parameters:
+        - { name: quiz, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: question, in: path, required: true, schema: { type: string, format: uuid } }
+      responses: { '200': { description: Question supprimée } }
+
+  /admin/quiz-questions:
+    get:
+      tags: [Admin - Quiz]
+      security: [{ bearerAuth: [] }]
+      x-permission: quizzes.view
+      summary: Lister les questions QCM simples héritées
+      responses: { '200': { description: Liste paginée } }
+    post:
+      tags: [Admin - Quiz]
+      security: [{ bearerAuth: [] }]
+      x-permission: quizzes.create
+      summary: Créer une question QCM simple
+      responses: { '201': { description: Créée } }
+
+  /admin/quiz-questions/{quizQuestion}:
+    get:
+      tags: [Admin - Quiz]
+      security: [{ bearerAuth: [] }]
+      x-permission: quizzes.view
+      summary: Consulter une question QCM simple
+      parameters: [{ name: quizQuestion, in: path, required: true, schema: { type: string, format: uuid } }]
+      responses: { '200': { description: Détail } }
+    patch:
+      tags: [Admin - Quiz]
+      security: [{ bearerAuth: [] }]
+      x-permission: quizzes.update
+      summary: Modifier une question QCM simple
+      parameters: [{ name: quizQuestion, in: path, required: true, schema: { type: string, format: uuid } }]
+      responses: { '200': { description: Mise à jour } }
+    delete:
+      tags: [Admin - Quiz]
+      security: [{ bearerAuth: [] }]
+      x-permission: quizzes.delete
+      summary: Supprimer une question QCM simple
+      parameters: [{ name: quizQuestion, in: path, required: true, schema: { type: string, format: uuid } }]
+      responses: { '200': { description: Supprimée } }
+
+  /admin/fiches:
+    get:
+      tags: [Admin - Fiches & Médias]
+      security: [{ bearerAuth: [] }]
+      x-permission: fiches.view
+      summary: Lister les fiches pédagogiques
+      responses: { '200': { description: Liste paginée } }
+    post:
+      tags: [Admin - Fiches & Médias]
+      security: [{ bearerAuth: [] }]
+      x-permission: fiches.create
+      summary: Créer une fiche pédagogique
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/FicheInput' }
+      responses: { '201': { description: Fiche créée }, '422': { $ref: '#/components/responses/ValidationError' } }
+
+  /admin/fiches/{fiche}:
+    get:
+      tags: [Admin - Fiches & Médias]
+      security: [{ bearerAuth: [] }]
+      x-permission: fiches.view
+      summary: Consulter une fiche
+      parameters: [{ name: fiche, in: path, required: true, schema: { type: string, format: uuid } }]
+      responses: { '200': { description: Détail } }
+    patch:
+      tags: [Admin - Fiches & Médias]
+      security: [{ bearerAuth: [] }]
+      x-permission: fiches.update
+      summary: Modifier une fiche
+      parameters: [{ name: fiche, in: path, required: true, schema: { type: string, format: uuid } }]
+      responses: { '200': { description: Mise à jour } }
+    delete:
+      tags: [Admin - Fiches & Médias]
+      security: [{ bearerAuth: [] }]
+      x-permission: fiches.delete
+      summary: Supprimer une fiche
+      parameters: [{ name: fiche, in: path, required: true, schema: { type: string, format: uuid } }]
+      responses: { '200': { description: Supprimée } }
+
+  /admin/fiches/{fiche}/publish:
+    post:
+      tags: [Admin - Fiches & Médias]
+      security: [{ bearerAuth: [] }]
+      x-permission: fiches.update
+      summary: Publier ou dépublier une fiche
+      parameters: [{ name: fiche, in: path, required: true, schema: { type: string, format: uuid } }]
+      responses: { '200': { description: Statut mis à jour } }
+
+  /admin/fiches/{fiche}/media:
+    post:
+      tags: [Admin - Fiches & Médias]
+      security: [{ bearerAuth: [] }]
+      x-permission: media.manage
+      summary: Uploader un PDF ou une image et l'associer à une fiche (multipart/form-data)
+      parameters: [{ name: fiche, in: path, required: true, schema: { type: string, format: uuid } }]
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: { type: string, format: binary }
+                visibility: { type: string, enum: [public, private], default: private }
+      responses: { '201': { description: Média enregistré }, '422': { $ref: '#/components/responses/ValidationError' } }
+
+  /admin/fiches/{fiche}/media/{media}:
+    delete:
+      tags: [Admin - Fiches & Médias]
+      security: [{ bearerAuth: [] }]
+      x-permission: media.manage
+      summary: Supprimer un média rattaché à une fiche
+      parameters:
+        - { name: fiche, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: media, in: path, required: true, schema: { type: string, format: uuid } }
+      responses: { '200': { description: Média supprimé } }
+
+  /admin/media:
+    get:
+      tags: [Admin - Fiches & Médias]
+      security: [{ bearerAuth: [] }]
+      x-permission: media.manage
+      summary: Lister la médiathèque centralisée
+      responses: { '200': { description: Liste paginée } }
+    post:
+      tags: [Admin - Fiches & Médias]
+      security: [{ bearerAuth: [] }]
+      x-permission: media.manage
+      summary: Uploader un média dans la bibliothèque centralisée (PDF <= 10 Mo, image <= 5 Mo)
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: { type: string, format: binary }
+                visibility: { type: string, enum: [public, private], default: private }
+                resource_type: { type: string, enum: [course, chapter, fiche, exercise] }
+                resource_id: { type: string, format: uuid }
+      responses: { '201': { description: Média uploadé }, '422': { $ref: '#/components/responses/ValidationError' } }
+
+  /admin/media/{media}:
+    get:
+      tags: [Admin - Fiches & Médias]
+      security: [{ bearerAuth: [] }]
+      x-permission: media.manage
+      summary: Consulter les métadonnées d'un média
+      parameters: [{ name: media, in: path, required: true, schema: { type: string, format: uuid } }]
+      responses: { '200': { description: Métadonnées du média } }
+    delete:
+      tags: [Admin - Fiches & Médias]
+      security: [{ bearerAuth: [] }]
+      x-permission: media.manage
+      summary: Supprimer un média (`?force=1` si associé à un contenu)
+      parameters:
+        - { name: media, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: force, in: query, schema: { type: boolean } }
+      responses: { '200': { description: Supprimé }, '409': { $ref: '#/components/responses/Conflict' } }
+
+  /admin/media/{media}/attach:
+    patch:
+      tags: [Admin - Fiches & Médias]
+      security: [{ bearerAuth: [] }]
+      x-permission: media.manage
+      summary: Associer ou détacher un média d'une ressource
+      parameters: [{ name: media, in: path, required: true, schema: { type: string, format: uuid } }]
+      requestBody:
+        content:
+          application/json:
+            example: { resource_type: fiche, resource_id: "<UUID_FICHE>" }
+      responses: { '200': { description: Association mise à jour } }
+
+  /admin/glossary-terms:
+    get:
+      tags: [Admin - Glossaire]
+      security: [{ bearerAuth: [] }]
+      x-permission: glossaire.view
+      summary: Lister les termes du glossaire
+      responses: { '200': { description: Liste paginée } }
+    post:
+      tags: [Admin - Glossaire]
+      security: [{ bearerAuth: [] }]
+      x-permission: glossaire.create
+      summary: Créer un terme du glossaire
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/GlossaryTermInput' }
+      responses: { '201': { description: Terme créé }, '422': { $ref: '#/components/responses/ValidationError' } }
+
+  /admin/glossary-terms/{glossaryTerm}:
+    get:
+      tags: [Admin - Glossaire]
+      security: [{ bearerAuth: [] }]
+      x-permission: glossaire.view
+      summary: Consulter un terme
+      parameters: [{ name: glossaryTerm, in: path, required: true, schema: { type: string, format: uuid } }]
+      responses: { '200': { description: Détail } }
+    patch:
+      tags: [Admin - Glossaire]
+      security: [{ bearerAuth: [] }]
+      x-permission: glossaire.update
+      summary: Modifier un terme
+      parameters: [{ name: glossaryTerm, in: path, required: true, schema: { type: string, format: uuid } }]
+      responses: { '200': { description: Mis à jour } }
+    delete:
+      tags: [Admin - Glossaire]
+      security: [{ bearerAuth: [] }]
+      x-permission: glossaire.delete
+      summary: Supprimer un terme
+      parameters: [{ name: glossaryTerm, in: path, required: true, schema: { type: string, format: uuid } }]
+      responses: { '200': { description: Supprimé } }
+
+  /admin/glossary-terms/{glossaryTerm}/publish:
+    post:
+      tags: [Admin - Glossaire]
+      security: [{ bearerAuth: [] }]
+      x-permission: glossaire.update
+      summary: Publier ou dépublier un terme du glossaire
+      parameters: [{ name: glossaryTerm, in: path, required: true, schema: { type: string, format: uuid } }]
+      responses: { '200': { description: Statut mis à jour } }
+
+  /admin/users:
+    get:
+      tags: [Admin - Utilisateurs & Paramètres]
+      security: [{ bearerAuth: [] }]
+      x-permission: users.manage
+      summary: Lister les utilisateurs (paginés, filtrables par rôle et recherche)
+      responses: { '200': { description: Liste paginée }, '403': { $ref: '#/components/responses/Forbidden' } }
+
+  /admin/users/{user}:
+    patch:
+      tags: [Admin - Utilisateurs & Paramètres]
+      security: [{ bearerAuth: [] }]
+      x-permission: users.manage
+      summary: Modifier le rôle, le nom ou le plan d'un utilisateur (journalisé, auto-modification de rôle interdite)
+      parameters: [{ name: user, in: path, required: true, schema: { type: string, format: uuid } }]
+      requestBody:
+        content:
+          application/json:
+            example: { role: editeur, plan: premium }
+      responses:
+        '200': { description: Utilisateur mis à jour }
+        '422': { $ref: '#/components/responses/ValidationError' }
+
+  /admin/activity-logs:
+    get:
+      tags: [Admin - Tableau de bord & Audit]
+      security: [{ bearerAuth: [] }]
+      x-permission: logs.view
+      summary: Consulter le journal d'activité (paginé, filtrable par `resource_type`, `result`, `action`, `q`)
+      responses: { '200': { description: Entrées d'audit }, '403': { $ref: '#/components/responses/Forbidden' } }
+
+  /admin/activity-logs/{activityLog}:
+    get:
+      tags: [Admin - Tableau de bord & Audit]
+      security: [{ bearerAuth: [] }]
+      x-permission: logs.view
+      summary: Consulter le détail technique d'une entrée d'audit
+      parameters: [{ name: activityLog, in: path, required: true, schema: { type: string, format: uuid } }]
+      responses: { '200': { description: Détail complet }, '404': { $ref: '#/components/responses/NotFound' } }
+
+  /admin/settings:
+    get:
+      tags: [Admin - Utilisateurs & Paramètres]
+      security: [{ bearerAuth: [] }]
+      x-permission: settings.manage
+      summary: Consulter les paramètres généraux de la plateforme (sans secrets)
+      responses: { '200': { description: Paramètres publics }, '403': { $ref: '#/components/responses/Forbidden' } }
