@@ -26,9 +26,10 @@ class PaymentController extends Controller
             'amount_xof' => 1000,
             'duration_days' => 30,
             'features' => [
-                'Génération illimitée d\'épreuves et corrigés PDF',
-                'Corrigés détaillés de toutes les annales PDF',
-                'Accès prioritaire aux nouveaux sujets L1/L2/L3',
+                'Sujets et corrigés officiels PDF en illimité (au lieu de 100 F/épreuve)',
+                'Accès complet aux annales corrigées FASEG, ENEAM, UAC et BTS',
+                'Synchronisation cloud téléphone + PC et suivi de progression',
+                'Activation instantanée MTN MoMo & Moov Money (sans attente)',
             ],
         ],
         'semester_pass_120d' => [
@@ -38,9 +39,10 @@ class PaymentController extends Controller
             'amount_xof' => 3000,
             'duration_days' => 120,
             'features' => [
-                'Tous les avantages du Pass Examen pendant 4 mois',
-                'Épreuves PDF (sujets + corrigés) illimitées',
-                'Fiches de synthèse et annales UAC / ENEAM / FASEG',
+                '4 mois complets de sujets et corrigés PDF illimités (L1, L2 et L3)',
+                'Économisez 1 000 F CFA par rapport au tarif mensuel (soit 750 F/mois)',
+                'Accès prioritaire aux nouvelles annales et fiches de synthèse SYSCOHADA',
+                'Activation 100 % automatique par MTN MoMo & Moov Money',
             ],
         ],
         'pdf_sujet' => [

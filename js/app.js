@@ -5852,22 +5852,38 @@
           </div>
         </div>
 
-        <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(260px, 1fr));gap:16px">
-          ${plans.map(p => `
-            <div class="panel" style="padding:18px;border:1px solid var(--border);border-radius:12px;display:flex;flex-direction:column;justify-content:space-between;gap:14px">
+        <div class="pricing-grid">
+          ${plans.map(p => {
+            const isFeatured = p.code === "semester_pass_120d";
+            const perMonth = isFeatured ? "750 F / mois · Économisez 1 000 F" : "33 F / jour · Idéal période d'examens";
+            return `
+            <div class="pricing-card ${isFeatured ? "pricing-card-featured" : ""}">
               <div>
-                <div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap">
-                  <strong style="font-size:16px;color:var(--fg)">${esc(p.name)}</strong>
-                  <span style="font-size:20px;font-weight:800;color:var(--brand)">${Number(p.amount_xof || 0).toLocaleString("fr-FR")} F CFA</span>
+                <div class="pricing-head">
+                  <span class="pricing-badge ${isFeatured ? "pricing-badge-gold" : ""}">${isFeatured ? "Meilleur choix · −25 %" : "Flexible · 30 jours"}</span>
+                  <h3>${esc(p.name)}</h3>
                 </div>
-                <ul style="margin:10px 0 0 18px;padding:0;font-size:13.5px;color:var(--muted);line-height:1.55">
-                  ${(p.features || []).map(f => `<li>${esc(f)}</li>`).join("")}
+                <div class="pricing-price-row">
+                  <span class="pricing-amount">${Number(p.amount_xof || 0).toLocaleString("fr-FR")}</span>
+                  <span class="pricing-curr">F CFA</span>
+                  ${isFeatured ? `<span class="pricing-strike">4 000 F</span>` : ""}
+                </div>
+                <div class="pricing-sub">${esc(perMonth)}</div>
+                <ul class="pricing-features">
+                  ${(p.features || []).map(f => `<li><span class="pricing-check" aria-hidden="true">✓</span><span>${esc(f)}</span></li>`).join("")}
                 </ul>
               </div>
-              <button class="btn btn-primary btn-sm mm-checkout-btn" type="button" data-plan="${esc(p.code)}">
-                Initialiser le paiement (${Number(p.amount_xof || 0).toLocaleString("fr-FR")} F CFA)
+              <button class="btn ${isFeatured ? "btn-hero-gold btn-sheen" : "btn-primary"} mm-checkout-btn" type="button" data-plan="${esc(p.code)}" style="width:100%">
+                ${isFeatured ? "Activer le Pass Semestre (3 000 F CFA)" : "Activer le Pass 30 jours (1 000 F CFA)"}
               </button>
-            </div>`).join("")}
+            </div>`;
+          }).join("")}
+        </div>
+
+        <div class="pricing-trust">
+          <span>Paiement sécurisé MTN MoMo &amp; Moov Money</span>
+          <span>Activation 100 % automatique</span>
+          <span>Sans renouvellement caché</span>
         </div>
 
         <div id="mmCheckoutResult" style="margin-top:14px" hidden></div>
