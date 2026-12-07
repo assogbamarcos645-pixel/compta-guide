@@ -747,7 +747,8 @@ select.input { font-family: var(--sans); }
 .input-suffix span { position: absolute; right: 14px; top: 50%; transform: translateY(-50%); color: var(--muted); font-size: 14px; }
 .remise-list { display: flex; flex-direction: column; gap: 8px; }
 .remise-item { display: grid; grid-template-columns: 1fr 40px; gap: 8px; }
-.link-btn { background: none; border: 0; padding: 4px 0; color: var(--brand); font-weight: 600; font-size: 14px; display: inline-flex; gap: 6px; align-items: center; }
+.link-btn { background: none; border: 0; padding: 8px 4px; min-height: 40px; color: var(--brand); font-weight: 600; font-size: 14px; display: inline-flex; gap: 6px; align-items: center; }
+#btnOpenLegal { min-height: 40px; padding: 8px 4px; display: inline-flex; align-items: center; }
 .link-btn:hover { text-decoration: underline; }
 
 .invoice { font-family: var(--mono); font-size: 14px; }
@@ -1191,7 +1192,10 @@ body.zen-mode .article-head h1 {
   flex-shrink: 0;
 }
 .level-pill {
-  padding: 6px 14px;
+  padding: 8px 14px;
+  min-height: 40px;
+  display: inline-flex;
+  align-items: center;
   border-radius: 999px;
   border: 1px solid var(--line);
   background: var(--surface);

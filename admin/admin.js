@@ -244,14 +244,14 @@
 
   /* Composants réutilisables : erreurs de formulaire, sections pliables, taxonomie */
   function setFormErrors(form, errorsMap) {
-    $$(".field-err", form).forEach((el) => { el.textContent = ""; el.hidden = true; });
-    $$(".input-invalid", form).forEach((el) => el.classList.remove("input-invalid"));
+    $$(".field-err", form).forEach((el) => { el.textContent = ""; el.hidden = true; el.setAttribute("role", "alert"); });
+    $$(".input-invalid", form).forEach((el) => { el.classList.remove("input-invalid"); el.removeAttribute("aria-invalid"); });
     Object.entries(errorsMap || {}).forEach(([field, msgs]) => {
       const msg = Array.isArray(msgs) ? msgs[0] : String(msgs);
       const errEl = $(`[data-err="${field}"]`, form);
       const inp = $(`[name="${field}"]`, form);
-      if (errEl) { errEl.textContent = msg; errEl.hidden = false; }
-      if (inp) inp.classList.add("input-invalid");
+      if (errEl) { errEl.textContent = msg; errEl.hidden = false; errEl.setAttribute("role", "alert"); }
+      if (inp) { inp.classList.add("input-invalid"); inp.setAttribute("aria-invalid", "true"); }
     });
   }
 
@@ -369,7 +369,12 @@
 
     $("#topbarTitle").textContent = def.title;
     document.title = `${def.title} — Compta Guide Admin`;
-    $$("#sideNav a, #bottomNav a").forEach((a) => a.classList.toggle("active", a.dataset.screen === screenKey));
+    $$("#sideNav a, #bottomNav a").forEach((a) => {
+      const isCur = a.dataset.screen === screenKey;
+      a.classList.toggle("active", isCur);
+      if (isCur) a.setAttribute("aria-current", "page");
+      else a.removeAttribute("aria-current");
+    });
     setDrawer(false);
     window.scrollTo({ top: 0, behavior: "instant" });
     def.fn($("#mainView"));
