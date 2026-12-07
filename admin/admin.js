@@ -449,18 +449,25 @@
      ÉCRAN 1 : TABLEAU DE BORD (1 requête agrégée, zéro chiffre fictif)
      ============================================================ */
   async function screenDashboard(root) {
+    const firstName = String(currentUser.name || "Administrateur").split(/\s+/)[0];
     root.innerHTML = `
-      <div class="page-head">
-        <div>
-          <span class="eyebrow">Vue d'ensemble</span>
-          <h1>Bonjour, ${esc(currentUser.name || "Administrateur")}</h1>
-          <p>Statistiques temps réel calculées côté serveur et activité récente.</p>
+      <section class="dash-hero">
+        <div class="dash-hero-main">
+          <span class="dash-hero-eyebrow">Compta Guide Studio · Administration</span>
+          <h1>Bonjour, ${esc(firstName)}</h1>
+          <p>Pilotez les cours SYSCOHADA, annales PDF, quiz, médias et paiements Mobile Money en temps réel.</p>
+          <div class="dash-hero-actions">
+            <a class="btn btn-hero-primary btn-sm" href="#/courses">Gérer les cours</a>
+            <a class="btn btn-hero-ghost btn-sm" href="#/fiches">Fiches &amp; Annales</a>
+            ${hasPermission("users.manage") ? `<a class="btn btn-hero-ghost btn-sm" href="#/payments">Revenus &amp; Paiements</a>` : ""}
+            <button class="btn btn-hero-ghost btn-sm" id="btnDashRefresh" type="button">Actualiser</button>
+          </div>
         </div>
-        <div class="page-actions">
-          <button class="btn btn-outline" id="btnDashRefresh" type="button">Actualiser</button>
-          <a class="btn btn-primary" href="#/courses">Gérer les cours</a>
+        <div class="dash-hero-status" id="dashHeroStatus">
+          <span class="live-dot"></span>
+          <span>Synchronisation API...</span>
         </div>
-      </div>
+      </section>
       <div id="dashBody">${renderLoading(4)}</div>`;
 
     const fmtNum = (val) => (typeof val === "number" && isFinite(val)) ? val.toLocaleString("fr-FR") : "Non disponible";
@@ -524,77 +531,155 @@
         }).join("")}</div>`;
       }
 
-      dashBody.innerHTML = `
-        <div class="panel">
-          <div class="item-head">
-            <div>
-              <strong>État du serveur API</strong>
-              <div class="item-meta mono">${esc(apiBase)}${d.generated_at ? " · Mis à jour à " + new Date(d.generated_at).toLocaleTimeString("fr-FR") : ""}</div>
-            </div>
-            <span class="pill ${dbOk ? "pill-ok" : "pill-bad"}">${dbOk ? "API & BDD opérationnelles" : "API indisponible"}</span>
-          </div>
-        </div>
+      const heroStatus = $("#dashHeroStatus", root);
+      if (heroStatus) {
+        heroStatus.innerHTML = `
+          <span class="live-dot ${dbOk ? "" : "live-dot-bad"}"></span>
+          <div>
+            <strong>${dbOk ? "API & PostgreSQL en ligne" : "API indisponible"}</strong>
+            <small>${d.generated_at ? "Mis à jour à " + new Date(d.generated_at).toLocaleTimeString("fr-FR") : "Temps réel"}</small>
+          </div>`;
+      }
 
+      const pctBar = (bucket) => {
+        if (!bucket || !bucket.total) return "";
+        const pct = Math.min(100, Math.round(((bucket.published || 0) / bucket.total) * 100));
+        return `<div class="kpi-bar" title="${pct}% publié"><i style="width:${pct}%"></i></div>`;
+      };
+
+      const timelineHtml = (d.recent_activity === null || d.recent_activity === undefined)
+        ? `<p class="item-meta" style="margin:0">Activité récente non disponible pour votre rôle (permission <code>logs.view</code> requise).</p>`
+        : (!Array.isArray(d.recent_activity) || d.recent_activity.length === 0)
+          ? `<p class="item-meta" style="margin:0">Aucune activité administrative enregistrée pour l'instant.</p>`
+          : `<div class="timeline">${d.recent_activity.map((l) => {
+              const isFail = l.result === "failure";
+              const actorName = l.actor ? (l.actor.name || l.actor.email) : "Système";
+              return `
+                <div class="timeline-item">
+                  <span class="timeline-dot ${isFail ? "dot-bad" : "dot-ok"}"></span>
+                  <div class="timeline-body">
+                    <div class="timeline-top">
+                      <strong class="mono">${esc(l.action)}</strong>
+                      <span class="timeline-time">${l.created_at ? new Date(l.created_at).toLocaleString("fr-FR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "—"}</span>
+                    </div>
+                    <div class="item-meta"><strong>${esc(actorName)}</strong> · ${esc(l.description || "—")}</div>
+                  </div>
+                </div>`;
+            }).join("")}</div>`;
+
+      dashBody.innerHTML = `
         <div class="kpi-grid">
-          <a class="kpi-card" href="#/courses?status=published">
+          <a class="kpi-card kpi-accent-brand" href="#/courses?status=published">
+            <div class="kpi-top">
+              <span class="kpi-lbl">Cours publiés</span>
+              <span class="kpi-ico kpi-ico-brand"><svg class="ic" viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg></span>
+            </div>
             <span class="kpi-val">${fmtNum(d.courses && d.courses.published)}</span>
-            <span class="kpi-lbl">Cours publiés</span>
-            <span class="item-meta" style="font-size:11.5px;margin-top:4px">${d.courses ? `${d.courses.total} au total` : "Non disponible"}</span>
-          </a>
-          <a class="kpi-card" href="#/courses?status=draft">
-            <span class="kpi-val">${fmtNum(d.courses && d.courses.draft)}</span>
-            <span class="kpi-lbl">Cours brouillons</span>
-            <span class="item-meta" style="font-size:11.5px;margin-top:4px">${d.courses && d.courses.archived ? `${d.courses.archived} archivé(s)` : "En préparation"}</span>
+            <span class="kpi-sub">${d.courses ? `${d.courses.total} au total · ${d.courses.draft || 0} brouillon(s)` : "Non disponible"}</span>
+            ${pctBar(d.courses)}
           </a>
           <a class="kpi-card" href="#/chapters">
+            <div class="kpi-top">
+              <span class="kpi-lbl">Chapitres</span>
+              <span class="kpi-ico"><svg class="ic" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg></span>
+            </div>
             <span class="kpi-val">${fmtNum(d.chapters && d.chapters.total)}</span>
-            <span class="kpi-lbl">Chapitres</span>
-            <span class="item-meta" style="font-size:11.5px;margin-top:4px">${subBreakdown(d.chapters)}</span>
+            <span class="kpi-sub">${subBreakdown(d.chapters)}</span>
+            ${pctBar(d.chapters)}
           </a>
-          <a class="kpi-card" href="#/exercises">
+          <a class="kpi-card kpi-accent-ok" href="#/exercises">
+            <div class="kpi-top">
+              <span class="kpi-lbl">Exercices</span>
+              <span class="kpi-ico kpi-ico-ok"><svg class="ic" viewBox="0 0 24 24"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg></span>
+            </div>
             <span class="kpi-val">${fmtNum(d.exercises && d.exercises.total)}</span>
-            <span class="kpi-lbl">Exercices</span>
-            <span class="item-meta" style="font-size:11.5px;margin-top:4px">${subBreakdown(d.exercises)}</span>
+            <span class="kpi-sub">${subBreakdown(d.exercises)}</span>
+            ${pctBar(d.exercises)}
           </a>
-          <a class="kpi-card" href="#/quizzes">
+          <a class="kpi-card kpi-accent-gold" href="#/quizzes">
+            <div class="kpi-top">
+              <span class="kpi-lbl">Quiz &amp; QCM</span>
+              <span class="kpi-ico kpi-ico-gold"><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg></span>
+            </div>
             <span class="kpi-val">${fmtNum(d.quizzes && d.quizzes.total)}</span>
-            <span class="kpi-lbl">Quiz</span>
-            <span class="item-meta" style="font-size:11.5px;margin-top:4px">${subBreakdown(d.quizzes)}</span>
+            <span class="kpi-sub">${subBreakdown(d.quizzes)}</span>
+            ${pctBar(d.quizzes)}
           </a>
           <a class="kpi-card" href="#/fiches">
+            <div class="kpi-top">
+              <span class="kpi-lbl">Fiches &amp; Annales</span>
+              <span class="kpi-ico"><svg class="ic" viewBox="0 0 24 24"><path d="M4 4h16v16H4z"/><path d="M9 9h6M9 13h6"/></svg></span>
+            </div>
             <span class="kpi-val">${fmtNum(d.fiches && d.fiches.total)}</span>
-            <span class="kpi-lbl">Fiches</span>
-            <span class="item-meta" style="font-size:11.5px;margin-top:4px">${subBreakdown(d.fiches)}</span>
+            <span class="kpi-sub">${subBreakdown(d.fiches)}</span>
+            ${pctBar(d.fiches)}
           </a>
           <a class="kpi-card" href="#/glossary">
+            <div class="kpi-top">
+              <span class="kpi-lbl">Glossaire</span>
+              <span class="kpi-ico"><svg class="ic" viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg></span>
+            </div>
             <span class="kpi-val">${fmtNum(d.glossary && d.glossary.total)}</span>
-            <span class="kpi-lbl">Termes du glossaire</span>
-            <span class="item-meta" style="font-size:11.5px;margin-top:4px">${subBreakdown(d.glossary)}</span>
+            <span class="kpi-sub">${subBreakdown(d.glossary)}</span>
+            ${pctBar(d.glossary)}
           </a>
           <a class="kpi-card" href="#/media">
+            <div class="kpi-top">
+              <span class="kpi-lbl">Médias &amp; PDF</span>
+              <span class="kpi-ico"><svg class="ic" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/></svg></span>
+            </div>
             <span class="kpi-val">${fmtNum(d.media && d.media.total)}</span>
-            <span class="kpi-lbl">Médias</span>
-            <span class="item-meta" style="font-size:11.5px;margin-top:4px">${d.media ? fmtBytes(d.media.total_bytes) : "Non disponible"}</span>
+            <span class="kpi-sub">${d.media ? fmtBytes(d.media.total_bytes) + " stockés" : "Non disponible"}</span>
           </a>
-          <a class="kpi-card" href="${usersAvailable ? "#/users" : "#/dashboard"}">
+          <a class="kpi-card kpi-accent-brand" href="${usersAvailable ? "#/users" : "#/dashboard"}">
+            <div class="kpi-top">
+              <span class="kpi-lbl">Utilisateurs</span>
+              <span class="kpi-ico kpi-ico-brand"><svg class="ic" viewBox="0 0 24 24"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/></svg></span>
+            </div>
             <span class="kpi-val" style="${usersAvailable ? "" : "font-size:16px;color:var(--muted)"}">${usersVal}</span>
-            <span class="kpi-lbl">Utilisateurs</span>
-            <span class="item-meta" style="font-size:11.5px;margin-top:4px">${esc(usersSub)}</span>
+            <span class="kpi-sub">${esc(usersSub)}</span>
           </a>
         </div>
 
-        <div class="panel">
-          <div class="item-head" style="margin-bottom:12px">
-            <h2 style="margin:0">Activité récente</h2>
-            ${d.recent_activity !== null ? `<a class="btn btn-outline btn-sm" href="#/logs">Voir tout le journal</a>` : ""}
+        <div class="dash-grid-2">
+          <div class="panel">
+            <div class="item-head" style="margin-bottom:14px">
+              <div>
+                <h2 style="margin:0">Activité récente</h2>
+                <span class="item-meta">Journal d'audit temps réel</span>
+              </div>
+              ${d.recent_activity !== null ? `<a class="btn btn-outline btn-sm" href="#/logs">Tout voir</a>` : ""}
+            </div>
+            ${timelineHtml}
           </div>
-          ${activityHtml}
-        </div>
 
-        <div class="panel">
-          <h2>Votre session</h2>
-          <div class="item-meta">Rôle(s) : <strong>${esc((currentUser.roles || [currentUser.role]).join(", "))}</strong></div>
-          <div class="item-meta" style="margin-top:6px">Permissions : ${esc((currentUser.permissions || []).slice(0, 12).join(", "))}${(currentUser.permissions || []).length > 12 ? "..." : ""}</div>
+          <div class="stack">
+            <div class="panel" style="margin-bottom:0">
+              <h2>Infrastructure &amp; API</h2>
+              <div class="meta-kv">
+                <span>Serveur API</span>
+                <strong class="mono" style="font-size:12px;word-break:break-all">${esc(apiBase)}</strong>
+              </div>
+              <div class="meta-kv">
+                <span>Statut base</span>
+                <span class="pill ${dbOk ? "pill-ok" : "pill-bad"}">${dbOk ? "Opérationnel" : "Hors-ligne"}</span>
+              </div>
+              <div class="meta-kv">
+                <span>Rôle actif</span>
+                <span class="pill pill-brand">${esc((currentUser.roles || [currentUser.role]).join(", "))}</span>
+              </div>
+            </div>
+
+            <div class="panel" style="margin-bottom:0">
+              <h2>Raccourcis studio</h2>
+              <div class="quick-links">
+                <a class="quick-link" href="#/chapters"><span>Éditer les chapitres</span><span class="mono">→</span></a>
+                <a class="quick-link" href="#/media"><span>Bibliothèque PDF &amp; S3</span><span class="mono">→</span></a>
+                ${hasPermission("users.manage") ? `<a class="quick-link" href="#/payments"><span>Revenus Mobile Money</span><span class="mono">→</span></a>` : ""}
+                <a class="quick-link" href="../index.html" target="_blank" rel="noopener"><span>Ouvrir le site public</span><span class="mono">↗</span></a>
+              </div>
+            </div>
+          </div>
         </div>`;
     };
 
@@ -2765,6 +2850,60 @@
       toast(next === "dark" ? "Thème sombre activé." : "Thème clair activé.");
     });
   }
+
+  /* ── Palette de commande rapide (Ctrl+K) ────────────────── */
+  const cmdModal = $("#cmdModal");
+  const cmdInput = $("#cmdInput");
+  const cmdList = $("#cmdList");
+  const cmdBackdrop = $("#cmdBackdrop");
+  const openCmdPalette = () => {
+    if (!cmdModal || !authToken || !currentUser) return;
+    cmdModal.hidden = false;
+    cmdInput.value = "";
+    renderCmdItems("");
+    setTimeout(() => cmdInput.focus(), 20);
+  };
+  const closeCmdPalette = () => { if (cmdModal) cmdModal.hidden = true; };
+  const renderCmdItems = (query) => {
+    if (!cmdList) return;
+    const q = query.trim().toLowerCase();
+    const items = Object.entries(SCREENS)
+      .filter(([k]) => {
+        if (k === "logs" && !hasPermission("logs.view")) return false;
+        if ((k === "users" || k === "payments") && !hasPermission("users.manage")) return false;
+        return true;
+      })
+      .map(([k, v]) => ({ key: k, label: v.title, hash: `#/${k}` }))
+      .filter((it) => !q || it.label.toLowerCase().includes(q) || it.key.includes(q));
+
+    if (!items.length) {
+      cmdList.innerHTML = `<div class="cmd-empty">Aucun écran correspondant.</div>`;
+      return;
+    }
+    cmdList.innerHTML = items.map((it) => `
+      <button class="cmd-item" type="button" data-hash="${esc(it.hash)}">
+        <span>${esc(it.label)}</span>
+        <span class="mono cmd-item-key">${esc(it.hash)}</span>
+      </button>`).join("");
+    $$(".cmd-item", cmdList).forEach((btn) => {
+      btn.addEventListener("click", () => {
+        location.hash = btn.dataset.hash;
+        closeCmdPalette();
+      });
+    });
+  };
+  if ($("#btnCmdPalette")) $("#btnCmdPalette").addEventListener("click", openCmdPalette);
+  if (cmdBackdrop) cmdBackdrop.addEventListener("click", closeCmdPalette);
+  if (cmdInput) cmdInput.addEventListener("input", (e) => renderCmdItems(e.target.value));
+  document.addEventListener("keydown", (e) => {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+      e.preventDefault();
+      if (cmdModal && !cmdModal.hidden) closeCmdPalette();
+      else openCmdPalette();
+    } else if (e.key === "Escape" && cmdModal && !cmdModal.hidden) {
+      closeCmdPalette();
+    }
+  });
   window.addEventListener("hashchange", route);
 
   /* ── PWA : Installation Android (beforeinstallprompt) & Hors-ligne ── */

@@ -113,6 +113,11 @@
         <span class="topbar-title" id="topbarTitle">Tableau de bord</span>
       </a>
       <div class="topbar-right">
+        <button class="cmd-trigger" id="btnCmdPalette" type="button" aria-label="Navigation rapide (Ctrl+K)" title="Navigation rapide (Ctrl+K)">
+          <svg class="ic" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+          <span class="cmd-trigger-text">Aller à...</span>
+          <kbd class="cmd-kbd">Ctrl K</kbd>
+        </button>
         <button class="btn btn-outline btn-sm" id="btnInstallPwa" type="button" hidden>Installer</button>
         <span class="pill pill-brand" id="topbarRole">Admin</span>
         <button class="icon-btn" id="btnThemeToggle" type="button" aria-label="Changer de thème" title="Changer de thème (Clair / Sombre)">
@@ -250,6 +255,19 @@
         </button>
       </div>
       <div class="preview-body" id="previewBody"></div>
+    </div>
+  </div>
+
+  <!-- Palette de commande rapide (Ctrl+K) -->
+  <div class="modal" id="cmdModal" role="dialog" aria-modal="true" aria-label="Navigation rapide" hidden>
+    <div class="modal-backdrop" id="cmdBackdrop"></div>
+    <div class="modal-panel cmd-panel">
+      <div class="cmd-search-wrap">
+        <svg class="ic" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+        <input class="cmd-input" id="cmdInput" type="search" placeholder="Rechercher un écran ou une action..." autocomplete="off" />
+        <kbd class="cmd-kbd">Esc</kbd>
+      </div>
+      <div class="cmd-list" id="cmdList"></div>
     </div>
   </div>
 
