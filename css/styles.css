@@ -2695,3 +2695,168 @@ a.bento-card:hover {
   .ledger-cols { grid-template-columns: 1fr; }
   .ledger-col:first-child { border-right: none; border-bottom: 1px solid rgba(255, 255, 255, 0.12); }
 }
+
+
+/* ============================================================
+   PIED DE PAGE ÉDITORIAL, DOCK MOBILE FLOTTANT & RETOUR EN HAUT
+   ============================================================ */
+.read-progress {
+  background: linear-gradient(90deg, #065f46 0%, #10b981 55%, #fbbf24 100%) !important;
+  height: 3px !important;
+}
+
+.footer-luxury {
+  background: linear-gradient(180deg, #051814 0%, #03100d 100%) !important;
+  border-top: 2px solid rgba(251, 191, 36, 0.35) !important;
+  color: rgba(226, 239, 234, 0.82) !important;
+  padding: 46px 0 38px !important;
+}
+.footer-luxury .footer-inner {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 28px;
+}
+@media (min-width: 860px) {
+  .footer-luxury .footer-inner {
+    grid-template-columns: 1.35fr 1fr 1fr;
+    align-items: start;
+  }
+}
+.footer-badge {
+  display: inline-block;
+  font-size: 10.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: .1em;
+  color: #fcd34d;
+  padding: 3px 10px;
+  border-radius: 99px;
+  background: rgba(251, 191, 36, 0.14);
+  border: 1px solid rgba(251, 191, 36, 0.3);
+  margin-bottom: 10px;
+}
+.footer-luxury .footer-title {
+  display: block;
+  font-family: var(--serif);
+  font-size: 19px;
+  color: #ffffff !important;
+  margin-bottom: 8px;
+}
+.footer-luxury p {
+  color: rgba(203, 224, 216, 0.78) !important;
+  font-size: 13.5px;
+  line-height: 1.6;
+}
+.footer-links-col > strong {
+  display: block;
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: .09em;
+  color: #fcd34d;
+  margin-bottom: 12px;
+}
+.footer-links-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px 14px;
+}
+.footer-links-grid a {
+  color: rgba(243, 247, 245, 0.85);
+  text-decoration: none;
+  font-size: 13.5px;
+  transition: color .15s, transform .15s;
+}
+.footer-links-grid a:hover {
+  color: #fcd34d;
+  transform: translateX(2px);
+}
+.footer-legal-btn {
+  background: none;
+  border: none;
+  color: #fcd34d;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+  padding: 0;
+  font-family: inherit;
+  font-size: inherit;
+}
+
+/* Dock mobile flottant (style app native) */
+.mobile-dock {
+  position: fixed;
+  left: 12px;
+  right: 12px;
+  bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+  z-index: 60;
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 4px;
+  padding: 6px;
+  border-radius: 18px;
+  background: rgba(5, 24, 20, 0.92);
+  border: 1px solid rgba(252, 211, 77, 0.25);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  box-shadow: 0 16px 36px -6px rgba(0, 0, 0, 0.45);
+}
+.mobile-dock a {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-height: 48px;
+  border-radius: 12px;
+  text-decoration: none;
+  color: rgba(203, 224, 216, 0.78);
+  font-size: 10.5px;
+  font-weight: 600;
+  transition: background-color .16s, color .16s;
+}
+.mobile-dock a .ic { width: 19px; height: 19px; }
+.mobile-dock a.active {
+  background: linear-gradient(135deg, rgba(16, 185, 129, 0.28), rgba(251, 191, 36, 0.22));
+  color: #fcd34d;
+  box-shadow: inset 0 0 0 1px rgba(252, 211, 77, 0.32);
+}
+@media (max-width: 900px) {
+  .footer-luxury { padding-bottom: 96px !important; }
+}
+@media (min-width: 901px) {
+  .mobile-dock { display: none; }
+}
+
+/* Bouton flottant Retour en haut */
+.scroll-top-btn {
+  position: fixed;
+  right: 18px;
+  bottom: 24px;
+  z-index: 55;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  border: 1px solid rgba(252, 211, 77, 0.4);
+  background: linear-gradient(135deg, #065f46 0%, #047857 100%);
+  color: #fcd34d;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  box-shadow: 0 10px 24px -6px rgba(4, 21, 17, 0.55);
+  opacity: 0;
+  transform: translateY(14px);
+  pointer-events: none;
+  transition: opacity .2s ease, transform .2s ease;
+}
+.scroll-top-btn.visible {
+  opacity: 1;
+  transform: translateY(0);
+  pointer-events: auto;
+}
+.scroll-top-btn:hover {
+  filter: brightness(1.12);
+  transform: translateY(-2px);
+}
+@media (max-width: 900px) {
+  .scroll-top-btn { bottom: calc(82px + env(safe-area-inset-bottom, 0px)); right: 14px; }
+}
