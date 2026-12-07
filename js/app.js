@@ -5492,6 +5492,9 @@
             </div>` : `<p style="color:var(--muted);font-size:14px;margin:0">Aucune épreuve en ligne terminée pour ce niveau. Rendez-vous dans Quiz -> Composer en ligne (/20).</p>`}
         </div>
 
+        <!-- Pass Examen Mobile Money (FedaPay / KKiaPay) -->
+        <div id="laravelPassExamenBox" class="panel fade-in" style="margin-bottom:28px" hidden></div>
+
         <!-- Données & Sauvegarde -->
         <div class="panel fade-in" style="margin-bottom:28px">
           <h2 style="margin:0 0 8px 0;font-size:20px">Sauvegarde & Synchronisation de vos révisions</h2>
@@ -5578,6 +5581,7 @@
           await stApi.logout();
           toast("Session étudiant déconnectée.");
           renderStudentCloudBox();
+          renderPassExamenBox();
         });
       } else {
         box.innerHTML = `
@@ -5632,10 +5636,130 @@
           }
           toast(mode === "register" ? "Compte créé et connecté !" : "Connecté au cloud !");
           renderStudentCloudBox();
+          renderPassExamenBox();
         });
       }
     };
+
+    // Pass Examen Mobile Money (FedaPay / KKiaPay)
+    const renderPassExamenBox = async () => {
+      const box = $("#laravelPassExamenBox");
+      if (!box) return;
+      if (!window.PUBLIC_API || !window.PUBLIC_API.isEnabled() || !window.PUBLIC_API.fetchPlans) {
+        box.hidden = true;
+        return;
+      }
+      const plansRes = await window.PUBLIC_API.fetchPlans();
+      const plans = plansRes.ok && Array.isArray(plansRes.data) ? plansRes.data : [];
+      if (!plans.length) {
+        box.hidden = true;
+        return;
+      }
+
+      const stApi = window.PUBLIC_API.student;
+      const loggedIn = stApi && stApi.isLoggedIn();
+      let payState = { plan: "free", premium_until: null, payments: [] };
+      if (loggedIn && stApi.fetchMyPayments) {
+        const myRes = await stApi.fetchMyPayments();
+        if (myRes.ok && myRes.data) payState = myRes.data;
+      }
+
+      const isPremium = payState.plan === "premium" && payState.premium_until && new Date(payState.premium_until).getTime() > Date.now();
+      const expiryTxt = isPremium ? new Date(payState.premium_until).toLocaleDateString("fr-FR", { day: "2-digit", month: "long", year: "numeric" }) : "";
+
+      box.hidden = false;
+      box.innerHTML = `
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:12px;margin-bottom:16px">
+          <div>
+            <span class="eyebrow">Mobile Money · MTN MoMo & Moov Money</span>
+            <h2 style="margin:4px 0 4px;font-size:20px">Pass Révision Examen (Optionnel)</h2>
+            <p class="sub" style="margin:0">Tous les cours restent gratuits. Le Pass débloque les corrigés PDF complets et l'accès prioritaire aux annales L1/L2/L3.</p>
+          </div>
+          <span class="pill ${isPremium ? "ok" : ""}" style="font-weight:700">
+            ${isPremium ? `Pass actif jusqu'au ${esc(expiryTxt)}` : (loggedIn ? "Compte Gratuit" : "Connexion requise pour activer")}
+          </span>
+        </div>
+
+        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:16px">
+          <label for="mmProviderSelect" style="font-size:13.5px;font-weight:600;color:var(--fg)">Passerelle Mobile Money :</label>
+          <select class="input" id="mmProviderSelect" style="width:auto;min-width:210px">
+            <option value="fedapay">FedaPay (MTN MoMo / Moov Money)</option>
+            <option value="kkiapay">KKiaPay (MTN MoMo / Moov Money)</option>
+          </select>
+        </div>
+
+        <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(260px, 1fr));gap:16px">
+          ${plans.map(p => `
+            <div class="panel" style="padding:18px;border:1px solid var(--border);border-radius:12px;display:flex;flex-direction:column;justify-content:space-between;gap:14px">
+              <div>
+                <div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap">
+                  <strong style="font-size:16px;color:var(--fg)">${esc(p.name)}</strong>
+                  <span style="font-size:20px;font-weight:800;color:var(--brand)">${Number(p.amount_xof || 0).toLocaleString("fr-FR")} F CFA</span>
+                </div>
+                <ul style="margin:10px 0 0 18px;padding:0;font-size:13.5px;color:var(--muted);line-height:1.55">
+                  ${(p.features || []).map(f => `<li>${esc(f)}</li>`).join("")}
+                </ul>
+              </div>
+              <button class="btn btn-primary btn-sm mm-checkout-btn" type="button" data-plan="${esc(p.code)}">
+                Initialiser le paiement (${Number(p.amount_xof || 0).toLocaleString("fr-FR")} F CFA)
+              </button>
+            </div>`).join("")}
+        </div>
+
+        <div id="mmCheckoutResult" style="margin-top:14px" hidden></div>
+
+        ${(payState.payments && payState.payments.length) ? `
+          <div style="margin-top:18px;overflow-x:auto">
+            <strong style="display:block;font-size:14px;margin-bottom:8px;color:var(--fg)">Vos transactions récentes</strong>
+            <table class="journal-table">
+              <thead><tr><th>Référence</th><th>Offre</th><th>Passerelle</th><th style="text-align:right">Montant</th><th>Statut</th></tr></thead>
+              <tbody>
+                ${payState.payments.slice(0, 5).map(tx => `
+                  <tr>
+                    <td><code>${esc(tx.transaction_ref)}</code></td>
+                    <td>${esc(tx.plan_code)}</td>
+                    <td>${esc(tx.provider)}</td>
+                    <td class="num">${Number(tx.amount_xof || 0).toLocaleString("fr-FR")} F CFA</td>
+                    <td><span class="pill ${tx.status === "approved" ? "ok" : ""}" style="font-size:11px">${esc(tx.status)}</span></td>
+                  </tr>`).join("")}
+              </tbody>
+            </table>
+          </div>` : ""}
+      `;
+
+      const resBox = $("#mmCheckoutResult", box);
+      $$(".mm-checkout-btn", box).forEach(btn => {
+        btn.addEventListener("click", async () => {
+          if (!loggedIn) {
+            toast("Connectez-vous ou créez votre compte étudiant ci-dessus pour activer un Pass.");
+            const cloudBox = $("#laravelStudentCloudBox");
+            if (cloudBox) cloudBox.scrollIntoView({ behavior: "smooth", block: "center" });
+            return;
+          }
+          const provider = $("#mmProviderSelect", box)?.value || "fedapay";
+          const planCode = btn.getAttribute("data-plan");
+          btn.disabled = true;
+          const r = await stApi.checkout({ planCode, provider });
+          btn.disabled = false;
+          if (!r.ok || !r.data) {
+            toast(r.message || "Impossible d'initialiser le paiement.");
+            return;
+          }
+          resBox.hidden = false;
+          resBox.innerHTML = `
+            <div class="callout" style="margin:0">
+              <strong>Transaction initialisée (${esc(r.data.provider.toUpperCase())})</strong><br>
+              Référence : <code>${esc(r.data.transaction_ref)}</code> · Montant : <strong>${Number(r.data.amount_xof).toLocaleString("fr-FR")} F CFA</strong> · Statut : <strong>${esc(r.data.status)}</strong>.<br>
+              <small style="color:var(--muted)">Dès confirmation par webhook sécurisé Mobile Money, votre Pass Examen est activé automatiquement.</small>
+            </div>`;
+          toast("Demande de paiement Mobile Money enregistrée !");
+          setTimeout(() => renderPassExamenBox(), 1800);
+        });
+      });
+    };
+
     renderStudentCloudBox();
+    renderPassExamenBox();
 
     // Planificateur de révisions (Compte à rebours)
     const renderRevisionPlan = () => {

@@ -371,8 +371,33 @@
         token: tok,
         body: { payload }
       });
+    },
+    async fetchMyPayments() {
+      const tok = this.getToken();
+      if (!tok) return { ok: false, data: null };
+      return httpRequest("GET", "/payments/me", { token: tok });
+    },
+    async checkout({ planCode, provider }) {
+      const tok = this.getToken();
+      if (!tok) return { ok: false, data: null, message: "Veuillez vous connecter à votre compte étudiant." };
+      return httpRequest("POST", "/payments/checkout", {
+        token: tok,
+        body: { plan_code: planCode, provider }
+      });
     }
   };
+
+  async function fetchPlans() {
+    if (!isEnabled()) return { ok: false, data: [] };
+    const res = await httpGet("/plans");
+    if (res.ok && Array.isArray(res.data)) {
+      writeCache("plans", res.data);
+      return { ok: true, data: res.data };
+    }
+    const cached = readCache("plans");
+    if (Array.isArray(cached)) return { ok: true, data: cached };
+    return { ok: false, data: [] };
+  }
 
   async function health() {
     return httpGet("/health");
@@ -390,6 +415,7 @@
     fetchQuizzes,
     fetchQuizBySlug,
     submitQuiz,
+    fetchPlans,
     student,
     health
   };
