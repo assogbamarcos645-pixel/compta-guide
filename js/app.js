@@ -5579,6 +5579,7 @@
         });
         $("#btnCloudLogout", box).addEventListener("click", async () => {
           await stApi.logout();
+          syncStudentAccountBar();
           toast("Session étudiant déconnectée.");
           renderStudentCloudBox();
           renderPassExamenBox();
@@ -5635,6 +5636,7 @@
             return;
           }
           toast(mode === "register" ? "Compte créé et connecté !" : "Connecté au cloud !");
+          syncStudentAccountBar();
           renderStudentCloudBox();
           renderPassExamenBox();
         });
@@ -6765,6 +6767,33 @@
   if (legalBackdrop) legalBackdrop.addEventListener("click", closeLegal);
   const legalOk = $("#legalOk");
   if (legalOk) legalOk.addEventListener("click", closeLegal);
+
+  // Barre de compte étudiant & Déconnexion dans le header public (Laravel /api/v1)
+  function syncStudentAccountBar() {
+    const bar = $("#userAccountBar");
+    const nameEl = $("#userAccountName");
+    if (!bar) return;
+    const stApi = window.PUBLIC_API && window.PUBLIC_API.student;
+    if (stApi && stApi.isLoggedIn()) {
+      const u = stApi.getUser();
+      const label = (u && (u.name || u.email)) ? String(u.name || u.email).split(/\s+/)[0] : "Étudiant";
+      if (nameEl) nameEl.textContent = label;
+      bar.hidden = false;
+    } else {
+      bar.hidden = true;
+    }
+  }
+  const btnHeaderLogout = $("#btnLogout");
+  if (btnHeaderLogout) {
+    btnHeaderLogout.addEventListener("click", async () => {
+      const stApi = window.PUBLIC_API && window.PUBLIC_API.student;
+      if (stApi) await stApi.logout();
+      syncStudentAccountBar();
+      toast("Session étudiant déconnectée.");
+      if (location.hash.startsWith("#/dashboard")) render();
+    });
+  }
+  syncStudentAccountBar();
 
   addEventListener("hashchange", render);
   initParticles();
