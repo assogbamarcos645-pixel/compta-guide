@@ -98,9 +98,15 @@
   };
 
   async function syncDynamicContent(lvlId, { forceRender = false } = {}) {
-    if (!window.API || !LEVELS_MAP[lvlId] || !STATIC_LEVELS[lvlId]) return false;
-    const res = await window.API.loadLevelContent(lvlId);
-    if (!res.ok || !res.data) return false;
+    if (!LEVELS_MAP[lvlId] || !STATIC_LEVELS[lvlId]) return false;
+    let res = null;
+    if (window.PUBLIC_API && typeof window.PUBLIC_API.isEnabled === "function" && window.PUBLIC_API.isEnabled()) {
+      res = await window.PUBLIC_API.fetchLevelBundle(lvlId);
+    }
+    if ((!res || !res.ok || !res.data) && window.API && typeof window.API.loadLevelContent === "function") {
+      res = await window.API.loadLevelContent(lvlId);
+    }
+    if (!res || !res.ok || !res.data) return false;
     const base = STATIC_LEVELS[lvlId];
     const target = LEVELS_MAP[lvlId];
     const b = res.data;
@@ -3073,6 +3079,8 @@
           </div>
         </div>
 
+        <div id="apiFichesSection" class="fade-in" style="margin-bottom:24px" hidden></div>
+
         <div class="recap-grid fade-in">
           ${C.chapters.map((ch, idx) => `
             <div class="recap-card">
@@ -3086,6 +3094,49 @@
 
     const btnAntiseche = $("#btn-antiseche-a4");
     if (btnAntiseche) btnAntiseche.addEventListener("click", generateAntisecheA4);
+
+    if (window.PUBLIC_API && window.PUBLIC_API.isEnabled()) {
+      const box = $("#apiFichesSection");
+      if (box) {
+        box.hidden = false;
+        box.innerHTML = `<div class="recap-card"><p style="margin:0;color:var(--muted)">Chargement des fiches pédagogiques publiées...</p></div>`;
+        const lvlAtCall = currentLevelId;
+        window.PUBLIC_API.fetchFiches(lvlAtCall).then((res) => {
+          if (!box.isConnected || lvlAtCall !== currentLevelId) return;
+          if (!res.ok) {
+            box.innerHTML = `<div class="recap-card"><p style="margin:0;color:var(--muted)">Fiches en ligne temporairement indisponibles. Les fiches locales restent accessibles ci-dessous.</p></div>`;
+            return;
+          }
+          const items = Array.isArray(res.data) ? res.data : [];
+          if (!items.length) {
+            box.hidden = true;
+            return;
+          }
+          box.innerHTML = `
+            <div style="margin-bottom:12px">
+              <span class="eyebrow">Fiches publiées (API)</span>
+              <h2 style="margin:4px 0 0;font-size:20px">Ressources complémentaires téléchargeables</h2>
+            </div>
+            <div class="recap-grid">
+              ${items.map((f) => {
+                const mediaList = Array.isArray(f.media) ? f.media.filter((m) => m && m.url) : [];
+                const pdfLinks = mediaList.map((m) => `<a class="btn btn-outline" href="${esc(m.url)}" target="_blank" rel="noopener noreferrer" style="margin-top:10px;display:inline-flex;align-items:center;gap:6px">Télécharger : ${esc(m.original_name || "Document PDF")}</a>`).join(" ");
+                const pts = Array.isArray(f.key_points) && f.key_points.length
+                  ? `<ul>${f.key_points.map((p) => `<li>${esc(p)}</li>`).join("")}</ul>`
+                  : "";
+                return `
+                  <div class="recap-card">
+                    ${f.category && f.category.name ? `<span class="eyebrow">${esc(f.category.name)}</span>` : ""}
+                    <h3>${esc(f.title)}</h3>
+                    ${f.description ? `<p style="color:var(--ink-2);font-size:14px">${esc(f.description)}</p>` : ""}
+                    ${pts}
+                    ${pdfLinks ? `<div>${pdfLinks}</div>` : ""}
+                  </div>`;
+              }).join("")}
+            </div>`;
+        });
+      }
+    }
   }
 
   /* ============================================================
@@ -5980,6 +6031,31 @@
   window.addEventListener("online", () => setSyncUI("synced"));
   window.addEventListener("offline", () => setSyncUI("offline"));
   window.addEventListener("auth:sync", (e) => setSyncUI(e.detail && e.detail.state));
+  window.addEventListener("public-api:status", (e) => {
+    const detail = (e && e.detail) || {};
+    if (!syncPill || !syncText) return;
+    if (detail.state === "loading") {
+      syncPill.classList.remove("is-synced", "is-offline");
+      syncPill.classList.add("is-syncing");
+      syncText.textContent = "Synchro API...";
+      syncPill.title = detail.message || "Chargement des contenus depuis l'API";
+    } else if (detail.state === "ready") {
+      syncPill.classList.remove("is-syncing", "is-offline");
+      syncPill.classList.add("is-synced");
+      syncText.textContent = "API synchronisée";
+      syncPill.title = detail.message || "Contenus synchronisés depuis l'API";
+    } else if (detail.state === "fallback") {
+      syncPill.classList.remove("is-syncing", "is-synced");
+      syncPill.classList.add("is-offline");
+      syncText.textContent = "Cache local";
+      syncPill.title = detail.message || "Repli sur le cache local";
+    } else if (detail.state === "error") {
+      syncPill.classList.remove("is-syncing", "is-synced");
+      syncPill.classList.add("is-offline");
+      syncText.textContent = "Contenu local";
+      syncPill.title = detail.message || "API indisponible : contenu local affiché";
+    }
+  });
   if (window.AUTH && typeof window.AUTH.onAuthChange === "function") {
     window.AUTH.onAuthChange(() => setSyncUI("synced"));
   }
@@ -6007,4 +6083,7 @@
   addEventListener("hashchange", render);
   initParticles();
   render();
+  if (window.PUBLIC_API && typeof window.PUBLIC_API.isEnabled === "function" && window.PUBLIC_API.isEnabled()) {
+    syncDynamicContent(currentLevelId);
+  }
 })();
