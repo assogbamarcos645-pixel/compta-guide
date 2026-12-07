@@ -501,68 +501,118 @@
     const best = state.best ? state.best.pct + " %" : "—";
 
     app.innerHTML = `
-      <section class="hero">
-        <div class="wrap hero-grid">
-          <div class="fade-in">
-            <span class="eyebrow">${esc(C.short)} · SYSCOHADA révisé</span>
-            <h1>Maîtrisez la <em>${esc(C.title)}</em>.</h1>
-            <p class="hero-lead">${esc(C.subtitle)} : un cours clair en ${total} chapitres, des exercices corrigés, des outils pratiques et un quiz complet.</p>
-            <div class="hero-cta">
-              <a class="btn btn-primary" href="#/cours/${next.id}">${read ? "Reprendre le cours" : "Commencer le cours"} ${icon("arrowR", "ic-sm")}</a>
-              <a class="btn btn-outline" href="#/quiz">Tester mes connaissances</a>
+      <section class="hero-stage">
+        <div class="hero-stage-grid-bg" aria-hidden="true"></div>
+        <div class="wrap hero-stage-inner">
+          <div class="hero-copy fade-in">
+            <div class="hero-kicker">
+              <span class="hero-kicker-dot"></span>
+              <span>${esc(C.short)} · Référentiel SYSCOHADA révisé</span>
             </div>
-            <div class="hero-meta">
-              <div><strong>${total}</strong><span>chapitres</span></div>
-              <div><strong>${C.questions.length}</strong><span>questions de quiz</span></div>
-              <div><strong>${TOOLS.length}</strong><span>outils interactifs</span></div>
+            <h1>Maîtrisez la <em>${esc(C.title)}</em> avec la rigueur d'un cabinet.</h1>
+            <p class="hero-stage-lead">${esc(C.subtitle)} — cours structurés, annales corrigées UAC / ENEAM / FASEG / BTS, simulateurs comptables et quiz officiels.</p>
+            <div class="hero-cta">
+              <a class="btn btn-hero-gold" href="#/cours/${next.id}">${read ? "Reprendre le cours" : "Commencer le cours"} ${icon("arrowR", "ic-sm")}</a>
+              <a class="btn btn-hero-glass" href="#/fiches">Annales &amp; Fiches</a>
+              <a class="btn btn-hero-glass" href="#/quiz">Quiz officiel</a>
+            </div>
+            <div class="hero-metrics">
+              <div class="hero-metric"><strong>${total}</strong><span>Chapitres</span></div>
+              <div class="hero-metric"><strong>${C.questions.length}</strong><span>Questions QCM</span></div>
+              <div class="hero-metric"><strong>${TOOLS.length}</strong><span>Simulateurs</span></div>
+              <div class="hero-metric"><strong>L1–L3</strong><span>Parcours complet</span></div>
             </div>
           </div>
 
-          <div class="hero-art fade-in" style="animation-delay:.12s" aria-hidden="true">
-            <div class="hero-tag one"><span class="dot"></span>Débit = emplois · Crédit = ressources</div>
-            <div class="t-card">
-              <div class="t-card-head"><b>Banques</b><span>Compte 52</span></div>
-              <div class="t-grid">
+          <div class="hero-ledger fade-in" style="animation-delay:.12s" aria-hidden="true">
+            <div class="ledger-chip ledger-chip-top">
+              <span class="ledger-chip-dot"></span>
+              <span>Partie double · Débit = Crédit</span>
+            </div>
+            <div class="ledger-card">
+              <div class="ledger-card-head">
                 <div>
-                  <div class="t-side d">Débit</div>
-                  <div class="t-line"><span>Apport en capital</span><span>2 000 000</span></div>
-                  <div class="t-line"><span>Vente encaissée</span><span>450 000</span></div>
+                  <span class="ledger-code">521</span>
+                  <b>Banques locales</b>
                 </div>
-                <div>
-                  <div class="t-side c">Crédit</div>
-                  <div class="t-line"><span>Achat marchandises</span><span>350 000</span></div>
-                  <div class="t-line"><span>Salaires</span><span>200 000</span></div>
+                <span class="ledger-badge">SYSCOHADA</span>
+              </div>
+              <div class="ledger-cols">
+                <div class="ledger-col">
+                  <div class="ledger-col-h d">Débit (Emplois)</div>
+                  <div class="ledger-row"><span>Apport capital</span><span>2 000 000</span></div>
+                  <div class="ledger-row"><span>Encaissement client</span><span>450 000</span></div>
+                </div>
+                <div class="ledger-col">
+                  <div class="ledger-col-h c">Crédit (Ressources)</div>
+                  <div class="ledger-row"><span>Achat marchandises</span><span>350 000</span></div>
+                  <div class="ledger-row"><span>Salaires nets</span><span>200 000</span></div>
                 </div>
               </div>
-              <div class="t-foot"><span>Solde débiteur</span><b>1 900 000</b></div>
+              <div class="ledger-foot">
+                <span>Solde débiteur certifié</span>
+                <strong>1 900 000 F CFA</strong>
+              </div>
             </div>
-            <div class="hero-tag two"><code>4441</code> État, TVA due</div>
+            <div class="ledger-chip ledger-chip-bot">
+              <code>4441</code> État, TVA due (18 %) · <code>131</code> Résultat net
+            </div>
+          </div>
+        </div>
+        <div class="hero-trust">
+          <div class="wrap hero-trust-inner">
+            <span>Adapté aux examens :</span>
+            <strong>UAC · FASEG</strong>
+            <strong>ENEAM</strong>
+            <strong>BTS Comptabilité</strong>
+            <strong>Licence Pro &amp; Master</strong>
+            <strong>Espace UEMOA / OHADA</strong>
           </div>
         </div>
       </section>
 
-      <section class="section" style="padding-top:8px">
+      <section class="section" style="padding-top:32px">
         <div class="wrap">
-          <div class="progress-panel fade-in">
-            <div class="ring">${ring(pct, 26, pct + "%")}</div>
-            <div>
-              <h3>Votre progression — ${esc(C.short)}</h3>
-              <p>${read ? `${read} chapitre${read > 1 ? "s" : ""} sur ${total} lu${read > 1 ? "s" : ""}.` : "Vous n'avez pas encore commencé."} ${read < total ? `Prochain : <a href="#/cours/${next.id}">${esc(next.title)}</a>` : "Cours terminé, place au quiz."}</p>
+          <div class="bento-grid fade-in">
+            <div class="bento-card bento-progress">
+              <div class="bento-progress-top">
+                <div class="ring">${ring(pct, 26, pct + "%")}</div>
+                <div>
+                  <span class="eyebrow">Votre progression · ${esc(C.short)}</span>
+                  <h3>${read ? `${read} / ${total} chapitres validés` : "Prêt à démarrer ?"}</h3>
+                  <p>${read < total ? `Prochaine étape : <a href="#/cours/${next.id}">${esc(next.title)}</a>` : "Programme terminé, passez au quiz officiel."}</p>
+                </div>
+              </div>
+              <div class="bento-mini-stats">
+                <div><b>${read}/${total}</b><span>Chapitres lus</span></div>
+                <div><b>${best}</b><span>Meilleur score</span></div>
+                <div><b>${state.attempts}</b><span>Quiz terminés</span></div>
+              </div>
             </div>
-            <div class="progress-stats">
-              <div><b>${read}/${total}</b><span>chapitres lus</span></div>
-              <div><b>${best}</b><span>meilleur score</span></div>
-              <div><b>${state.attempts}</b><span>quiz terminés</span></div>
-            </div>
+
+            <a class="bento-card bento-annales" href="#/fiches">
+              <span class="bento-tag">Nouveau</span>
+              <h3>Fiches &amp; Annales corrigées</h3>
+              <p>Sujets types FASEG, ENEAM, UAC et BTS avec barèmes, écritures comptables et points clés d'examen.</p>
+              <span class="bento-link">Consulter les annales ${icon("arrowR", "ic-sm")}</span>
+            </a>
+
+            <a class="bento-card bento-studio" href="#/outils">
+              <span class="bento-tag bento-tag-gold">${TOOLS.length} outils</span>
+              <h3>Atelier &amp; Simulateurs</h3>
+              <p>TVA 18 %, Amortissements, SIG / CAF, BFR, Plan comptable interactif et générateur d'épreuves.</p>
+              <span class="bento-link">Ouvrir l'atelier ${icon("arrowR", "ic-sm")}</span>
+            </a>
           </div>
 
-          <div class="level-cards-grid fade-in">
-            ${LEVEL_ORDER.map((lvlId) => {
+          <div class="level-cards-grid level-cards-editorial fade-in">
+            ${LEVEL_ORDER.map((lvlId, idx) => {
               const lvl = LEVELS_MAP[lvlId];
               const st = getLevelStats(lvlId);
               const isCur = lvlId === currentLevelId;
               return `
                 <button class="level-card ${isCur ? "active" : ""}" type="button" data-pick-level="${lvlId}">
+                  <span class="level-bg-num" aria-hidden="true">0${idx + 1}</span>
                   <div class="level-card-top">
                     <span class="pill ${isCur ? "brand" : ""}">${esc(lvl.short)}</span>
                     <span style="font-size:12.5px;font-weight:600;color:var(--muted)">${st.read}/${st.total} chapitres</span>
@@ -580,13 +630,13 @@
         <div class="wrap">
           <div class="section-head">
             <div>
-              <span class="eyebrow">Programme · ${esc(C.short)}</span>
+              <span class="eyebrow">Index du programme · ${esc(C.short)}</span>
               <h2>Les ${total} chapitres du cours</h2>
               <p>${esc(C.subtitle)}, conforme au référentiel SYSCOHADA révisé.</p>
             </div>
-            <a class="btn btn-outline btn-sm" href="#/cours/${C.chapters[0].id}">Voir le cours ${icon("arrowR", "ic-sm")}</a>
+            <a class="btn btn-outline btn-sm" href="#/cours/${C.chapters[0].id}">Ouvrir le manuel ${icon("arrowR", "ic-sm")}</a>
           </div>
-          <div class="chapter-grid">
+          <div class="chapter-grid chapter-grid-editorial">
             ${C.chapters.map((c, i) => `
               <a class="chapter-card" href="#/cours/${c.id}">
                 <span class="num">Chapitre ${String(i + 1).padStart(2, "0")}
@@ -594,24 +644,24 @@
                 </span>
                 <h3>${esc(c.title)}</h3>
                 <p>${esc(c.summary)}</p>
-                <span class="meta">${icon("clock", "ic-sm")} ${c.minutes} min</span>
+                <span class="meta">${icon("clock", "ic-sm")} ${c.minutes} min de lecture</span>
               </a>`).join("")}
           </div>
         </div>
       </section>
 
-      <section class="section" style="padding-bottom:72px">
+      <section class="section" style="padding-bottom:76px">
         <div class="wrap">
           <div class="section-head">
             <div>
-              <span class="eyebrow">Pratique</span>
+              <span class="eyebrow">Atelier Pratique</span>
               <h2>Apprendre en manipulant</h2>
-              <p>Des exercices interactifs pour ancrer les notions du cours.</p>
+              <p>Des simulateurs conçus pour ancrer vos réflexes d'auditeur et réussir vos examens.</p>
             </div>
           </div>
           <div class="feature-grid">
             ${TOOLS.map((t) => `
-              <a class="feature" href="#/outils/${t.id}">
+              <a class="feature feature-editorial" href="#/outils/${t.id}">
                 <div class="feature-ic">${icon(t.icon)}</div>
                 <h3>${t.label}</h3>
                 <p>${t.desc}</p>
