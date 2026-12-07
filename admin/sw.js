@@ -5,7 +5,7 @@
    de médias privés ni de données administratives sensibles.
    ============================================================ */
 
-const CACHE_NAME = 'compta-admin-shell-v13';
+const CACHE_NAME = 'compta-admin-shell-v14';
 const SHELL_ASSETS = [
   './',
   './index.html',

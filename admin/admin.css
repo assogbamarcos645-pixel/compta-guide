@@ -418,6 +418,47 @@ body.is-offline .main { padding-top: calc(var(--topbar-h) + 52px); }
 .toast.err { background: var(--bad); color: #fff; }
 .toast.ok { background: var(--ok); color: #fff; }
 
+/* Barre d'édition riche tactile (mobile-first) */
+.rich-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 6px;
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface-2);
+}
+.rich-toolbar button {
+  min-height: 36px;
+  padding: 4px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.rich-toolbar button:hover,
+.rich-toolbar button.active {
+  border-color: var(--brand);
+  color: var(--brand);
+  background: var(--brand-soft);
+}
+.rich-preview {
+  margin-top: 8px;
+  padding: 12px 14px;
+  border: 1px dashed var(--brand);
+  border-radius: 10px;
+  background: var(--surface-2);
+  font-size: 14px;
+  line-height: 1.55;
+}
+.rich-preview table { width: 100%; border-collapse: collapse; margin: 8px 0; font-size: 13px; }
+.rich-preview th, .rich-preview td { border: 1px solid var(--line); padding: 6px 8px; text-align: left; }
+.rich-preview blockquote { margin: 8px 0; padding: 8px 12px; border-left: 3px solid var(--brand); background: var(--brand-soft); border-radius: 6px; }
+
 /* Desktop (>= 1024px) : expérience complète sans dégradation */
 @media (min-width: 1024px) {
   .mobile-only, .bottom-nav, .drawer-backdrop { display: none !important; }

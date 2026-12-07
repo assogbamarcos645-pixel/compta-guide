@@ -258,6 +258,63 @@
     });
   }
 
+  function initRichEditors(container) {
+    if (!container) return;
+    $$('textarea[data-rich="1"]', container).forEach((ta) => {
+      if (ta.dataset.richBound === "1") return;
+      ta.dataset.richBound = "1";
+      const bar = document.createElement("div");
+      bar.className = "rich-toolbar";
+      bar.setAttribute("role", "toolbar");
+      bar.setAttribute("aria-label", "Outils de mise en forme");
+      const tools = [
+        { lbl: "Titre", fn: (s) => `<h3>${s || "Titre de section"}</h3>\n` },
+        { lbl: "Gras", fn: (s) => `<strong>${s || "texte important"}</strong>` },
+        { lbl: "Italique", fn: (s) => `<em>${s || "remarque"}</em>` },
+        { lbl: "Liste", fn: (s) => `<ul>\n  <li>${s || "Élément 1"}</li>\n  <li>Élément 2</li>\n</ul>\n` },
+        { lbl: "Règle", fn: (s) => `<blockquote><strong>Règle SYSCOHADA :</strong> ${s || "Énoncez le principe comptable."}</blockquote>\n` },
+        { lbl: "Tableau D/C", fn: () => `<table>\n  <thead><tr><th>Compte</th><th>Libellé</th><th>Débit</th><th>Crédit</th></tr></thead>\n  <tbody>\n    <tr><td>411</td><td>Clients</td><td>100 000</td><td></td></tr>\n    <tr><td>701</td><td>Ventes de marchandises</td><td></td><td>100 000</td></tr>\n  </tbody>\n</table>\n` }
+      ];
+      const preview = document.createElement("div");
+      preview.className = "rich-preview";
+      preview.hidden = true;
+
+      tools.forEach((t) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.textContent = t.lbl;
+        btn.addEventListener("click", () => {
+          const start = ta.selectionStart || 0;
+          const end = ta.selectionEnd || 0;
+          const sel = ta.value.slice(start, end);
+          const inserted = t.fn(sel);
+          ta.value = ta.value.slice(0, start) + inserted + ta.value.slice(end);
+          ta.focus();
+          ta.selectionStart = ta.selectionEnd = start + inserted.length;
+          if (!preview.hidden) preview.innerHTML = ta.value || "<em>Aucun contenu.</em>";
+        });
+        bar.appendChild(btn);
+      });
+
+      const prevBtn = document.createElement("button");
+      prevBtn.type = "button";
+      prevBtn.textContent = "Aperçu";
+      prevBtn.addEventListener("click", () => {
+        preview.hidden = !preview.hidden;
+        prevBtn.classList.toggle("active", !preview.hidden);
+        if (!preview.hidden) preview.innerHTML = ta.value || "<em>Aucun contenu.</em>";
+      });
+      bar.appendChild(prevBtn);
+
+      ta.addEventListener("input", () => {
+        if (!preview.hidden) preview.innerHTML = ta.value || "<em>Aucun contenu.</em>";
+      });
+
+      ta.parentNode.insertBefore(bar, ta);
+      ta.parentNode.insertBefore(preview, ta.nextSibling);
+    });
+  }
+
   function formSection(title, badge, bodyHtml, open = true) {
     return `
       <details class="form-section" ${open ? "open" : ""}>
@@ -753,7 +810,7 @@
           </div>
           <div class="field">
             <label for="iContent">Contenu HTML</label>
-            <textarea class="input" id="iContent" name="content_html" rows="4" placeholder="<h3>Objectifs</h3><p>...</p>">${esc(c ? c.content_html : "")}</textarea>
+            <textarea class="input" id="iContent" name="content_html" data-rich="1" rows="4" placeholder="<h3>Objectifs</h3><p>...</p>">${esc(c ? c.content_html : "")}</textarea>
           </div>
           <div class="page-actions">
             <button class="btn btn-primary" id="btnCourseSubmit" type="submit">${c ? "Enregistrer" : "Créer le cours"}</button>
@@ -763,6 +820,7 @@
         </form>`;
 
       const form = $("#crudForm", panel);
+      initRichEditors(form);
       $("#btnFormPreview", panel).addEventListener("click", () => {
         const vals = readFormValues(form);
         openPreview("Aperçu du formulaire", vals.title || "Nouveau cours", renderCoursePreviewHtml(vals));
@@ -945,13 +1003,14 @@
             <div class="field"><label for="iPos">Ordre</label><input class="input" id="iPos" type="number" min="0" value="${c ? c.position : 0}" /></div>
           </div>
           <div class="field"><label for="iSummary">Résumé</label><input class="input" id="iSummary" value="${esc(c ? c.summary : "")}" /></div>
-          <div class="field"><label for="iContent">Contenu HTML</label><textarea class="input" id="iContent">${esc(c ? c.content_html : "")}</textarea></div>
+          <div class="field"><label for="iContent">Contenu HTML</label><textarea class="input" id="iContent" data-rich="1">${esc(c ? c.content_html : "")}</textarea></div>
           <label class="check-label"><input type="checkbox" id="iPub" ${!c || c.published ? "checked" : ""} /> Publié</label>
           <div class="page-actions">
             <button class="btn btn-primary" type="submit">${c ? "Enregistrer" : "Créer"}</button>
             ${c ? `<button class="btn btn-outline" type="button" id="btnCancel">Annuler</button>` : ""}
           </div>
         </form>`;
+      initRichEditors($("#formPanel", root));
       $("#crudForm", root).addEventListener("submit", async (e) => {
         e.preventDefault();
         const payload = {
@@ -1101,8 +1160,8 @@
         </div>`;
 
       const sec2 = `
-        <div class="field"><label for="iStmt">Énoncé (HTML ou texte)</label><textarea class="input" id="iStmt" name="statement_html" rows="4">${esc(ex ? ex.statement_html : "")}</textarea></div>
-        <div class="field"><label for="iCorr">Correction pédagogique</label><textarea class="input" id="iCorr" name="correction_html" rows="4">${esc(ex ? ex.correction_html : "")}</textarea></div>
+        <div class="field"><label for="iStmt">Énoncé (HTML ou texte)</label><textarea class="input" id="iStmt" name="statement_html" data-rich="1" rows="4">${esc(ex ? ex.statement_html : "")}</textarea></div>
+        <div class="field"><label for="iCorr">Correction pédagogique</label><textarea class="input" id="iCorr" name="correction_html" data-rich="1" rows="4">${esc(ex ? ex.correction_html : "")}</textarea></div>
         <label class="check-label"><input type="checkbox" id="iCorrPub" ${ex && ex.correction_public ? "checked" : ""} /> Rendre la correction visible côté public</label>`;
 
       const sec3 = `
@@ -1127,6 +1186,7 @@
         </form>`;
 
       const form = $("#crudForm", panel);
+      initRichEditors(form);
       form.addEventListener("submit", async (e) => {
         e.preventDefault();
         const title = $("#iTitle", form).value.trim();
@@ -1771,6 +1831,7 @@
         </form>`;
 
       const form = $("#crudForm", panel);
+      initRichEditors(form);
       form.addEventListener("submit", async (e) => {
         e.preventDefault();
         const title = $("#iTitle", form).value.trim();
