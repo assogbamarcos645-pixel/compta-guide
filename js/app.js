@@ -4918,9 +4918,12 @@
     ${C.examCase.statement}
   </div>
 
+  <div style="margin-top:22px;padding:10px 14px;border:1px dashed #065f46;border-radius:8px;background:#f8fbf9;text-align:center;font-style:italic;color:#064e3b;font-size:10.5pt;page-break-inside:avoid">
+    <strong>Bonne composition et excellente réussite !</strong> — Relisez attentivement vos calculs, vos numéros de comptes et l'équilibre Débit = Crédit.
+  </div>
   <div class="exam-footer">
     <strong>Compta Guide · SYSCOHADA révisé</strong>
-    <span>Fin de l'épreuve — Relisez vos calculs et vos imputations comptables</span>
+    <span>Fin de l'épreuve · Bonne chance !</span>
     <span>compta-guide.vercel.app</span>
   </div>
 </body>
@@ -5425,6 +5428,9 @@
     ${C.examCase.solution}
   </div>
 
+  <div style="margin-top:22px;padding:10px 14px;border:1px dashed #d97706;border-radius:8px;background:#fffbeb;text-align:center;font-style:italic;color:#78350f;font-size:10.5pt;page-break-inside:avoid">
+    <strong>Bravo pour votre entraînement !</strong> — Comparez soigneusement chaque écriture et poursuivez vos révisions sur Compta Guide.
+  </div>
   <div class="exam-footer">
     <strong>Compta Guide · Corrigé Officiel</strong>
     <span>Fin du corrigé — Barème total : ${totalPts} points</span>
