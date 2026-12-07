@@ -48,7 +48,9 @@ Route::prefix('v1')->group(function (): void {
     Route::get('/exercises/{exercise}/correction', [ExerciseController::class, 'correction'])->name('api.v1.exercises.correction');
     Route::get('/quizzes', [QuizController::class, 'index'])->name('api.v1.quizzes.index');
     Route::get('/quizzes/{slug}', [QuizController::class, 'showBySlug'])->name('api.v1.quizzes.show');
-    Route::post('/quizzes/{slug}/submit', [QuizController::class, 'submit'])->name('api.v1.quizzes.submit');
+    Route::post('/quizzes/{slug}/submit', [QuizController::class, 'submit'])
+        ->middleware('throttle:30,1')
+        ->name('api.v1.quizzes.submit');
     Route::get('/quiz-questions', [QuizQuestionController::class, 'index'])->name('api.v1.quiz-questions.index');
     Route::get('/quiz-questions/{quizQuestion}', [QuizQuestionController::class, 'show'])->name('api.v1.quiz-questions.show');
     Route::get('/fiches', [FicheController::class, 'index'])->name('api.v1.fiches.index');
@@ -80,9 +82,9 @@ Route::prefix('v1')->group(function (): void {
         });
     });
 
-    // Espace Administration protégé par Sanctum + rôles + permissions granulaires
+    // Espace Administration protégé par Sanctum + rôles + permissions granulaires + rate limiting
     Route::prefix('admin')
-        ->middleware(['auth:sanctum', 'role:super_admin,admin_contenu,editeur,admin,teacher'])
+        ->middleware(['auth:sanctum', 'throttle:120,1', 'role:super_admin,admin_contenu,editeur,admin,teacher'])
         ->group(function (): void {
             Route::get('/status', static fn (Request $request): JsonResponse => response()->json([
                 'data' => [

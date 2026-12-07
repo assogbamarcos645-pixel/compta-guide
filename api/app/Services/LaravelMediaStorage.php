@@ -52,10 +52,17 @@ class LaravelMediaStorage implements MediaStorageInterface
 
     public function download(Media $media): StreamedResponse
     {
-        return Storage::disk($media->disk)->download($media->path, $media->original_name, [
+        $headers = [
             'Content-Type' => $media->mime_type,
             'X-Content-Type-Options' => 'nosniff',
-        ]);
+        ];
+
+        if ($media->visibility === 'private') {
+            $headers['Cache-Control'] = 'private, no-store, max-age=0';
+            $headers['Pragma'] = 'no-cache';
+        }
+
+        return Storage::disk($media->disk)->download($media->path, $media->original_name, $headers);
     }
 
     private function sanitizeDisplayName(string $rawName, string $fallbackExt): string
