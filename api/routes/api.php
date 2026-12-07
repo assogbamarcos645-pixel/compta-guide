@@ -1,5 +1,7 @@
 <?php
 
+use App\Http\Controllers\Api\V1\ActivityLogController;
+use App\Http\Controllers\Api\V1\AdminUserController;
 use App\Http\Controllers\Api\V1\AuthController;
 use App\Http\Controllers\Api\V1\ChapterController;
 use App\Http\Controllers\Api\V1\CourseController;
@@ -169,14 +171,12 @@ Route::prefix('v1')->group(function (): void {
             Route::delete('/media/{media}', [MediaController::class, 'destroy'])->middleware('permission:media.manage')->name('api.v1.admin.media.destroy');
 
             // Utilisateurs (permission: users.manage)
-            Route::get('/users', static fn (): JsonResponse => response()->json([
-                'data' => UserResource::collection(User::query()->latest()->limit(100)->get()),
-            ]))->middleware('permission:users.manage')->name('api.v1.admin.users.index');
+            Route::get('/users', [AdminUserController::class, 'index'])->middleware('permission:users.manage')->name('api.v1.admin.users.index');
+            Route::patch('/users/{user}', [AdminUserController::class, 'update'])->middleware('permission:users.manage')->name('api.v1.admin.users.update');
 
             // Journaux d'activité (permission: logs.view)
-            Route::get('/activity-logs', static fn (): JsonResponse => response()->json([
-                'data' => ActivityLog::query()->latest('created_at')->limit(100)->get(),
-            ]))->middleware('permission:logs.view')->name('api.v1.admin.logs.index');
+            Route::get('/activity-logs', [ActivityLogController::class, 'index'])->middleware('permission:logs.view')->name('api.v1.admin.logs.index');
+            Route::get('/activity-logs/{activityLog}', [ActivityLogController::class, 'show'])->middleware('permission:logs.view')->name('api.v1.admin.logs.show');
 
             // Paramètres plateforme (permission: settings.manage)
             Route::get('/settings', static fn (): JsonResponse => response()->json([

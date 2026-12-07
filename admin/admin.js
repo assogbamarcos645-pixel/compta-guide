@@ -338,6 +338,12 @@
     else { err.hidden = true; err.textContent = ""; }
   }
 
+  function hasPermission(perm) {
+    if (!currentUser) return false;
+    if (currentUser.role === "super_admin") return true;
+    return Array.isArray(currentUser.permissions) && currentUser.permissions.includes(perm);
+  }
+
   function showShell() {
     $("#loginScreen").hidden = true;
     $("#adminShell").hidden = false;
@@ -347,6 +353,10 @@
       $("#sidebarUserEmail").textContent = currentUser.email || "";
       $("#sidebarAvatar").textContent = name.charAt(0).toUpperCase();
       $("#topbarRole").textContent = currentUser.role || "admin";
+      const logsLink = $('#sideNav a[data-screen="logs"]');
+      if (logsLink) logsLink.hidden = !hasPermission("logs.view");
+      const usersLink = $('#sideNav a[data-screen="users"]');
+      if (usersLink) usersLink.hidden = !hasPermission("users.manage");
     }
     route();
   }
@@ -2117,43 +2127,196 @@
   }
 
   /* ============================================================
-     ÉCRAN 9 : UTILISATEURS
+     ÉCRAN 9 : UTILISATEURS (Consultation & modification rôle/plan)
      ============================================================ */
   async function screenUsers(root) {
+    if (!hasPermission("users.manage")) {
+      root.innerHTML = `
+        <div class="page-head"><div><span class="eyebrow">Plateforme</span><h1>Utilisateurs</h1></div></div>
+        ${renderError("Accès réservé aux rôles autorisés (permission users.manage requise).")}`;
+      return;
+    }
+
+    const hp = readHashParams();
+    let page = Math.max(1, Number(hp.get("page")) || 1);
+    let q = hp.get("q") || "";
+    let roleFilter = hp.get("role") || "";
+
     root.innerHTML = `
-      <div class="page-head"><div><span class="eyebrow">Plateforme</span><h1>Utilisateurs</h1><p>Liste des comptes inscrits (permission users.manage).</p></div></div>
+      <div class="page-head"><div><span class="eyebrow">Plateforme</span><h1>Utilisateurs</h1><p>Gérez les rôles et plans des comptes inscrits (toute modification est journalisée).</p></div></div>
+      <div class="filter-bar">
+        <input class="input" id="fSearch" type="search" value="${esc(q)}" placeholder="Rechercher par nom ou e-mail..." aria-label="Rechercher un utilisateur" />
+        <select class="input" id="fRole" aria-label="Filtrer par rôle">
+          <option value="" ${roleFilter === "" ? "selected" : ""}>Tous les rôles</option>
+          <option value="super_admin" ${roleFilter === "super_admin" ? "selected" : ""}>Super Admin</option>
+          <option value="admin_contenu" ${roleFilter === "admin_contenu" ? "selected" : ""}>Admin Contenu</option>
+          <option value="editeur" ${roleFilter === "editeur" ? "selected" : ""}>Éditeur</option>
+          <option value="utilisateur" ${roleFilter === "utilisateur" ? "selected" : ""}>Utilisateur</option>
+        </select>
+      </div>
       <div id="listBox">${renderLoading(3)}</div>`;
-    const res = await apiRequest("/admin/users");
-    const box = $("#listBox", root);
-    if (!box) return;
-    if (!res.ok) { box.innerHTML = renderError(res.message); const r = $("#btnRetry", box); if (r) r.addEventListener("click", () => screenUsers(root)); return; }
-    const rows = res.data || [];
-    if (!rows.length) { box.innerHTML = renderEmpty("Aucun utilisateur", "Aucun compte enregistré."); return; }
-    box.innerHTML = `<div class="item-list">${rows.map((u) => `
-      <div class="item-card">
-        <div class="item-head"><strong>${esc(u.name || "Sans nom")}</strong><span class="pill pill-brand">${esc(u.role)}</span></div>
-        <div class="item-meta">${esc(u.email)} · Plan : ${esc(u.plan || "free")}</div>
-      </div>`).join("")}</div>`;
+
+    const load = async () => {
+      const box = $("#listBox", root);
+      if (!box) return;
+      box.innerHTML = renderLoading(3);
+      writeHashParams("users", { q, role: roleFilter, page }, { page: 1 });
+      const params = new URLSearchParams({ page: String(page), per_page: "15" });
+      if (q) params.set("q", q);
+      if (roleFilter) params.set("role", roleFilter);
+      const res = await apiRequest(`/admin/users?${params.toString()}`);
+      if (!box.isConnected) return;
+      if (!res.ok) { box.innerHTML = renderError(res.message); const r = $("#btnRetry", box); if (r) r.addEventListener("click", load); return; }
+      const rows = res.data || [];
+      if (!rows.length) { box.innerHTML = renderEmpty("Aucun utilisateur", "Aucun compte ne correspond à ces filtres."); return; }
+      box.innerHTML = `<div class="item-list">${rows.map((u) => {
+        const isSelf = currentUser && currentUser.id === u.id;
+        return `
+        <div class="item-card">
+          <div class="item-head"><strong>${esc(u.name || "Sans nom")}</strong><span class="pill pill-brand">${esc(u.role)}</span></div>
+          <div class="item-meta">${esc(u.email)} · Plan : <strong>${esc(u.plan || "free")}</strong>${isSelf ? " · (Votre compte)" : ""}</div>
+          <div class="item-actions" style="margin-top:10px;align-items:center">
+            <select class="input" data-u-role="${u.id}" aria-label="Rôle" style="max-width:165px;min-height:36px" ${isSelf ? "disabled" : ""}>
+              ${["super_admin", "admin_contenu", "editeur", "utilisateur"].map((r) => `<option value="${r}" ${u.role === r ? "selected" : ""}>${r}</option>`).join("")}
+            </select>
+            <select class="input" data-u-plan="${u.id}" aria-label="Plan" style="max-width:130px;min-height:36px">
+              <option value="free" ${(u.plan || "free") === "free" ? "selected" : ""}>free</option>
+              <option value="premium" ${u.plan === "premium" ? "selected" : ""}>premium</option>
+            </select>
+            <button class="btn btn-outline btn-sm" type="button" data-u-save="${u.id}">Enregistrer</button>
+          </div>
+        </div>`;
+      }).join("")}</div>${renderPager(res.meta)}`;
+
+      $$("[data-u-save]", box).forEach((b) => b.addEventListener("click", async () => {
+        const uid = b.dataset.uSave;
+        const roleEl = $(`[data-u-role="${uid}"]`, box);
+        const planEl = $(`[data-u-plan="${uid}"]`, box);
+        const body = { plan: planEl ? planEl.value : "free" };
+        if (roleEl && !roleEl.disabled) body.role = roleEl.value;
+        b.disabled = true;
+        const r = await apiRequest(`/admin/users/${uid}`, { method: "PATCH", body });
+        b.disabled = false;
+        toast(r.ok ? "Utilisateur mis à jour et journalisé." : r.message, r.ok ? "ok" : "err");
+        if (r.ok) load();
+      }));
+      $$("[data-page]", box).forEach((b) => b.addEventListener("click", () => { page = Number(b.dataset.page); load(); }));
+    };
+
+    const debouncedUsers = debounce(() => { page = 1; load(); }, 280);
+    $("#fSearch", root).addEventListener("input", (e) => { q = e.target.value.trim(); debouncedUsers(); });
+    $("#fRole", root).addEventListener("change", (e) => { roleFilter = e.target.value; page = 1; load(); });
+    load();
   }
 
   /* ============================================================
-     ÉCRAN 10 : JOURNAL D'ACTIVITÉ
+     ÉCRAN 10 : JOURNAL D'ACTIVITÉ (Audit réservé aux rôles autorisés)
      ============================================================ */
   async function screenLogs(root) {
+    if (!hasPermission("logs.view")) {
+      root.innerHTML = `
+        <div class="page-head"><div><span class="eyebrow">Sécurité & Audit</span><h1>Journal d'activité</h1></div></div>
+        ${renderError("Accès réservé aux rôles autorisés (Super Admin ou Admin Contenu avec permission logs.view).")}`;
+      return;
+    }
+
+    const hp = readHashParams();
+    let page = Math.max(1, Number(hp.get("page")) || 1);
+    let q = hp.get("q") || "";
+    let resourceType = hp.get("resource_type") || "";
+    let resultFilter = hp.get("result") || "";
+
     root.innerHTML = `
-      <div class="page-head"><div><span class="eyebrow">Sécurité & Audit</span><h1>Journal d'activité</h1><p>Traçabilité des actions d'administration (permission logs.view).</p></div></div>
+      <div class="page-head"><div><span class="eyebrow">Sécurité & Audit</span><h1>Journal d'activité</h1><p>Traçabilité complète des actions d'administration : utilisateur, ressource, résultat et contexte technique.</p></div></div>
+      <div class="filter-bar">
+        <input class="input" id="fSearch" type="search" value="${esc(q)}" placeholder="Rechercher action, utilisateur, IP, ID..." aria-label="Rechercher dans le journal" />
+        <select class="input" id="fResType" aria-label="Type de ressource">
+          <option value="" ${resourceType === "" ? "selected" : ""}>Toutes ressources</option>
+          <option value="course" ${resourceType === "course" ? "selected" : ""}>Cours</option>
+          <option value="chapter" ${resourceType === "chapter" ? "selected" : ""}>Chapitres</option>
+          <option value="exercise" ${resourceType === "exercise" ? "selected" : ""}>Exercices</option>
+          <option value="quiz" ${resourceType === "quiz" ? "selected" : ""}>Quiz</option>
+          <option value="fiche" ${resourceType === "fiche" ? "selected" : ""}>Fiches</option>
+          <option value="glossary" ${resourceType === "glossary" ? "selected" : ""}>Glossaire</option>
+          <option value="media" ${resourceType === "media" ? "selected" : ""}>Médias</option>
+          <option value="user" ${resourceType === "user" ? "selected" : ""}>Utilisateurs</option>
+        </select>
+        <select class="input" id="fResult" aria-label="Résultat">
+          <option value="" ${resultFilter === "" ? "selected" : ""}>Tous résultats</option>
+          <option value="success" ${resultFilter === "success" ? "selected" : ""}>Succès</option>
+          <option value="failure" ${resultFilter === "failure" ? "selected" : ""}>Échec / Refus</option>
+        </select>
+      </div>
       <div id="listBox">${renderLoading(4)}</div>`;
-    const res = await apiRequest("/admin/activity-logs");
-    const box = $("#listBox", root);
-    if (!box) return;
-    if (!res.ok) { box.innerHTML = renderError(res.message); const r = $("#btnRetry", box); if (r) r.addEventListener("click", () => screenLogs(root)); return; }
-    const rows = res.data || [];
-    if (!rows.length) { box.innerHTML = renderEmpty("Journal vide", "Aucune action enregistrée pour l'instant."); return; }
-    box.innerHTML = `<div class="item-list">${rows.map((l) => `
-      <div class="item-card">
-        <div class="item-head"><strong class="mono" style="font-size:13.5px">${esc(l.action)}</strong><span class="pill">${l.created_at ? new Date(l.created_at).toLocaleString("fr-FR") : "—"}</span></div>
-        <div class="item-meta">${esc(l.description || "—")}${l.ip_address ? " · IP " + esc(l.ip_address) : ""}</div>
-      </div>`).join("")}</div>`;
+
+    const load = async () => {
+      const box = $("#listBox", root);
+      if (!box) return;
+      box.innerHTML = renderLoading(4);
+      writeHashParams("logs", { q, resource_type: resourceType, result: resultFilter, page }, { page: 1 });
+      const params = new URLSearchParams({ page: String(page), per_page: "15" });
+      if (q) params.set("q", q);
+      if (resourceType) params.set("resource_type", resourceType);
+      if (resultFilter) params.set("result", resultFilter);
+
+      const res = await apiRequest(`/admin/activity-logs?${params.toString()}`);
+      if (!box.isConnected) return;
+      if (!res.ok) { box.innerHTML = renderError(res.message); const r = $("#btnRetry", box); if (r) r.addEventListener("click", load); return; }
+      const rows = res.data || [];
+      if (!rows.length) { box.innerHTML = renderEmpty("Aucune entrée trouvée", "Ajustez vos filtres ou effectuez une action d'administration."); return; }
+
+      box.innerHTML = `<div class="item-list">${rows.map((l) => {
+        const actorLabel = l.actor ? `${l.actor.name || l.actor.email} (${l.actor.role})` : "Système / compte supprimé";
+        const isFail = l.result === "failure";
+        const tech = l.technical || {};
+        return `
+        <div class="item-card">
+          <div class="item-head">
+            <strong class="mono" style="font-size:13.5px">${esc(l.action)}</strong>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+              <span class="pill ${isFail ? "pill-bad" : "pill-ok"}">${isFail ? "Échec" : "Succès"}</span>
+              ${l.resource_type ? `<span class="pill pill-brand">${esc(l.resource_type)}</span>` : ""}
+              <span class="pill">${l.created_at ? new Date(l.created_at).toLocaleString("fr-FR") : "—"}</span>
+            </div>
+          </div>
+          <div class="item-meta"><strong>${esc(actorLabel)}</strong> · ${esc(l.description || "—")}</div>
+          <div class="item-meta mono" style="font-size:12px;margin-top:4px">
+            ${l.resource_id ? "ID : " + esc(l.resource_id) + " · " : ""}${tech.method ? esc(tech.method) + " " + esc(tech.path || "") + " · " : ""}${tech.ip_address ? "IP : " + esc(tech.ip_address) : ""}
+          </div>
+          <div class="item-actions">
+            <button class="btn btn-outline btn-sm" type="button" data-log-detail="${l.id}">Détails techniques</button>
+          </div>
+        </div>`;
+      }).join("")}</div>${renderPager(res.meta)}`;
+
+      $$("[data-log-detail]", box).forEach((b) => b.addEventListener("click", () => {
+        const l = rows.find((x) => x.id === b.dataset.logDetail);
+        if (!l) return;
+        const tech = l.technical || {};
+        const propsJson = JSON.stringify(l.properties || {}, null, 2);
+        openPreview("Détail de l'événement d'audit", l.action, `
+          <div class="preview-meta">
+            <span class="pill ${l.result === "failure" ? "pill-bad" : "pill-ok"}">${l.result === "failure" ? "Échec" : "Succès"}</span>
+            ${l.resource_type ? `<span class="pill pill-brand">${esc(l.resource_type)}</span>` : ""}
+            <span class="pill">${l.created_at ? new Date(l.created_at).toLocaleString("fr-FR") : "—"}</span>
+          </div>
+          <p><strong>Utilisateur :</strong> ${esc(l.actor ? `${l.actor.name || ""} <${l.actor.email}> (${l.actor.role})` : "Système / supprimé")}</p>
+          <p><strong>Description :</strong> ${esc(l.description || "—")}</p>
+          <p><strong>Ressource :</strong> <span class="mono">${esc(l.resource_type || "—")} / ${esc(l.resource_id || "—")}</span></p>
+          <p><strong>Requête :</strong> <span class="mono">${esc(tech.method || "—")} ${esc(tech.path || "—")}</span></p>
+          <p><strong>Adresse IP :</strong> <span class="mono">${esc(tech.ip_address || "—")}</span></p>
+          <p><strong>User-Agent :</strong> <span class="mono" style="font-size:12px;word-break:break-all">${esc(tech.user_agent || "—")}</span></p>
+          <strong>Métadonnées</strong>
+          <pre class="mono" style="background:var(--surface-2);padding:12px;border-radius:10px;overflow:auto;font-size:12px;max-height:240px">${esc(propsJson)}</pre>`);
+      }));
+      $$("[data-page]", box).forEach((b) => b.addEventListener("click", () => { page = Number(b.dataset.page); load(); }));
+    };
+
+    const debouncedLogs = debounce(() => { page = 1; load(); }, 280);
+    $("#fSearch", root).addEventListener("input", (e) => { q = e.target.value.trim(); debouncedLogs(); });
+    $("#fResType", root).addEventListener("change", (e) => { resourceType = e.target.value; page = 1; load(); });
+    $("#fResult", root).addEventListener("change", (e) => { resultFilter = e.target.value; page = 1; load(); });
+    load();
   }
 
   /* ============================================================
