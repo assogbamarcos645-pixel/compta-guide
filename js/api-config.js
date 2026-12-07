@@ -6,6 +6,6 @@
    ============================================================ */
 
 window.PUBLIC_API_CONFIG = {
-  baseUrl: "",
+  baseUrl: "https://compta-guide-production.up.railway.app/api/v1",
   timeoutMs: 6000
 };

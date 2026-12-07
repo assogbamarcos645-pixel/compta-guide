@@ -19,7 +19,10 @@
       const saved = localStorage.getItem(STORAGE_API);
       if (saved) return saved.replace(/\/+$/, "");
     } catch (e) {}
-    return "http://127.0.0.1:8000/api/v1";
+    if (location.hostname === "127.0.0.1" || location.hostname === "localhost") {
+      return "http://127.0.0.1:8000/api/v1";
+    }
+    return "https://compta-guide-production.up.railway.app/api/v1";
   };
 
   let apiBase = defaultApiUrl();
