@@ -22,23 +22,55 @@ class PaymentController extends Controller
         'exam_pass_30d' => [
             'code' => 'exam_pass_30d',
             'name' => 'Pass Révision Examen (30 jours)',
-            'amount_xof' => 1500,
+            'type' => 'subscription',
+            'amount_xof' => 1000,
             'duration_days' => 30,
             'features' => [
+                'Génération illimitée d\'épreuves et corrigés PDF',
                 'Corrigés détaillés de toutes les annales PDF',
-                'Examens blancs illimités et suivi cloud',
                 'Accès prioritaire aux nouveaux sujets L1/L2/L3',
             ],
         ],
         'semester_pass_120d' => [
             'code' => 'semester_pass_120d',
             'name' => 'Pass Semestre Complet (4 mois)',
-            'amount_xof' => 4000,
+            'type' => 'subscription',
+            'amount_xof' => 3000,
             'duration_days' => 120,
             'features' => [
                 'Tous les avantages du Pass Examen pendant 4 mois',
+                'Épreuves PDF (sujets + corrigés) illimitées',
                 'Fiches de synthèse et annales UAC / ENEAM / FASEG',
-                'Support prioritaire révisions',
+            ],
+        ],
+        'pdf_sujet' => [
+            'code' => 'pdf_sujet',
+            'name' => 'Épreuve PDF — Sujet seul',
+            'type' => 'one_time',
+            'amount_xof' => 50,
+            'duration_days' => 0,
+            'features' => [
+                'Génération d\'un sujet d\'épreuve d\'examen au format PDF A4',
+            ],
+        ],
+        'pdf_corrige' => [
+            'code' => 'pdf_corrige',
+            'name' => 'Épreuve PDF — Corrigé seul',
+            'type' => 'one_time',
+            'amount_xof' => 50,
+            'duration_days' => 0,
+            'features' => [
+                'Génération du corrigé officiel et barème au format PDF A4',
+            ],
+        ],
+        'pdf_complet' => [
+            'code' => 'pdf_complet',
+            'name' => 'Épreuve PDF — Sujet + Corrigé',
+            'type' => 'one_time',
+            'amount_xof' => 100,
+            'duration_days' => 0,
+            'features' => [
+                'Génération simultanée du sujet PDF et de son corrigé officiel',
             ],
         ],
     ];
@@ -163,7 +195,7 @@ class PaymentController extends Controller
             $payment->metadata = $meta;
             $payment->save();
 
-            if ($payment->user) {
+            if ($payment->user && $payment->duration_days > 0) {
                 $user = $payment->user;
                 $baseDate = ($user->premium_until && $user->premium_until->isFuture())
                     ? $user->premium_until
@@ -516,19 +548,21 @@ class PaymentController extends Controller
 
             if ($data['status'] === Payment::STATUS_APPROVED && $payment->user) {
                 $user = $payment->user;
-                $baseDate = ($user->premium_until && $user->premium_until->isFuture())
-                    ? $user->premium_until
-                    : now();
-                $user->plan = 'premium';
-                $user->premium_until = $baseDate->copy()->addDays($payment->duration_days);
-                $user->save();
+                if ($payment->duration_days > 0) {
+                    $baseDate = ($user->premium_until && $user->premium_until->isFuture())
+                        ? $user->premium_until
+                        : now();
+                    $user->plan = 'premium';
+                    $user->premium_until = $baseDate->copy()->addDays($payment->duration_days);
+                    $user->save();
+                }
 
                 $this->activityLogger->log(
                     $user,
                     'payment.approved',
                     $payment,
-                    "Pass {$payment->plan_code} activé ({$payment->amount_xof} F CFA via {$payment->provider})",
-                    ['amount_xof' => $payment->amount_xof, 'premium_until' => $user->premium_until->toIso8601String()],
+                    "Paiement {$payment->plan_code} validé ({$payment->amount_xof} F CFA via {$payment->provider})",
+                    ['amount_xof' => $payment->amount_xof, 'premium_until' => $user->premium_until?->toIso8601String()],
                     $request,
                     'success',
                 );

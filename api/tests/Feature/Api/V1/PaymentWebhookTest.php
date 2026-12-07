@@ -17,8 +17,12 @@ class PaymentWebhookTest extends TestCase
         $response = $this->getJson('/api/v1/plans');
 
         $response->assertOk()
-            ->assertJsonCount(2, 'data')
-            ->assertJsonFragment(['code' => 'exam_pass_30d', 'amount_xof' => 1500]);
+            ->assertJsonCount(5, 'data')
+            ->assertJsonFragment(['code' => 'exam_pass_30d', 'amount_xof' => 1000])
+            ->assertJsonFragment(['code' => 'semester_pass_120d', 'amount_xof' => 3000])
+            ->assertJsonFragment(['code' => 'pdf_sujet', 'amount_xof' => 50])
+            ->assertJsonFragment(['code' => 'pdf_corrige', 'amount_xof' => 50])
+            ->assertJsonFragment(['code' => 'pdf_complet', 'amount_xof' => 100]);
     }
 
     public function test_student_checkout_and_signed_webhook_activates_premium_idempotently(): void
@@ -39,7 +43,7 @@ class PaymentWebhookTest extends TestCase
 
         $checkout->assertCreated()
             ->assertJsonPath('data.provider', 'fedapay')
-            ->assertJsonPath('data.amount_xof', 1500)
+            ->assertJsonPath('data.amount_xof', 1000)
             ->assertJsonPath('data.status', Payment::STATUS_PENDING);
 
         $ref = $checkout->json('data.transaction_ref');
@@ -227,7 +231,7 @@ class PaymentWebhookTest extends TestCase
             'provider' => 'saspay',
             'transaction_ref' => 'CG-MANUAL123456',
             'plan_code' => 'exam_pass_30d',
-            'amount_xof' => 1500,
+            'amount_xof' => 1000,
             'duration_days' => 30,
             'status' => Payment::STATUS_PENDING,
         ]);
@@ -256,7 +260,32 @@ class PaymentWebhookTest extends TestCase
         $this->getJson('/api/v1/admin/payments')
             ->assertOk()
             ->assertJsonPath('stats.approved_count', 1)
-            ->assertJsonPath('stats.total_revenue_xof', 1500)
+            ->assertJsonPath('stats.total_revenue_xof', 1000)
             ->assertJsonPath('stats.active_premium_users', 1);
+    }
+
+    public function test_one_time_pdf_payment_does_not_grant_subscription_pass(): void
+    {
+        $student = User::factory()->create(['plan' => 'free', 'premium_until' => null]);
+        Sanctum::actingAs($student);
+
+        $checkout = $this->postJson('/api/v1/payments/checkout', [
+            'plan_code' => 'pdf_complet',
+            'provider' => 'fedapay',
+        ])->assertCreated()
+            ->assertJsonPath('data.amount_xof', 100);
+
+        $payment = Payment::query()->where('transaction_ref', $checkout->json('data.transaction_ref'))->firstOrFail();
+
+        $admin = User::factory()->create(['role' => 'super_admin']);
+        Sanctum::actingAs($admin);
+
+        $this->postJson("/api/v1/admin/payments/{$payment->id}/approve")
+            ->assertOk()
+            ->assertJsonPath('data.status', Payment::STATUS_APPROVED);
+
+        $student->refresh();
+        $this->assertSame('free', $student->plan);
+        $this->assertNull($student->premium_until);
     }
 }

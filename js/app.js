@@ -5242,21 +5242,26 @@
                   <svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="8" r="6"/><path d="M15.477 12.89 17 22l-5-3-5 3 1.523-9.11"/></svg>
                   Mon Certificat de Réussite (PDF)
                 </button>` : ''}
-              <button class="btn btn-primary" id="btn-exam-download" type="button" title="Générer l'épreuve d'examen blanc">
+              <button class="btn btn-primary" id="btn-exam-download" type="button" title="Générer le sujet d'épreuve PDF (50 F CFA)">
                 <svg class="ic" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><polyline points="10 9 9 9 8 9"/></svg>
-                Générer l'épreuve (Sujet PDF)
+                Sujet PDF (50 F)
               </button>
-              <button class="btn btn-outline" id="btn-correction-download" type="button" title="Générer le corrigé officiel de l'examen" style="background:var(--surface);border-color:var(--ok);color:var(--ok)">
+              <button class="btn btn-outline" id="btn-correction-download" type="button" title="Générer le corrigé officiel PDF (50 F CFA)" style="background:var(--surface);border-color:var(--ok);color:var(--ok)">
                 <svg class="ic" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>
-                Générer le corrigé du sujet (PDF)
+                Corrigé PDF (50 F)
               </button>
-              <button class="btn btn-outline" id="btn-new-exam" type="button" title="Tirer un nouveau sujet aléatoire">
+              <button class="btn btn-outline" id="btn-exam-bundle" type="button" title="Générer le sujet et son corrigé officiel PDF (100 F CFA)" style="background:var(--surface);border-color:var(--gold);color:var(--gold)">
+                <svg class="ic" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><polyline points="9 15 11 17 15 13"/></svg>
+                Sujet + Corrigé (100 F)
+              </button>
+              <button class="btn btn-outline" id="btn-new-exam" type="button" title="Tirer un nouveau sujet aléatoire (50 F CFA)">
                 <svg class="ic" viewBox="0 0 24 24"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
                 Nouveau tirage
               </button>
             </div>
           </div>
         </div>
+        <div id="pdfPaywallBox" class="panel fade-in" style="margin-bottom:24px;border:1.5px solid var(--brand)" hidden></div>
 
         <!-- Carte Profil Étudiant & Synchronisation Cloud -->
         ${user ? `
@@ -5652,7 +5657,8 @@
         return;
       }
       const plansRes = await window.PUBLIC_API.fetchPlans();
-      const plans = plansRes.ok && Array.isArray(plansRes.data) ? plansRes.data : [];
+      const allPlans = plansRes.ok && Array.isArray(plansRes.data) ? plansRes.data : [];
+      const plans = allPlans.filter(p => Number(p.duration_days) > 0);
       if (!plans.length) {
         box.hidden = true;
         return;
@@ -5674,8 +5680,8 @@
         <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:12px;margin-bottom:16px">
           <div>
             <span class="eyebrow">Mobile Money · MTN MoMo & Moov Money</span>
-            <h2 style="margin:4px 0 4px;font-size:20px">Pass Révision Examen (Optionnel)</h2>
-            <p class="sub" style="margin:0">Tous les cours restent gratuits. Le Pass débloque les corrigés PDF complets et l'accès prioritaire aux annales L1/L2/L3.</p>
+            <h2 style="margin:4px 0 4px;font-size:20px">Pass Révision Examen &amp; Tarifs PDF</h2>
+            <p class="sub" style="margin:0">Tous les cours restent gratuits. Génération d'épreuve PDF à l'unité : <strong>50 F CFA</strong> (Sujet), <strong>50 F CFA</strong> (Corrigé), <strong>100 F CFA</strong> (Sujet + Corrigé) — ou illimité avec un Pass.</p>
           </div>
           <span class="pill ${isPremium ? "ok" : ""}" style="font-weight:700">
             ${isPremium ? `Pass actif jusqu'au ${esc(expiryTxt)}` : (loggedIn ? "Compte Gratuit" : "Connexion requise pour activer")}
@@ -6011,23 +6017,173 @@
       }
     });
 
-    // Générateur d'épreuve et corrigé séparés
+    // Générateur d'épreuve et corrigé PDF (paiement obligatoire : 50 F sujet, 50 F corrigé, 100 F les deux, ou Pass actif)
     const btnCertif = $("#btn-certif-download");
     if (btnCertif) {
       btnCertif.addEventListener("click", () => {
         generateCertificate();
       });
     }
-    $("#btn-exam-download").addEventListener("click", () => {
-      generateExamPaper(false);
-    });
-    $("#btn-correction-download").addEventListener("click", () => {
-      generateExamCorrection();
-    });
-    $("#btn-new-exam").addEventListener("click", () => {
-      generateExamPaper(true);
-      toast("Nouveau sujet d'examen tiré et généré !");
-    });
+
+    const PDF_OFFERS = {
+      pdf_sujet: { code: "pdf_sujet", label: "Sujet d'épreuve PDF", amount: 50, run: (forceNew) => generateExamPaper(forceNew) },
+      pdf_corrige: { code: "pdf_corrige", label: "Corrigé officiel PDF", amount: 50, run: () => generateExamCorrection() },
+      pdf_complet: { code: "pdf_complet", label: "Sujet + Corrigé officiel PDF", amount: 100, run: (forceNew) => { generateExamPaper(forceNew); setTimeout(() => generateExamCorrection(), 450); } }
+    };
+
+    const USED_TX_KEY = "cg-used-pdf-txs";
+    const getUsedPdfTxs = () => { try { return JSON.parse(localStorage.getItem(USED_TX_KEY) || "[]"); } catch (e) { return []; } };
+    const markPdfTxUsed = (id) => {
+      try {
+        const list = getUsedPdfTxs();
+        if (!list.includes(id)) { list.push(id); localStorage.setItem(USED_TX_KEY, JSON.stringify(list)); }
+      } catch (e) {}
+    };
+
+    async function checkPdfAccess(offerCode) {
+      const stApi = window.PUBLIC_API && window.PUBLIC_API.student;
+      if (!stApi || !stApi.isLoggedIn() || !stApi.fetchMyPayments) return { allowed: false, reason: "login" };
+      const r = await stApi.fetchMyPayments();
+      if (!r.ok || !r.data) return { allowed: false, reason: "error" };
+      const d = r.data;
+      if (d.plan === "premium" && d.premium_until && new Date(d.premium_until).getTime() > Date.now()) {
+        return { allowed: true, via: "premium" };
+      }
+      const used = getUsedPdfTxs();
+      const payments = Array.isArray(d.payments) ? d.payments : [];
+      const matchingTx = payments.find(tx =>
+        tx.status === "approved" &&
+        !used.includes(tx.id) &&
+        (tx.plan_code === offerCode || (tx.plan_code === "pdf_complet" && (offerCode === "pdf_sujet" || offerCode === "pdf_corrige")))
+      );
+      if (matchingTx) {
+        return { allowed: true, via: "one_time", txId: matchingTx.id };
+      }
+      return { allowed: false, reason: "payment_required" };
+    }
+
+    async function requestPdfGeneration(offerCode, forceNew = false) {
+      const offer = PDF_OFFERS[offerCode];
+      if (!offer) return;
+
+      const access = await checkPdfAccess(offerCode);
+      if (access.allowed) {
+        if (access.txId) markPdfTxUsed(access.txId);
+        const payBox = $("#pdfPaywallBox");
+        if (payBox) payBox.hidden = true;
+        offer.run(forceNew);
+        if (forceNew) toast("Nouveau sujet d'examen tiré et généré !");
+        return;
+      }
+
+      const payBox = $("#pdfPaywallBox");
+      if (!payBox) return;
+      const stApi = window.PUBLIC_API && window.PUBLIC_API.student;
+      const loggedIn = stApi && stApi.isLoggedIn();
+
+      payBox.hidden = false;
+      payBox.innerHTML = `
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap">
+          <div>
+            <span class="eyebrow">Génération PDF · Paiement Mobile Money obligatoire</span>
+            <h2 style="margin:4px 0 6px;font-size:18px">${esc(offer.label)} — ${offer.amount} F CFA</h2>
+            <p style="margin:0;font-size:13.5px;color:var(--muted)">
+              Tarif unitaire : <strong>50 F CFA</strong> (Sujet seul) · <strong>50 F CFA</strong> (Corrigé seul) · <strong>100 F CFA</strong> (Sujet + Corrigé).
+              Gratuit et illimité avec le Pass 30 jours (1 000 F) ou 4 mois (3 000 F).
+            </p>
+          </div>
+          <button class="btn btn-ghost btn-sm" id="btnClosePdfPaywall" type="button">Fermer</button>
+        </div>
+
+        ${!loggedIn ? `
+          <div class="callout" style="margin-top:12px;margin-bottom:0">
+            <strong>Connexion requise :</strong> connectez-vous ou créez votre compte étudiant ci-dessous pour régler <strong>${offer.amount} F CFA</strong> et télécharger votre PDF.
+          </div>` : `
+          <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:14px">
+            <select class="input" id="pdfProviderSel" style="width:auto;min-width:210px">
+              <option value="fedapay">FedaPay (MTN MoMo / Moov Money)</option>
+              <option value="saspay">SasPay (Push USSD MTN / Moov)</option>
+              <option value="kkiapay">KKiaPay (MTN MoMo / Moov Money)</option>
+            </select>
+            <input class="input" id="pdfPhoneInp" type="tel" placeholder="+229 01 XX XX XX XX" style="width:185px" hidden>
+            <select class="input" id="pdfNetSel" style="width:auto" hidden>
+              <option value="mtn_bj">MTN MoMo (BJ)</option>
+              <option value="moov_bj">Moov Money (BJ)</option>
+            </select>
+            <button class="btn btn-primary btn-sm" id="btnPayPdfNow" type="button">Payer ${offer.amount} F CFA</button>
+            <button class="btn btn-outline btn-sm" id="btnVerifyPdfPay" type="button">J'ai payé · Générer le PDF</button>
+          </div>
+          <div id="pdfPayStatus" style="margin-top:12px" hidden></div>
+        `}`;
+
+      payBox.scrollIntoView({ behavior: "smooth", block: "center" });
+      $("#btnClosePdfPaywall", payBox).addEventListener("click", () => { payBox.hidden = true; });
+
+      if (!loggedIn) {
+        const cloudBox = $("#laravelStudentCloudBox");
+        if (cloudBox) setTimeout(() => cloudBox.scrollIntoView({ behavior: "smooth", block: "center" }), 600);
+        return;
+      }
+
+      const provSel = $("#pdfProviderSel", payBox);
+      const phoneInp = $("#pdfPhoneInp", payBox);
+      const netSel = $("#pdfNetSel", payBox);
+      provSel.addEventListener("change", () => {
+        const isSas = provSel.value === "saspay";
+        phoneInp.hidden = !isSas;
+        netSel.hidden = !isSas;
+      });
+
+      const statusEl = $("#pdfPayStatus", payBox);
+      $("#btnPayPdfNow", payBox).addEventListener("click", async (e) => {
+        const btn = e.currentTarget;
+        btn.disabled = true;
+        const provider = provSel.value;
+        const r = await stApi.checkout({
+          planCode: offer.code,
+          provider,
+          phone: provider === "saspay" ? phoneInp.value.trim() : "",
+          network: provider === "saspay" ? netSel.value : ""
+        });
+        btn.disabled = false;
+        if (!r.ok || !r.data) {
+          toast(r.message || "Impossible d'initialiser le paiement.");
+          return;
+        }
+        const payLink = r.data.checkout_url
+          ? `<div style="margin-top:8px"><a class="btn btn-primary btn-sm" href="${esc(r.data.checkout_url)}" target="_blank" rel="noopener noreferrer">Ouvrir la page de paiement (${offer.amount} F CFA)</a></div>`
+          : "";
+        const notice = r.data.provider_notice
+          ? `<div style="margin-top:6px;font-size:12.5px;color:var(--gold)">${esc(r.data.provider_notice)}</div>`
+          : "";
+        statusEl.hidden = false;
+        statusEl.innerHTML = `
+          <div class="callout" style="margin:0">
+            <strong>Paiement initialisé (${offer.amount} F CFA)</strong> · Référence : <code>${esc(r.data.transaction_ref)}</code>.
+            ${payLink}${notice}
+            <div style="margin-top:6px"><small style="color:var(--muted)">Une fois le paiement confirmé, cliquez sur « J'ai payé · Générer le PDF ».</small></div>
+          </div>`;
+        toast("Paiement initialisé (" + offer.amount + " F CFA).");
+        renderPassExamenBox();
+      });
+
+      $("#btnVerifyPdfPay", payBox).addEventListener("click", async () => {
+        const recheck = await checkPdfAccess(offer.code);
+        if (recheck.allowed) {
+          if (recheck.txId) markPdfTxUsed(recheck.txId);
+          payBox.hidden = true;
+          toast("Paiement confirmé ! Génération du PDF en cours...");
+          offer.run(forceNew);
+        } else {
+          toast("Paiement non encore confirmé. Validez le paiement Mobile Money puis réessayez.");
+        }
+      });
+    }
+
+    $("#btn-exam-download").addEventListener("click", () => requestPdfGeneration("pdf_sujet", false));
+    $("#btn-correction-download").addEventListener("click", () => requestPdfGeneration("pdf_corrige", false));
+    $("#btn-exam-bundle").addEventListener("click", () => requestPdfGeneration("pdf_complet", false));
+    $("#btn-new-exam").addEventListener("click", () => requestPdfGeneration("pdf_sujet", true));
   }
 
   /* ============================================================
