@@ -4572,147 +4572,210 @@
     return currentExamData;
   }
 
-  // Feuille de style académique classique noir & blanc (partagée épreuve / corrigé)
+  // Logo officiel Compta Guide (SVG inline Émeraude & Or pour impression PDF haute définition)
+  const EXAM_BRAND_LOGO = `<svg viewBox="0 0 64 64" width="46" height="46" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <defs>
+      <linearGradient id="cgBg" x1="6" y1="4" x2="58" y2="60" gradientUnits="userSpaceOnUse">
+        <stop offset="0%" stop-color="#064e3b"/>
+        <stop offset="100%" stop-color="#047857"/>
+      </linearGradient>
+      <linearGradient id="cgGold" x1="12" y1="12" x2="52" y2="52" gradientUnits="userSpaceOnUse">
+        <stop offset="0%" stop-color="#fcd34d"/>
+        <stop offset="100%" stop-color="#d97706"/>
+      </linearGradient>
+    </defs>
+    <rect x="2" y="2" width="60" height="60" rx="15" fill="url(#cgBg)"/>
+    <rect x="4.5" y="4.5" width="55" height="55" rx="12.5" stroke="url(#cgGold)" stroke-opacity="0.7" stroke-width="1.6"/>
+    <rect x="14" y="15" width="36" height="4.5" rx="2.25" fill="url(#cgGold)"/>
+    <path d="M16 23.5H48M32 23.5V49" stroke="#ffffff" stroke-width="4" stroke-linecap="round"/>
+    <path d="M17.5 32.5H26.5M17.5 39.5H24.5M37.5 32.5H46.5M39.5 39.5H46.5" stroke="#ffffff" stroke-opacity="0.88" stroke-width="2.6" stroke-linecap="round"/>
+    <circle cx="32" cy="49" r="3" fill="url(#cgGold)"/>
+  </svg>`;
+
+  // Feuille de style académique prestige Compta Guide (Émeraude & Or, compatible impression N&B et couleur)
   const EXAM_ACADEMIC_CSS = `
-    @page { size: A4 portrait; margin: 15mm 17mm; }
+    @page { size: A4 portrait; margin: 14mm 16mm; }
     * { box-sizing: border-box; }
     body {
-      font-family: "Times New Roman", Georgia, "Liberation Serif", serif;
-      margin: 32px auto;
-      max-width: 780px;
-      padding: 0 20px 30px 20px;
-      color: #000;
-      background: #fff;
-      font-size: 11.5pt;
-      line-height: 1.45;
+      font-family: Georgia, "Times New Roman", "Liberation Serif", serif;
+      margin: 28px auto;
+      max-width: 800px;
+      padding: 0 22px 36px 22px;
+      color: #0f1f1a;
+      background: #ffffff;
+      font-size: 11pt;
+      line-height: 1.5;
     }
     .actions-bar {
       position: sticky; top: 0; z-index: 100;
-      background: #111; color: #fff;
-      padding: 10px 16px; margin: -32px -20px 22px -20px;
+      background: linear-gradient(135deg, #051b15 0%, #064e3b 100%);
+      color: #f3f7f5;
+      padding: 11px 18px; margin: -28px -22px 24px -22px;
       display: flex; align-items: center; justify-content: center; gap: 12px; flex-wrap: wrap;
-      font-family: Arial, Helvetica, sans-serif; font-size: 10.5pt;
-      border-bottom: 2px solid #000;
+      font-family: system-ui, -apple-system, Arial, sans-serif; font-size: 10.5pt;
+      border-bottom: 2px solid #d97706;
     }
     .btn-print {
-      padding: 7px 16px; font-size: 10.5pt; font-weight: bold;
-      background: #fff; color: #000; border: 1px solid #fff; border-radius: 3px; cursor: pointer;
+      padding: 8px 18px; font-size: 10pt; font-weight: 700;
+      background: linear-gradient(135deg, #fbbf24 0%, #d97706 100%);
+      color: #051814; border: none; border-radius: 6px; cursor: pointer;
     }
     .btn-close {
-      padding: 7px 14px; font-size: 10.5pt;
-      background: transparent; color: #fff; border: 1px solid #aaa; border-radius: 3px; cursor: pointer;
+      padding: 8px 14px; font-size: 10pt; font-weight: 600;
+      background: rgba(255,255,255,0.1); color: #fff;
+      border: 1px solid rgba(255,255,255,0.28); border-radius: 6px; cursor: pointer;
     }
     .official-header {
-      border: 3px double #000;
-      padding: 12px 16px;
-      margin-bottom: 16px;
+      border: 2px solid #064e3b;
+      border-top: 5px solid #064e3b;
+      border-radius: 10px;
+      padding: 14px 18px 16px;
+      margin-bottom: 18px;
+      background: linear-gradient(180deg, #f8fbf9 0%, #ffffff 100%);
     }
-    .header-top {
-      display: flex; justify-content: space-between; align-items: flex-start; gap: 12px;
-      font-size: 9.5pt; text-transform: uppercase; letter-spacing: 0.3px;
-      border-bottom: 1px solid #000; padding-bottom: 8px; margin-bottom: 10px;
+    .brand-bar {
+      display: flex; justify-content: space-between; align-items: center; gap: 14px;
+      padding-bottom: 10px; margin-bottom: 10px;
+      border-bottom: 1.5px solid #d97706;
     }
-    .header-top-right { text-align: right; }
-    .header-center { text-align: center; }
+    .brand-id {
+      display: flex; align-items: center; gap: 11px;
+    }
+    .brand-id-text strong {
+      display: block; font-size: 13pt; color: #064e3b;
+      letter-spacing: 0.6px; text-transform: uppercase;
+    }
+    .brand-id-text span {
+      display: block; font-family: system-ui, Arial, sans-serif;
+      font-size: 8.5pt; color: #5c7066; letter-spacing: 0.2px;
+    }
+    .header-top-right {
+      text-align: right; font-family: system-ui, Arial, sans-serif;
+      font-size: 8.8pt; color: #2d4239; line-height: 1.45;
+    }
+    .header-top-right strong { color: #064e3b; text-transform: uppercase; letter-spacing: 0.3px; }
+    .header-center { text-align: center; padding-top: 2px; }
     .header-center h1 {
-      margin: 4px 0 6px 0; font-size: 15.5pt; text-transform: uppercase; letter-spacing: 0.8px;
+      margin: 6px 0 6px 0; font-size: 16pt; color: #064e3b;
+      text-transform: uppercase; letter-spacing: 0.7px;
     }
     .header-center .sub-meta {
-      font-size: 10.5pt; font-style: italic; margin: 2px 0;
+      font-family: system-ui, Arial, sans-serif;
+      font-size: 9.8pt; color: #475569; margin: 2px 0;
     }
     .badge-bw {
-      display: inline-block; background: #000; color: #fff;
-      padding: 2px 10px; font-size: 9pt; font-weight: bold;
+      display: inline-block; background: #064e3b; color: #fcd34d;
+      padding: 3px 12px; border-radius: 99px;
+      font-family: system-ui, Arial, sans-serif;
+      font-size: 8.5pt; font-weight: 700;
       letter-spacing: 0.8px; text-transform: uppercase; margin-bottom: 4px;
     }
     .top-grid {
       display: flex; gap: 14px; align-items: stretch; margin-bottom: 16px;
     }
     .candidate-box {
-      flex: 1; border: 1px solid #000; padding: 10px 14px; font-size: 10.5pt;
+      flex: 1; border: 1.2px solid #cbd5ce; border-left: 4px solid #d97706;
+      border-radius: 8px; padding: 11px 14px; font-size: 10pt; background: #fcfdfb;
     }
-    .candidate-box .row { margin-bottom: 7px; display: flex; gap: 6px; }
+    .candidate-box .row { margin-bottom: 8px; display: flex; gap: 6px; align-items: baseline; }
     .candidate-box .row:last-child { margin-bottom: 0; }
-    .candidate-box .dots { flex: 1; border-bottom: 1px dotted #000; }
+    .candidate-box .dots { flex: 1; border-bottom: 1px dotted #64748b; }
     .grade-box {
-      width: 195px; border: 1.5px solid #000; font-size: 9.5pt;
+      width: 210px; border: 1.5px solid #064e3b; border-radius: 8px; overflow: hidden;
+      font-size: 9.2pt; font-family: system-ui, Arial, sans-serif;
       display: flex; flex-direction: column;
     }
     .grade-box .grade-head {
-      background: #eee; border-bottom: 1px solid #000;
-      text-align: center; font-weight: bold; padding: 4px 6px; text-transform: uppercase;
+      background: #064e3b; color: #ffffff;
+      text-align: center; font-weight: 700; padding: 5px 6px;
+      text-transform: uppercase; font-size: 8.5pt; letter-spacing: 0.5px;
     }
-    .grade-box table { width: 100%; border-collapse: collapse; margin: 0; font-size: 9.5pt; }
-    .grade-box td { border-bottom: 1px solid #000; padding: 3px 7px; }
-    .grade-box tr:last-child td { border-bottom: none; font-weight: bold; background: #f5f5f5; }
+    .grade-box table { width: 100%; border-collapse: collapse; margin: 0; font-size: 9pt; }
+    .grade-box td { border-bottom: 1px solid #dfe6e1; padding: 4px 8px; }
+    .grade-box tr:last-child td { border-bottom: none; font-weight: 700; background: #eef6f2; color: #064e3b; }
     .grade-box td.pts { text-align: right; font-family: "Courier New", monospace; white-space: nowrap; }
     .consignes {
-      border: 1px solid #000; background: #f8f8f8;
-      padding: 7px 12px; font-size: 10pt; font-style: italic; margin-bottom: 18px;
+      border: 1px solid #e5d5b5; border-left: 4px solid #d97706;
+      border-radius: 6px; background: #fffbeb;
+      padding: 8px 13px; font-size: 9.8pt; color: #451a03; margin-bottom: 18px;
     }
     .section-bar {
-      display: flex; justify-content: space-between; align-items: baseline;
-      border-top: 2px solid #000; border-bottom: 1px solid #000;
-      background: #f2f2f2; padding: 5px 10px;
-      margin: 20px 0 10px 0;
-      font-size: 11.5pt; font-weight: bold; text-transform: uppercase; letter-spacing: 0.4px;
+      display: flex; justify-content: space-between; align-items: center;
+      border-radius: 7px;
+      background: #064e3b; color: #ffffff;
+      padding: 6px 12px; margin: 22px 0 11px 0;
+      font-family: system-ui, Arial, sans-serif;
+      font-size: 10.5pt; font-weight: 700; text-transform: uppercase; letter-spacing: 0.4px;
       page-break-after: avoid;
     }
-    .section-bar .sec-pts { font-size: 10.5pt; font-weight: bold; white-space: nowrap; }
-    .sec-note { font-size: 10.5pt; font-style: italic; margin: 0 0 10px 0; }
-    .q-item { margin-bottom: 13px; page-break-inside: avoid; }
-    .q-title { font-weight: bold; margin-bottom: 5px; }
-    .q-choices { list-style: none; padding-left: 14px; margin: 4px 0 0 0; }
+    .section-bar .sec-pts {
+      background: rgba(252, 211, 77, 0.2); color: #fcd34d;
+      padding: 2px 9px; border-radius: 99px;
+      font-size: 9.2pt; font-weight: 700; white-space: nowrap;
+    }
+    .sec-note { font-size: 10pt; font-style: italic; color: #475569; margin: 0 0 10px 0; }
+    .q-item { margin-bottom: 13px; padding: 8px 11px; border: 1px solid #e6ece8; border-radius: 7px; page-break-inside: avoid; }
+    .q-title { font-weight: bold; margin-bottom: 5px; color: #0c1a15; }
+    .q-choices { list-style: none; padding-left: 10px; margin: 4px 0 0 0; }
     .q-choices li { margin-bottom: 4px; display: flex; align-items: flex-start; gap: 8px; }
     .chk {
-      display: inline-block; width: 11px; height: 11px;
-      border: 1px solid #000; margin-top: 3px; flex-shrink: 0; background: #fff;
+      display: inline-block; width: 12px; height: 12px; border-radius: 2px;
+      border: 1.3px solid #064e3b; margin-top: 3px; flex-shrink: 0; background: #fff;
     }
-    .opt-let { font-weight: bold; min-width: 18px; }
+    .opt-let { font-weight: bold; color: #064e3b; min-width: 18px; }
     table.exam-table {
-      width: 100%; border-collapse: collapse; margin: 8px 0 14px 0; font-size: 10.5pt;
+      width: 100%; border-collapse: collapse; margin: 8px 0 14px 0; font-size: 10pt;
+      page-break-inside: auto;
     }
+    table.exam-table tr { page-break-inside: avoid; }
     table.exam-table th, table.exam-table td {
-      border: 1px solid #000; padding: 6px 8px; text-align: left; vertical-align: top;
+      border: 1px solid #cbd5ce; padding: 6px 8px; text-align: left; vertical-align: top;
     }
     table.exam-table th {
-      background: #ededed; font-weight: bold; text-transform: uppercase; font-size: 9.5pt;
+      background: #064e3b; color: #ffffff;
+      font-family: system-ui, Arial, sans-serif;
+      font-weight: 700; text-transform: uppercase; font-size: 8.8pt; letter-spacing: 0.3px;
     }
+    table.exam-table tbody tr:nth-child(even) td { background: #f8fbf9; }
     table.exam-table td.center, table.exam-table th.center { text-align: center; }
     table.exam-table td.right, table.exam-table th.right { text-align: right; }
     .write-lines { margin-top: 6px; }
-    .write-lines div { border-bottom: 1px dotted #444; height: 22px; }
+    .write-lines div { border-bottom: 1px dotted #64748b; height: 22px; }
     .case-box {
-      border: 1px solid #000; padding: 12px 14px; margin-top: 6px;
+      border: 1.2px solid #cbd5ce; border-top: 3px solid #064e3b;
+      border-radius: 8px; padding: 13px 15px; margin-top: 6px; background: #fcfdfb;
     }
     .case-box p { margin: 0 0 8px 0; }
     .case-box ul, .case-box ol { margin: 6px 0 8px 20px; padding: 0; }
     .case-box li { margin-bottom: 3px; }
-    .case-box table { width: 100%; border-collapse: collapse; margin: 8px 0; font-size: 10pt; }
-    .case-box th, .case-box td { border: 1px solid #000; padding: 4px 7px; }
-    .case-box th { background: #ededed; }
+    .case-box table { width: 100%; border-collapse: collapse; margin: 8px 0; font-size: 9.8pt; }
+    .case-box th, .case-box td { border: 1px solid #cbd5ce; padding: 5px 8px; }
+    .case-box th { background: #eef6f2; color: #064e3b; font-weight: bold; }
     .ans-card {
-      border-left: 3px solid #000; padding: 6px 12px; margin-bottom: 12px;
-      background: #fafafa; page-break-inside: avoid;
+      border: 1px solid #d7e6de; border-left: 4px solid #065f46;
+      border-radius: 7px; padding: 8px 13px; margin-bottom: 12px;
+      background: #f8fbf9; page-break-inside: avoid;
     }
-    .ans-card .ans-head { font-weight: bold; margin-bottom: 4px; }
-    .ans-card .ans-body { margin: 0; white-space: pre-line; font-size: 10.8pt; }
-    .ans-card .ans-kw { margin-top: 6px; font-size: 9.5pt; font-style: italic; border-top: 1px dotted #777; padding-top: 4px; }
+    .ans-card .ans-head { font-weight: bold; color: #064e3b; margin-bottom: 4px; }
+    .ans-card .ans-body { margin: 0; white-space: pre-line; font-size: 10.5pt; }
+    .ans-card .ans-kw { margin-top: 6px; font-size: 9.2pt; font-style: italic; color: #475569; border-top: 1px dotted #94a3b8; padding-top: 4px; }
     .verdict {
-      display: inline-block; border: 1px solid #000; padding: 1px 7px;
-      font-weight: bold; font-size: 9.5pt; letter-spacing: 0.4px;
+      display: inline-block; border-radius: 99px; padding: 2px 9px;
+      font-family: system-ui, Arial, sans-serif;
+      font-weight: 700; font-size: 8.8pt; letter-spacing: 0.4px;
     }
-    .verdict.vrai { background: #000; color: #fff; }
-    .verdict.faux { background: #fff; color: #000; }
+    .verdict.vrai { background: #065f46; color: #ffffff; }
+    .verdict.faux { background: #fef2f2; color: #b91c1c; border: 1px solid #fca5a5; }
     .exam-footer {
-      margin-top: 26px; padding-top: 8px; border-top: 2px double #000;
-      text-align: center; font-size: 9.5pt; font-weight: bold;
-      letter-spacing: 1px; text-transform: uppercase;
+      margin-top: 26px; padding-top: 10px; border-top: 2px solid #064e3b;
+      display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap;
+      font-family: system-ui, Arial, sans-serif; font-size: 8.8pt; color: #475569;
     }
+    .exam-footer strong { color: #064e3b; text-transform: uppercase; letter-spacing: 0.4px; }
     @media print {
       .no-print { display: none !important; }
       body { margin: 0; padding: 0; max-width: none; }
-      .section-bar, table.exam-table th, .grade-box .grade-head, .consignes, .ans-card, .badge-bw, .verdict.vrai {
+      .official-header, .section-bar, .sec-pts, table.exam-table th, .grade-box .grade-head, .consignes, .ans-card, .badge-bw, .verdict.vrai, .verdict.faux, .candidate-box {
         -webkit-print-color-adjust: exact; print-color-adjust: exact;
       }
     }
@@ -4737,20 +4800,23 @@
 </head>
 <body>
   <div class="no-print actions-bar">
-    <span><strong>Épreuve d'Examen Blanc</strong> — Format Académique A4 (Noir &amp; Blanc)</span>
+    <span><strong>Compta Guide · Épreuve d'Examen Blanc</strong> — Format Officiel A4</span>
     <button class="btn-print" onclick="window.print()">Imprimer / Enregistrer en PDF</button>
     <button class="btn-close" onclick="window.close()">Fermer</button>
   </div>
 
   <div class="official-header">
-    <div class="header-top">
-      <div>
-        <strong>République du Bénin</strong><br>
-        Enseignement Supérieur &amp; Formation Professionnelle
+    <div class="brand-bar">
+      <div class="brand-id">
+        ${EXAM_BRAND_LOGO}
+        <div class="brand-id-text">
+          <strong>Compta Guide</strong>
+          <span>Plateforme Académique SYSCOHADA · compta-guide.vercel.app</span>
+        </div>
       </div>
       <div class="header-top-right">
-        <strong>Session d'Examen Blanc</strong><br>
-        Niveau : ${esc(C.short)} · Date : ${dateStr}
+        <strong>République du Bénin · Enseignement Supérieur</strong><br>
+        Session d'Examen Blanc · Niveau : ${esc(C.short)} · Date : ${dateStr}
       </div>
     </div>
     <div class="header-center">
@@ -4852,7 +4918,11 @@
     ${C.examCase.statement}
   </div>
 
-  <div class="exam-footer">Fin de l'épreuve — Relisez vos calculs et vos imputations comptables</div>
+  <div class="exam-footer">
+    <strong>Compta Guide · SYSCOHADA révisé</strong>
+    <span>Fin de l'épreuve — Relisez vos calculs et vos imputations comptables</span>
+    <span>compta-guide.vercel.app</span>
+  </div>
 </body>
 </html>`;
 
@@ -5226,20 +5296,23 @@
 </head>
 <body>
   <div class="no-print actions-bar">
-    <span><strong>Corrigé Officiel &amp; Barème</strong> — Format Académique A4 (Noir &amp; Blanc)</span>
+    <span><strong>Compta Guide · Corrigé Officiel &amp; Barème</strong> — Format Officiel A4</span>
     <button class="btn-print" onclick="window.print()">Imprimer / Enregistrer en PDF</button>
     <button class="btn-close" onclick="window.close()">Fermer</button>
   </div>
 
   <div class="official-header">
-    <div class="header-top">
-      <div>
-        <strong>République du Bénin</strong><br>
-        Enseignement Supérieur &amp; Formation Professionnelle
+    <div class="brand-bar">
+      <div class="brand-id">
+        ${EXAM_BRAND_LOGO}
+        <div class="brand-id-text">
+          <strong>Compta Guide</strong>
+          <span>Plateforme Académique SYSCOHADA · compta-guide.vercel.app</span>
+        </div>
       </div>
       <div class="header-top-right">
-        <strong>Document de Correction</strong><br>
-        Niveau : ${esc(C.short)} · Date : ${dateStr}
+        <strong>Document Officiel de Correction</strong><br>
+        République du Bénin · Niveau : ${esc(C.short)} · Date : ${dateStr}
       </div>
     </div>
     <div class="header-center">
@@ -5352,7 +5425,11 @@
     ${C.examCase.solution}
   </div>
 
-  <div class="exam-footer">Fin du corrigé officiel — Barème total : ${totalPts} points</div>
+  <div class="exam-footer">
+    <strong>Compta Guide · Corrigé Officiel</strong>
+    <span>Fin du corrigé — Barème total : ${totalPts} points</span>
+    <span>compta-guide.vercel.app</span>
+  </div>
 </body>
 </html>`;
 
