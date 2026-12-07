@@ -1970,11 +1970,11 @@ body.zen-mode .mobile-tabbar {
   position: relative;
   overflow: hidden;
   background:
-    radial-gradient(circle at 88% 14%, rgba(245, 158, 11, 0.24), transparent 42%),
-    radial-gradient(circle at 12% 86%, rgba(16, 185, 129, 0.22), transparent 46%),
-    linear-gradient(155deg, #041511 0%, #062b22 52%, #083d30 100%);
+    radial-gradient(circle at 88% 14%, rgba(245, 158, 11, 0.22), transparent 44%),
+    linear-gradient(115deg, rgba(4, 21, 17, 0.90) 0%, rgba(5, 36, 28, 0.78) 52%, rgba(6, 56, 44, 0.66) 100%),
+    url("../assets/images/hero-finance-africa.jpg") center / cover no-repeat;
   color: #f3f7f5;
-  border-bottom: 1px solid rgba(252, 211, 77, 0.2);
+  border-bottom: 1px solid rgba(252, 211, 77, 0.24);
 }
 .hero-stage-grid-bg {
   position: absolute;
@@ -2560,8 +2560,8 @@ a.bento-card:hover {
   border-radius: 20px;
   background:
     radial-gradient(circle at 92% 14%, rgba(251, 191, 36, 0.22), transparent 44%),
-    radial-gradient(circle at 8% 88%, rgba(16, 185, 129, 0.2), transparent 46%),
-    linear-gradient(145deg, #051814 0%, #063529 58%, #084737 100%);
+    linear-gradient(125deg, rgba(4, 21, 17, 0.92) 0%, rgba(6, 48, 37, 0.84) 60%, rgba(8, 66, 51, 0.76) 100%),
+    url("../assets/images/hero-finance-africa.jpg") center / cover no-repeat;
   border: 1px solid rgba(252, 211, 77, 0.22);
   box-shadow: 0 18px 36px -14px rgba(4, 21, 17, 0.42);
   color: #f3f7f5;

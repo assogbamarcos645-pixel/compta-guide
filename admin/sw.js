@@ -5,7 +5,7 @@
    de médias privés ni de données administratives sensibles.
    ============================================================ */
 
-const CACHE_NAME = 'compta-admin-shell-v19';
+const CACHE_NAME = 'compta-admin-shell-v20';
 const SHELL_ASSETS = [
   './',
   './index.html',
@@ -14,7 +14,8 @@ const SHELL_ASSETS = [
   './admin.js',
   '../assets/icons/logo.svg',
   '../assets/icons/icon-192.png',
-  '../assets/icons/icon-512.png'
+  '../assets/icons/icon-512.png',
+  '../assets/images/hero-finance-africa.jpg'
 ];
 
 self.addEventListener('install', (event) => {
