@@ -645,10 +645,10 @@ class PaymentController extends Controller
             ], 401);
         }
 
-        // Ping de vérification webhook (ex. SasPay webhook.test)
+        // Ping de vérification ou événement signé non-transaction (ex. SasPay webhook.test / ping)
         $eventName = strtolower((string) ($request->header('X-Webhook-Event') ?: $request->input('event', '')));
-        if ($eventName === 'webhook.test') {
-            return response()->json(['data' => ['status' => 'ok', 'event' => 'webhook.test']]);
+        if ($eventName === 'webhook.test' || $eventName === 'ping' || $eventName === 'webhook.verify') {
+            return response()->json(['data' => ['status' => 'ok', 'event' => $eventName]]);
         }
 
         // Normalisation du payload officiel FedaPay (entity.*), SasPay (data.*) ou format direct
@@ -671,6 +671,17 @@ class PaymentController extends Controller
             'refunded' => Payment::STATUS_REFUNDED,
             default => $rawStatus,
         };
+
+        // Si le payload signé ne concerne pas une transaction finale (ex. ping de validation SasPay), acquitter 200 OK
+        if (! $txRef || ! in_array($normalizedStatus, [
+            Payment::STATUS_APPROVED,
+            Payment::STATUS_FAILED,
+            Payment::STATUS_REFUNDED,
+        ], true)) {
+            return response()->json([
+                'data' => ['status' => 'acknowledged', 'event' => $eventName !== '' ? $eventName : 'ping'],
+            ]);
+        }
 
         $data = validator([
             'transaction_ref' => $txRef,
