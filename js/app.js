@@ -501,18 +501,19 @@
     const best = state.best ? state.best.pct + " %" : "—";
 
     app.innerHTML = `
-      <section class="hero-stage">
+      <section class="hero-stage hero-stage-kinetic">
         <div class="hero-stage-grid-bg" aria-hidden="true"></div>
+        <div class="hero-aurora" aria-hidden="true"></div>
         <div class="wrap hero-stage-inner">
           <div class="hero-copy fade-in">
             <div class="hero-kicker">
               <span class="hero-kicker-dot"></span>
-              <span>${esc(C.short)} · Référentiel SYSCOHADA révisé</span>
+              <span>${esc(C.short)} · Studio SYSCOHADA révisé</span>
             </div>
-            <h1>Maîtrisez la <em>${esc(C.title)}</em> avec la rigueur d'un cabinet.</h1>
-            <p class="hero-stage-lead">${esc(C.subtitle)} — cours structurés, annales corrigées UAC / ENEAM / FASEG / BTS, simulateurs comptables et quiz officiels.</p>
+            <h1>La comptabilité <em>${esc(C.title)}</em> devient <span class="gold-shimmer">visuelle &amp; interactive</span>.</h1>
+            <p class="hero-stage-lead">${esc(C.subtitle)} — cours d'élite, annales corrigées UAC / ENEAM / FASEG / BTS, simulateurs en direct et quiz officiels.</p>
             <div class="hero-cta">
-              <a class="btn btn-hero-gold" href="#/cours/${next.id}">${read ? "Reprendre le cours" : "Commencer le cours"} ${icon("arrowR", "ic-sm")}</a>
+              <a class="btn btn-hero-gold btn-sheen" href="#/cours/${next.id}">${read ? "Reprendre le cours" : "Démarrer gratuitement"} ${icon("arrowR", "ic-sm")}</a>
               <a class="btn btn-hero-glass" href="#/fiches">Annales &amp; Fiches</a>
               <a class="btn btn-hero-glass" href="#/quiz">Quiz officiel</a>
             </div>
@@ -524,55 +525,68 @@
             </div>
           </div>
 
-          <div class="hero-ledger fade-in" style="animation-delay:.12s" aria-hidden="true">
-            <div class="ledger-chip ledger-chip-top">
-              <span class="ledger-chip-dot"></span>
-              <span>Partie double · Débit = Crédit</span>
+          <div class="hero-ledger fade-in" style="animation-delay:.12s">
+            <div class="ledger-tabs" role="tablist" aria-label="Exemples d'écritures en direct">
+              <button class="ledger-tab active" type="button" data-ledger-case="vente">Vente + TVA 18 %</button>
+              <button class="ledger-tab" type="button" data-ledger-case="amort">Amortissement</button>
+              <button class="ledger-tab" type="button" data-ledger-case="paie">Paie Bénin</button>
             </div>
-            <div class="ledger-card">
+            <div class="ledger-card ledger-card-glow" id="heroLedgerCard">
               <div class="ledger-card-head">
                 <div>
-                  <span class="ledger-code">521</span>
-                  <b>Banques locales</b>
+                  <span class="ledger-code" id="hlCode">411 / 701</span>
+                  <b id="hlTitle">Facture de vente TTC</b>
                 </div>
-                <span class="ledger-badge">SYSCOHADA</span>
+                <span class="ledger-badge">ÉQUILIBRÉ 100 %</span>
               </div>
               <div class="ledger-cols">
                 <div class="ledger-col">
                   <div class="ledger-col-h d">Débit (Emplois)</div>
-                  <div class="ledger-row"><span>Apport capital</span><span>2 000 000</span></div>
-                  <div class="ledger-row"><span>Encaissement client</span><span>450 000</span></div>
+                  <div id="hlDebit"></div>
                 </div>
                 <div class="ledger-col">
                   <div class="ledger-col-h c">Crédit (Ressources)</div>
-                  <div class="ledger-row"><span>Achat marchandises</span><span>350 000</span></div>
-                  <div class="ledger-row"><span>Salaires nets</span><span>200 000</span></div>
+                  <div id="hlCredit"></div>
                 </div>
               </div>
               <div class="ledger-foot">
-                <span>Solde débiteur certifié</span>
-                <strong>1 900 000 F CFA</strong>
+                <span id="hlFootLabel">Total Débit = Total Crédit</span>
+                <strong id="hlTotal">1 180 000 F CFA</strong>
               </div>
             </div>
             <div class="ledger-chip ledger-chip-bot">
-              <code>4441</code> État, TVA due (18 %) · <code>131</code> Résultat net
+              <span class="ledger-chip-dot"></span>
+              <span>Cliquez sur un onglet ci-dessus pour voir l'écriture SYSCOHADA en direct</span>
             </div>
           </div>
         </div>
-        <div class="hero-trust">
-          <div class="wrap hero-trust-inner">
-            <span>Adapté aux examens :</span>
-            <strong>UAC · FASEG</strong>
-            <strong>ENEAM</strong>
-            <strong>BTS Comptabilité</strong>
-            <strong>Licence Pro &amp; Master</strong>
-            <strong>Espace UEMOA / OHADA</strong>
+
+        <div class="finance-ticker" aria-hidden="true">
+          <div class="finance-ticker-track">
+            <span><code>521</code> BANQUES LOCALES</span>
+            <span><code>411</code> CLIENTS</span>
+            <span><code>4431</code> TVA FACTURÉE 18 %</span>
+            <span><code>FRNG − BFR = TN</code> ÉQUILIBRE FINANCIER</span>
+            <span><code>681 / 284</code> AMORTISSEMENTS</span>
+            <span><code>EBE = VA − 66</code> PERFORMANCE</span>
+            <span><code>131</code> RÉSULTAT NET</span>
+            <span><code>UAC · FASEG · ENEAM · BTS</code> ANNALES CORRIGÉES</span>
+            <span><code>521</code> BANQUES LOCALES</span>
+            <span><code>411</code> CLIENTS</span>
+            <span><code>4431</code> TVA FACTURÉE 18 %</span>
+            <span><code>FRNG − BFR = TN</code> ÉQUILIBRE FINANCIER</span>
+            <span><code>681 / 284</code> AMORTISSEMENTS</span>
+            <span><code>EBE = VA − 66</code> PERFORMANCE</span>
+            <span><code>131</code> RÉSULTAT NET</span>
+            <span><code>UAC · FASEG · ENEAM · BTS</code> ANNALES CORRIGÉES</span>
           </div>
         </div>
       </section>
 
       <section class="section" style="padding-top:32px">
         <div class="wrap">
+          <div class="challenge-banner fade-in" id="homeChallengeBox"></div>
+
           <div class="bento-grid fade-in">
             <div class="bento-card bento-progress">
               <div class="bento-progress-top">
@@ -673,6 +687,90 @@
     $$("[data-pick-level]", app).forEach((btn) => {
       btn.addEventListener("click", () => switchLevel(btn.dataset.pickLevel));
     });
+
+    // Simulateur d'écriture SYSCOHADA interactif dans le Hero
+    const LEDGER_CASES = {
+      vente: {
+        code: "411 / 701",
+        title: "Vente de marchandises (TVA 18 %)",
+        debit: [["411 Clients", "1 180 000"]],
+        credit: [["701 Ventes HT", "1 000 000"], ["4431 TVA 18 %", "180 000"]],
+        total: "1 180 000 F CFA"
+      },
+      amort: {
+        code: "681 / 284",
+        title: "Dotation aux amortissements (Inventaire)",
+        debit: [["681 Dot. amort.", "1 500 000"]],
+        credit: [["2845 Amort. mat.", "1 500 000"]],
+        total: "1 500 000 F CFA"
+      },
+      paie: {
+        code: "661 / 422",
+        title: "Comptabilisation Paie Bénin (CNSS & ITS)",
+        debit: [["661 Salaires bruts", "500 000"]],
+        credit: [["422 Net à payer", "432 000"], ["431 / 447 CNSS+ITS", "68 000"]],
+        total: "500 000 F CFA"
+      }
+    };
+    const renderHeroLedger = (key) => {
+      const c = LEDGER_CASES[key] || LEDGER_CASES.vente;
+      const codeEl = $("#hlCode", app), titleEl = $("#hlTitle", app), dEl = $("#hlDebit", app), cEl = $("#hlCredit", app), tEl = $("#hlTotal", app);
+      if (!dEl) return;
+      codeEl.textContent = c.code;
+      titleEl.textContent = c.title;
+      dEl.innerHTML = c.debit.map(([l, v]) => `<div class="ledger-row"><span>${esc(l)}</span><span>${esc(v)}</span></div>`).join("");
+      cEl.innerHTML = c.credit.map(([l, v]) => `<div class="ledger-row"><span>${esc(l)}</span><span>${esc(v)}</span></div>`).join("");
+      tEl.textContent = c.total;
+    };
+    renderHeroLedger("vente");
+    $$("[data-ledger-case]", app).forEach((tab) => {
+      tab.addEventListener("click", () => {
+        $$("[data-ledger-case]", app).forEach((b) => b.classList.remove("active"));
+        tab.classList.add("active");
+        renderHeroLedger(tab.dataset.ledgerCase);
+      });
+    });
+
+    // Mini Défi Express SYSCOHADA sur l'accueil
+    const chalBox = $("#homeChallengeBox", app);
+    if (chalBox && C.questions && C.questions.length) {
+      let qIdx = Math.floor(Math.random() * C.questions.length);
+      const renderChallenge = () => {
+        const q = C.questions[qIdx % C.questions.length];
+        chalBox.innerHTML = `
+          <div class="challenge-head">
+            <div>
+              <span class="bento-tag bento-tag-gold">Défi express · 10 secondes</span>
+              <h3>${esc(q.q)}</h3>
+            </div>
+            <button class="btn btn-hero-glass btn-sm" id="btnNextChallenge" type="button">Autre question</button>
+          </div>
+          <div class="challenge-opts">
+            ${(q.o || []).map((opt, idx) => `<button class="challenge-opt" type="button" data-copt="${idx}">${esc(opt)}</button>`).join("")}
+          </div>
+          <div class="challenge-fb" id="chalFb" hidden></div>`;
+
+        $("#btnNextChallenge", chalBox).addEventListener("click", () => {
+          qIdx = (qIdx + 1) % C.questions.length;
+          renderChallenge();
+        });
+        $$("[data-copt]", chalBox).forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const pick = Number(btn.dataset.copt);
+            const ok = pick === Number(q.a);
+            $$("[data-copt]", chalBox).forEach((b, i) => {
+              b.disabled = true;
+              if (i === Number(q.a)) b.classList.add("is-ok");
+              else if (i === pick && !ok) b.classList.add("is-bad");
+            });
+            const fb = $("#chalFb", chalBox);
+            fb.hidden = false;
+            fb.innerHTML = `<strong>${ok ? "Exact !" : "Pas tout à fait."}</strong> ${esc(q.e || "")}`;
+          });
+        });
+      };
+      renderChallenge();
+    }
   }
 
   /* Schémas pédagogiques SVG intégrés en code */
