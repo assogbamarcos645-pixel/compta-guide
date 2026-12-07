@@ -1990,15 +1990,17 @@ body.zen-mode .mobile-tabbar {
   position: relative;
   display: grid;
   grid-template-columns: 1fr;
-  gap: 36px;
-  padding: 52px 0 44px;
+  gap: 32px;
+  padding-top: 44px;
+  padding-bottom: 40px;
   align-items: center;
 }
 @media (min-width: 960px) {
   .hero-stage-inner {
     grid-template-columns: 1.12fr 0.88fr;
     gap: 48px;
-    padding: 70px 0 58px;
+    padding-top: 66px;
+    padding-bottom: 56px;
   }
 }
 .hero-kicker {
@@ -2541,4 +2543,155 @@ a.bento-card:hover {
   border-left: 3px solid #fcd34d;
   font-size: 13.5px;
   color: #fef3c7;
+}
+
+
+/* ============================================================
+   DESIGN UNIFIÉ « ATELIER FINANCIER » — TOUTES LES FONCTIONNALITÉS
+   (Cours, Exercices, Outils, Quiz, Fiches/Annales, Glossaire, Progression)
+   ============================================================ */
+
+/* 1. En-têtes de pages unifiés (Bannière Émeraude & Or sur toutes les sections) */
+.page-head {
+  position: relative;
+  overflow: hidden;
+  margin: 26px 0 26px;
+  padding: 28px 26px !important;
+  border-radius: 20px;
+  background:
+    radial-gradient(circle at 92% 14%, rgba(251, 191, 36, 0.22), transparent 44%),
+    radial-gradient(circle at 8% 88%, rgba(16, 185, 129, 0.2), transparent 46%),
+    linear-gradient(145deg, #051814 0%, #063529 58%, #084737 100%);
+  border: 1px solid rgba(252, 211, 77, 0.22);
+  box-shadow: 0 18px 36px -14px rgba(4, 21, 17, 0.42);
+  color: #f3f7f5;
+}
+.page-head::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(rgba(255, 255, 255, 0.035) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.035) 1px, transparent 1px);
+  background-size: 36px 36px;
+  pointer-events: none;
+}
+.page-head > * { position: relative; z-index: 1; }
+.page-head .eyebrow { color: #fcd34d !important; }
+.page-head h1 {
+  color: #ffffff !important;
+  font-size: clamp(24px, 3.4vw, 36px) !important;
+  margin: 6px 0 8px !important;
+  line-height: 1.15;
+}
+.page-head p {
+  color: rgba(226, 239, 234, 0.86) !important;
+  font-size: 15px !important;
+  margin: 0;
+}
+.page-head p strong { color: #ffffff; }
+.page-head .btn-primary {
+  background: linear-gradient(135deg, #fbbf24 0%, #d97706 100%) !important;
+  color: #061814 !important;
+  border-color: transparent !important;
+  box-shadow: 0 8px 20px -6px rgba(245, 158, 11, 0.48);
+}
+.page-head .btn-outline {
+  background: rgba(255, 255, 255, 0.09) !important;
+  border-color: rgba(255, 255, 255, 0.24) !important;
+  color: #ffffff !important;
+  backdrop-filter: blur(8px);
+}
+.page-head .btn-outline:hover {
+  background: rgba(255, 255, 255, 0.18) !important;
+  border-color: #fcd34d !important;
+  color: #fcd34d !important;
+}
+
+/* 2. Page Cours : Sommaire éditorial, En-tête d'article & Tableaux SYSCOHADA */
+.toc {
+  padding: 18px 16px;
+  border-radius: 16px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow-sm);
+}
+.article-head {
+  padding: 22px 24px !important;
+  margin-bottom: 26px !important;
+  border-radius: 18px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--brand);
+  box-shadow: var(--shadow-sm);
+}
+.prose table {
+  border-radius: 12px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow-sm);
+}
+.prose thead th, .journal-table thead th {
+  background: #064e3b !important;
+  color: #ffffff !important;
+  font-weight: 600;
+  letter-spacing: .02em;
+}
+[data-theme="dark"] .prose thead th, [data-theme="dark"] .journal-table thead th {
+  background: #0d332a !important;
+  color: #fcd34d !important;
+}
+
+/* 3. Cartes, Panneaux, KPIs, Quiz, Fiches & Glossaire */
+.panel {
+  border-radius: 16px;
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow-sm);
+  transition: border-color .18s ease, box-shadow .18s ease;
+}
+.stat-card {
+  position: relative;
+  overflow: hidden;
+  border-top: 3px solid var(--brand) !important;
+  transition: transform .18s ease, box-shadow .18s ease;
+}
+.stat-card:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--shadow);
+}
+.tabs {
+  padding: 6px;
+  border-radius: 14px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow-sm);
+}
+.chip {
+  font-weight: 600;
+  transition: transform .14s ease, border-color .15s ease, background-color .15s ease;
+}
+.chip:hover {
+  border-color: var(--brand);
+  transform: translateY(-1px);
+}
+.glossary-card, .fiche-card, .ex-card {
+  border-radius: 16px;
+  transition: transform .18s ease, border-color .18s ease, box-shadow .18s ease;
+}
+.glossary-card:hover, .fiche-card:hover, .ex-card:hover {
+  border-color: var(--brand);
+  box-shadow: var(--shadow);
+}
+
+/* 4. Alignement & Sécurité Mobile (Zéro débordement sur petits écrans) */
+@media (max-width: 640px) {
+  .wrap { padding: 0 16px; }
+  .page-head { padding: 20px 18px !important; margin: 18px 0 20px; border-radius: 16px; }
+  .article-head { padding: 16px !important; }
+  .challenge-banner { padding: 18px 16px; }
+  .bento-card { padding: 18px 16px; }
+}
+@media (max-width: 400px) {
+  .ledger-cols { grid-template-columns: 1fr; }
+  .ledger-col:first-child { border-right: none; border-bottom: 1px solid rgba(255, 255, 255, 0.12); }
 }
