@@ -7099,30 +7099,9 @@
   }
   syncStudentAccountBar();
 
-  // Synchronisation du dock mobile & bouton Retour en haut
-  function syncMobileDock() {
-    const raw = (location.hash.replace(/^#\/?/, "").split("/")[0]) || "home";
-    $$("#mobileDock a").forEach((a) => {
-      const isCur = a.dataset.route === raw;
-      a.classList.toggle("active", isCur);
-      if (isCur) a.setAttribute("aria-current", "page");
-      else a.removeAttribute("aria-current");
-    });
-  }
-  const btnScrollTop = $("#btnScrollTop");
-  if (btnScrollTop) {
-    window.addEventListener("scroll", () => {
-      btnScrollTop.classList.toggle("visible", window.scrollY > 360);
-    }, { passive: true });
-    btnScrollTop.addEventListener("click", () => {
-      window.scrollTo({ top: 0, behavior: "smooth" });
-    });
-  }
-
-  addEventListener("hashchange", () => { render(); syncMobileDock(); });
+  addEventListener("hashchange", render);
   initParticles();
   render();
-  syncMobileDock();
   if (window.PUBLIC_API && typeof window.PUBLIC_API.isEnabled === "function" && window.PUBLIC_API.isEnabled()) {
     syncDynamicContent(currentLevelId);
   }
