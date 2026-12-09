@@ -3,40 +3,102 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>Comptabilité SYSCOHADA — Cours, outils et quiz (1re, 2e & 3e année)</title>
-  <meta name="description" content="Plateforme complète de comptabilité générale et des sociétés (SYSCOHADA / OHADA) : cours de 1re, 2e et 3e année, exercices interactifs, simulateurs et quiz." />
+  <title>Compta Guide — Cours, Exercices &amp; Simulateurs SYSCOHADA (L1, L2, L3 &amp; BTS)</title>
+  <meta name="description" content="Plateforme complète de comptabilité générale et des sociétés (SYSCOHADA révisé / OHADA) : 25 chapitres L1, L2, L3, 16 simulateurs gratuits, exercices corrigés, fiches PDF et quiz." />
+  <meta name="keywords" content="SYSCOHADA révisé, comptabilité générale L1 L2 L3, comptabilité des sociétés OHADA, BTS comptabilité gestion, plan comptable SYSCOHADA, annales corrigées PDF, simulateur amortissement facture bilan, Bénin Afrique francophone" />
+  <meta name="author" content="ASSOGBA Marcos — Compta Guide" />
+  <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1" />
   <meta name="theme-color" content="#065f46" />
   <meta name="referrer" content="strict-origin-when-cross-origin" />
   <meta http-equiv="X-Content-Type-Options" content="nosniff" />
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://www.clarity.ms https://scripts.clarity.ms https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self' https://compta-guide-production.up.railway.app http://127.0.0.1:* http://localhost:* https://*.clarity.ms https://*.bing.com https://*.supabase.co; frame-src 'self'; object-src 'none';" />
 
-  <!-- Aperçu lors du partage (WhatsApp, Facebook, X, etc.) & SEO -->
+  <!-- Aperçu lors du partage (WhatsApp, Facebook, LinkedIn, X) & SEO -->
   <link rel="canonical" href="https://compta-guide.vercel.app/" />
   <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="Compta Guide" />
   <meta property="og:url" content="https://compta-guide.vercel.app/" />
-  <meta property="og:title" content="Compta Guide — Cours, Exercices & Outils SYSCOHADA (L1, L2, L3)" />
-  <meta property="og:description" content="25 chapitres, 16 outils interactifs, exercices corrigés, fiches PDF et quiz pour maîtriser la comptabilité SYSCOHADA révisé (OHADA)." />
+  <meta property="og:title" content="Compta Guide — Cours, Exercices &amp; Outils SYSCOHADA (L1, L2, L3)" />
+  <meta property="og:description" content="25 chapitres illustrés, 16 simulateurs comptables gratuits, exercices corrigés, fiches d'annales PDF et quiz conformes au SYSCOHADA révisé (OHADA)." />
+  <meta property="og:image" content="https://compta-guide.vercel.app/assets/images/og-compta-guide.jpg" />
+  <meta property="og:image:secure_url" content="https://compta-guide.vercel.app/assets/images/og-compta-guide.jpg" />
+  <meta property="og:image:type" content="image/jpeg" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:image:alt" content="Compta Guide — Plateforme de comptabilité SYSCOHADA révisé (L1, L2, L3 &amp; BTS)" />
   <meta property="og:locale" content="fr_FR" />
   <meta name="twitter:card" content="summary_large_image" />
-  <meta name="twitter:title" content="Compta Guide — Comptabilité SYSCOHADA (1re, 2e & 3e année)" />
-  <meta name="twitter:description" content="Cours complets, simulateurs comptables, annales et quiz conformes au SYSCOHADA révisé." />
+  <meta name="twitter:title" content="Compta Guide — Comptabilité SYSCOHADA (1re, 2e &amp; 3e année)" />
+  <meta name="twitter:description" content="Cours complets, 16 simulateurs comptables, annales PDF et quiz conformes au SYSCOHADA révisé." />
+  <meta name="twitter:image" content="https://compta-guide.vercel.app/assets/images/og-compta-guide.jpg" />
+  <meta name="twitter:image:alt" content="Compta Guide — Plateforme de comptabilité SYSCOHADA révisé" />
   <script type="application/ld+json">
     {
       "@context": "https://schema.org",
-      "@type": "Course",
-      "name": "Comptabilité Générale et des Sociétés — SYSCOHADA révisé",
-      "description": "Formation interactive complète de 1re, 2e et 3e année conforme au référentiel SYSCOHADA révisé (OHADA) : 25 chapitres, 16 simulateurs, exercices guidés et quiz.",
-      "inLanguage": "fr",
-      "educationalLevel": "Licence 1, Licence 2, Licence 3, BTS Comptabilité",
-      "provider": {
-        "@type": "EducationalOrganization",
-        "name": "Compta Guide",
-        "url": "https://compta-guide.vercel.app/"
-      }
+      "@graph": [
+        {
+          "@type": "EducationalOrganization",
+          "@id": "https://compta-guide.vercel.app/#organization",
+          "name": "Compta Guide",
+          "url": "https://compta-guide.vercel.app/",
+          "logo": "https://compta-guide.vercel.app/assets/icons/icon-512.png",
+          "description": "Plateforme éducative francophone dédiée à l'apprentissage de la comptabilité générale, approfondie et des sociétés selon le référentiel SYSCOHADA révisé.",
+          "areaServed": "OHADA"
+        },
+        {
+          "@type": "WebSite",
+          "@id": "https://compta-guide.vercel.app/#website",
+          "name": "Compta Guide — Comptabilité SYSCOHADA",
+          "url": "https://compta-guide.vercel.app/",
+          "inLanguage": "fr",
+          "publisher": { "@id": "https://compta-guide.vercel.app/#organization" }
+        },
+        {
+          "@type": "Course",
+          "@id": "https://compta-guide.vercel.app/#course",
+          "name": "Comptabilité Générale et des Sociétés — SYSCOHADA révisé (L1, L2, L3)",
+          "description": "Formation interactive complète de 1re, 2e et 3e année conforme au référentiel SYSCOHADA révisé (OHADA) : 25 chapitres, 16 simulateurs, exercices guidés, fiches PDF et quiz.",
+          "inLanguage": "fr",
+          "educationalLevel": "Licence 1, Licence 2, Licence 3, BTS Comptabilité-Gestion",
+          "provider": { "@id": "https://compta-guide.vercel.app/#organization" },
+          "hasCourseInstance": [
+            { "@type": "CourseInstance", "name": "Comptabilité Générale I (L1)", "courseMode": "online" },
+            { "@type": "CourseInstance", "name": "Comptabilité Générale II — Travaux d'inventaire (L2)", "courseMode": "online" },
+            { "@type": "CourseInstance", "name": "Comptabilité des Sociétés OHADA (L3)", "courseMode": "online" }
+          ]
+        },
+        {
+          "@type": "FAQPage",
+          "mainEntity": [
+            {
+              "@type": "Question",
+              "name": "Les cours de Compta Guide sont-ils conformes au SYSCOHADA révisé ?",
+              "acceptedAnswer": {
+                "@type": "Answer",
+                "text": "Oui, l'ensemble des 25 chapitres (L1, L2, L3), exercices corrigés, fiches d'annales et simulateurs respectent strictement le référentiel SYSCOHADA révisé applicable dans les 17 États membres de l'OHADA."
+              }
+            },
+            {
+              "@type": "Question",
+              "name": "Quels simulateurs comptables sont disponibles gratuitement ?",
+              "acceptedAnswer": {
+                "@type": "Answer",
+                "text": "La plateforme propose 16 outils gratuits dont le calculateur de facture (RRR, escompte, TVA, port), le simulateur d'amortissements linéaire et dégressif, le bilan interactif, le livre-journal, la balance et la recherche dans le plan comptable SYSCOHADA."
+              }
+            },
+            {
+              "@type": "Question",
+              "name": "Comment télécharger les sujets d'examen et corrigés PDF ?",
+              "acceptedAnswer": {
+                "@type": "Answer",
+                "text": "Vous pouvez générer un sujet PDF (50 F CFA) ou un sujet avec corrigé (100 F CFA) à l'unité, ou débloquer l'accès illimité avec le Pass Examen (1 000 F CFA / 30 jours ou 3 000 F CFA / 4 mois) activé automatiquement via Mobile Money."
+              }
+            }
+          ]
+        }
+      ]
     }
   </script>
-
-  <link rel="icon" type="image/svg+xml" href="assets/icons/logo.svg" />
 
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -198,14 +260,14 @@
         <p>Plateforme d'apprentissage de la Comptabilité Générale I, des Travaux d'inventaire (II) et de la Comptabilité des sociétés — conforme au référentiel SYSCOHADA révisé (TVA Bénin 18 %).</p>
       </div>
       <div class="footer-links-col">
-        <strong>Navigation rapide</strong>
+        <strong>Navigation &amp; Guides SYSCOHADA</strong>
         <div class="footer-links-grid">
-          <a href="#/cours">Cours complets</a>
-          <a href="#/exercices">Exercices corrigés</a>
-          <a href="#/fiches">Fiches &amp; Annales</a>
-          <a href="#/outils">15 Simulateurs</a>
+          <a href="cours-syscohada-l1.html">Programme L1</a>
+          <a href="cours-syscohada-l2.html">Programme L2</a>
+          <a href="cours-syscohada-l3.html">Programme L3</a>
+          <a href="annales-fiches-syscohada.html">Fiches &amp; Annales</a>
+          <a href="outils-simulateurs-syscohada.html">16 Simulateurs</a>
           <a href="#/quiz">Quiz officiel</a>
-          <a href="#/dashboard">Mon espace</a>
         </div>
       </div>
       <div class="footer-meta">
