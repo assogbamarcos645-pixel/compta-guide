@@ -3894,159 +3894,29 @@ body::before {
 }
 
 /* ============================================================
-   LIQUID GLASS — VERRE LIQUIDE RÉFRACTIF ÉMERAUDE & OR
+   FINITION ÉDITORIALE NETTE & SOIGNÉE (CLAIR / SOMBRE)
    ============================================================ */
-:root {
-  --lg-surface: rgba(255, 255, 255, 0.46);
-  --lg-surface-strong: rgba(255, 255, 255, 0.62);
-  --lg-border: rgba(255, 255, 255, 0.85);
-  --lg-rim-top: rgba(255, 255, 255, 0.98);
-  --lg-rim-left: rgba(255, 255, 255, 0.65);
-  --lg-rim-bot: rgba(6, 95, 70, 0.16);
-  --lg-glaze: linear-gradient(135deg, rgba(255, 255, 255, 0.58) 0%, rgba(255, 255, 255, 0.14) 38%, rgba(255, 255, 255, 0.02) 64%, rgba(251, 191, 36, 0.12) 100%);
-  --lg-shadow: 0 20px 44px -18px rgba(4, 38, 28, 0.24), 0 4px 12px -4px rgba(4, 38, 28, 0.08);
+.bento-card:not(.bento-studio),
+.level-card,
+.story-step,
+.chapter-card,
+.feature,
+.panel,
+.glossary-card,
+.fiche-card,
+.ex-card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  box-shadow: 0 6px 20px -14px rgba(4, 34, 26, 0.14);
+  transition: border-color .18s ease, box-shadow .2s ease, transform .18s ease;
 }
-[data-theme="dark"] {
-  --lg-surface: rgba(8, 32, 25, 0.44);
-  --lg-surface-strong: rgba(7, 26, 21, 0.62);
-  --lg-border: rgba(252, 211, 77, 0.28);
-  --lg-rim-top: rgba(255, 255, 255, 0.34);
-  --lg-rim-left: rgba(255, 255, 255, 0.16);
-  --lg-rim-bot: rgba(0, 0, 0, 0.48);
-  --lg-glaze: linear-gradient(135deg, rgba(255, 255, 255, 0.16) 0%, rgba(255, 255, 255, 0.04) 40%, rgba(255, 255, 255, 0.01) 68%, rgba(251, 191, 36, 0.11) 100%);
-  --lg-shadow: 0 24px 52px -18px rgba(0, 0, 0, 0.68);
-}
-
-/* Halo lumineux ambiant derrière le verre (révèle la réfraction Liquid Glass) */
-:root:not([data-theme="contrast"]) body::after {
-  content: "";
-  position: fixed;
-  inset: 0;
-  z-index: -1;
-  pointer-events: none;
-  background:
-    radial-gradient(620px circle at 12% 18%, rgba(16, 185, 129, 0.17), transparent 62%),
-    radial-gradient(560px circle at 88% 28%, rgba(245, 158, 11, 0.16), transparent 60%),
-    radial-gradient(640px circle at 50% 82%, rgba(6, 95, 70, 0.14), transparent 64%);
-}
-[data-theme="dark"] body::after {
-  background:
-    radial-gradient(620px circle at 12% 18%, rgba(16, 185, 129, 0.22), transparent 62%),
-    radial-gradient(560px circle at 88% 28%, rgba(245, 158, 11, 0.18), transparent 60%),
-    radial-gradient(640px circle at 50% 82%, rgba(5, 150, 105, 0.18), transparent 64%);
-}
-
-/* 1. Barre supérieure cristalline Liquid Glass */
-:root:not([data-theme="contrast"]) .topbar {
-  background: var(--lg-glaze), var(--lg-surface-strong);
-  backdrop-filter: blur(26px) saturate(210%);
-  -webkit-backdrop-filter: blur(26px) saturate(210%);
-  border-bottom: 1px solid var(--lg-border);
-  box-shadow:
-    inset 0 1px 0 var(--lg-rim-top),
-    inset 0 -1px 0 var(--lg-rim-bot),
-    0 12px 32px -16px rgba(4, 34, 26, 0.22);
-}
-:root:not([data-theme="contrast"]) .nav a.active {
-  background: linear-gradient(135deg, rgba(6, 95, 70, 0.20), rgba(217, 119, 6, 0.14));
-  border: 1px solid rgba(255, 255, 255, 0.55);
-  box-shadow: inset 0 1.5px 0 var(--lg-rim-top), 0 4px 12px -4px rgba(6, 95, 70, 0.26);
-}
-
-/* 2. Toutes les cartes et panneaux en Liquid Glass spéculaire */
-:root:not([data-theme="contrast"]) .bento-card:not(.bento-studio),
-:root:not([data-theme="contrast"]) .level-card,
-:root:not([data-theme="contrast"]) .story-step,
-:root:not([data-theme="contrast"]) .chapter-card,
-:root:not([data-theme="contrast"]) .feature,
-:root:not([data-theme="contrast"]) .panel,
-:root:not([data-theme="contrast"]) .glossary-card,
-:root:not([data-theme="contrast"]) .fiche-card,
-:root:not([data-theme="contrast"]) .ex-card,
-:root:not([data-theme="contrast"]) .toc,
-:root:not([data-theme="contrast"]) .article-head,
-:root:not([data-theme="contrast"]) .tabs,
-:root:not([data-theme="contrast"]) .modal-panel,
-:root:not([data-theme="contrast"]) .search-trigger {
-  background: var(--lg-glaze), var(--lg-surface);
-  backdrop-filter: blur(22px) saturate(200%);
-  -webkit-backdrop-filter: blur(22px) saturate(200%);
-  border: 1px solid var(--lg-border);
-  box-shadow:
-    inset 0 1.5px 0 var(--lg-rim-top),
-    inset 1px 0 0 var(--lg-rim-left),
-    inset 0 -1px 0 var(--lg-rim-bot),
-    var(--lg-shadow);
-}
-:root:not([data-theme="contrast"]) .chapter-card:hover,
-:root:not([data-theme="contrast"]) .feature:hover,
-:root:not([data-theme="contrast"]) .level-card:hover,
-:root:not([data-theme="contrast"]) .bento-card:not(.bento-studio):hover,
-:root:not([data-theme="contrast"]) .fiche-card:hover {
-  background: var(--lg-glaze), var(--lg-surface-strong);
-  border-color: rgba(252, 211, 77, 0.75);
-  box-shadow:
-    inset 0 1.5px 0 var(--lg-rim-top),
-    inset 0 -1px 0 rgba(217, 119, 6, 0.22),
-    0 24px 48px -18px rgba(4, 38, 28, 0.30);
-}
-:root:not([data-theme="contrast"]) .btn-outline {
-  background: var(--lg-glaze), var(--lg-surface);
-  backdrop-filter: blur(16px) saturate(180%);
-  -webkit-backdrop-filter: blur(16px) saturate(180%);
-  border: 1px solid var(--lg-border);
-  box-shadow: inset 0 1px 0 var(--lg-rim-top), 0 6px 16px -10px rgba(4, 38, 28, 0.22);
-}
-
-/* 3. Verre liquide fumé sur les surfaces sombres (Hero Ledger, Boutons Glass, Stage Scrollytelling) */
-.hero-ledger .ledger-card,
-.story-stage,
-.btn-hero-glass,
-.ledger-tabs {
-  backdrop-filter: blur(24px) saturate(210%);
-  -webkit-backdrop-filter: blur(24px) saturate(210%);
-}
-.hero-ledger .ledger-card,
-.story-stage {
-  border: 1px solid rgba(255, 255, 255, 0.28);
-  box-shadow:
-    inset 0 1.5px 0 rgba(255, 255, 255, 0.38),
-    inset 1px 0 0 rgba(255, 255, 255, 0.16),
-    inset 0 -1px 0 rgba(0, 0, 0, 0.42),
-    0 28px 58px -20px rgba(2, 18, 14, 0.70);
-}
-.btn-hero-glass {
-  background: linear-gradient(135deg, rgba(255, 255, 255, 0.24), rgba(255, 255, 255, 0.06)) !important;
-  border: 1px solid rgba(255, 255, 255, 0.42) !important;
-  box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, 0.55), 0 10px 24px -10px rgba(0, 0, 0, 0.42);
-}
-.btn-hero-glass:hover {
-  background: linear-gradient(135deg, rgba(255, 255, 255, 0.32), rgba(255, 255, 255, 0.10)) !important;
-  border-color: rgba(252, 211, 77, 0.75) !important;
-}
-
-/* 4. Dock flottant Liquid Glass sur mobile (barre du bas) */
-@media (max-width: 760px) {
-  :root:not([data-theme="contrast"]) .mobile-tabbar {
-    left: 12px;
-    right: 12px;
-    bottom: calc(10px + env(safe-area-inset-bottom, 0px));
-    border-radius: 24px;
-    background: var(--lg-glaze), var(--lg-surface-strong) !important;
-    backdrop-filter: blur(26px) saturate(210%) !important;
-    -webkit-backdrop-filter: blur(26px) saturate(210%) !important;
-    border: 1px solid var(--lg-border) !important;
-    box-shadow:
-      inset 0 1.5px 0 var(--lg-rim-top),
-      inset 0 -1px 0 var(--lg-rim-bot),
-      0 16px 38px -10px rgba(4, 34, 26, 0.36) !important;
-  }
-  :root:not([data-theme="contrast"]) .bento-card:not(.bento-studio),
-  :root:not([data-theme="contrast"]) .level-card,
-  :root:not([data-theme="contrast"]) .story-step {
-    backdrop-filter: blur(12px) saturate(175%) !important;
-    -webkit-backdrop-filter: blur(12px) saturate(175%) !important;
-  }
+.chapter-card:hover,
+.feature:hover,
+.level-card:hover,
+.bento-card:not(.bento-studio):hover,
+.fiche-card:hover {
+  border-color: color-mix(in srgb, var(--brand) 48%, var(--line));
+  box-shadow: 0 14px 30px -16px rgba(4, 34, 26, 0.22);
 }
 
 /* Bouton de changement de langue FR / EN */
@@ -4055,8 +3925,8 @@ body::before {
   min-width: 40px;
   padding: 0 10px;
   border-radius: 10px;
-  border: 1px solid var(--lg-border, var(--line));
-  background: var(--lg-glaze), var(--lg-surface);
+  border: 1px solid var(--line);
+  background: var(--surface);
   color: var(--ink);
   font-family: var(--mono);
   font-size: 12px;
@@ -4066,9 +3936,10 @@ body::before {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  transition: border-color .16s, background-color .16s, transform .14s;
+  transition: border-color .16s, background-color .16s, color .16s;
 }
 .lang-toggle-btn:hover {
   border-color: var(--brand);
-  transform: translateY(-1px);
+  color: var(--brand);
+  background: var(--brand-soft);
 }
