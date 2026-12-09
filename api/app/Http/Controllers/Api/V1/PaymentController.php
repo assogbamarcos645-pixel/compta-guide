@@ -459,27 +459,32 @@ class PaymentController extends Controller
     private function finalizeApprovedPayment(Payment $payment, Request $request, string $action): void
     {
         DB::transaction(function () use ($payment, $request, $action): void {
-            $payment->status = Payment::STATUS_APPROVED;
-            $payment->paid_at = now();
-            $payment->save();
+            $locked = Payment::query()->whereKey($payment->id)->lockForUpdate()->first();
+            if (! $locked || $locked->status === Payment::STATUS_APPROVED) {
+                return;
+            }
 
-            if ($payment->user) {
-                $user = $payment->user;
-                if ($payment->duration_days > 0) {
+            $locked->status = Payment::STATUS_APPROVED;
+            $locked->paid_at = now();
+            $locked->save();
+
+            if ($locked->user) {
+                $user = $locked->user;
+                if ($locked->duration_days > 0) {
                     $baseDate = ($user->premium_until && $user->premium_until->isFuture())
                         ? $user->premium_until
                         : now();
                     $user->plan = 'premium';
-                    $user->premium_until = $baseDate->copy()->addDays($payment->duration_days);
+                    $user->premium_until = $baseDate->copy()->addDays($locked->duration_days);
                     $user->save();
                 }
 
                 $this->activityLogger->log(
                     $user,
                     $action,
-                    $payment,
-                    "Validation automatique {$payment->plan_code} ({$payment->amount_xof} F CFA via {$payment->provider})",
-                    ['amount_xof' => $payment->amount_xof, 'premium_until' => $user->premium_until?->toIso8601String()],
+                    $locked,
+                    "Validation automatique {$locked->plan_code} ({$locked->amount_xof} F CFA via {$locked->provider})",
+                    ['amount_xof' => $locked->amount_xof, 'premium_until' => $user->premium_until?->toIso8601String()],
                     $request,
                     'success',
                 );

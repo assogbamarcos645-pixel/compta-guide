@@ -92,6 +92,10 @@ class AdminUserController extends Controller
             if ($roleModel) {
                 $user->roles()->sync([$roleModel->id]);
             }
+            // Révoque immédiatement les tokens actifs si le rôle a changé (évite la persistance d'anciens droits)
+            if ($before['role'] !== $user->role) {
+                $user->tokens()->delete();
+            }
         }
 
         $after = [

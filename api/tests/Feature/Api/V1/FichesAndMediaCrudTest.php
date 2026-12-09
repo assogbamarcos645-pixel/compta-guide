@@ -123,7 +123,7 @@ class FichesAndMediaCrudTest extends TestCase
             'published' => true,
         ])->assertOk()->assertJsonPath('data.status', 'published');
 
-        // 8. Lecture publique + téléchargement du PDF autorisé
+        // 8. Lecture publique + respect de la visibilité privée du PDF (403 anonyme, 200 admin/premium)
         $this->flushHeaders();
         $this->app['auth']->forgetGuards();
         $this->getJson('/api/v1/fiches?level=l1&category=synthese&q=Bilan')
@@ -131,7 +131,24 @@ class FichesAndMediaCrudTest extends TestCase
             ->assertJsonCount(1, 'data')
             ->assertJsonCount(1, 'data.0.media');
 
-        $this->get("/api/v1/fiches/{$ficheSlug}/media/{$mediaId}")
+        $this->getJson("/api/v1/fiches/{$ficheSlug}/media/{$mediaId}")
+            ->assertForbidden()
+            ->assertJsonPath('error.code', 'PRIVATE_MEDIA');
+
+        $this->withToken($ctx['adminToken'])->get("/api/v1/fiches/{$ficheSlug}/media/{$mediaId}")
+            ->assertOk()
+            ->assertHeader('Content-Type', 'application/pdf');
+
+        // Upload d'un PDF public : téléchargement anonyme autorisé (200)
+        $publicPdf = UploadedFile::fake()->create('antiseche-publique.pdf', 120, 'application/pdf');
+        $publicMediaId = $this->withToken($ctx['editeurToken'])->postJson("/api/v1/admin/fiches/{$ficheId}/media", [
+            'file' => $publicPdf,
+            'visibility' => 'public',
+        ])->assertCreated()->json('data.id');
+
+        $this->flushHeaders();
+        $this->app['auth']->forgetGuards();
+        $this->get("/api/v1/fiches/{$ficheSlug}/media/{$publicMediaId}")
             ->assertOk()
             ->assertHeader('Content-Type', 'application/pdf');
 

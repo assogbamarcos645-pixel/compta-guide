@@ -76,4 +76,29 @@ class SecurityAuditTest extends TestCase
         $this->assertStringNotContainsString('formaction', $clean);
         $this->assertStringNotContainsString('vbscript', $clean);
     }
+
+    public function test_role_change_revokes_all_active_user_tokens(): void
+    {
+        $superAdmin = User::factory()->create(['role' => 'super_admin']);
+        $superToken = $superAdmin->createToken('super')->plainTextToken;
+
+        $editor = User::factory()->create(['role' => 'editeur']);
+        $editorToken = $editor->createToken('editor-device')->plainTextToken;
+
+        // Avant rétrogradation : le token éditeur fonctionne sur l'espace admin
+        $this->withToken($editorToken)->getJson('/api/v1/admin/status')->assertOk();
+
+        // Rétrogradation en utilisateur simple par le super_admin
+        $this->flushHeaders();
+        $this->app['auth']->forgetGuards();
+        $this->withToken($superToken)->patchJson("/api/v1/admin/users/{$editor->id}", [
+            'role' => 'utilisateur',
+        ])->assertOk()->assertJsonPath('data.role', 'utilisateur');
+
+        // Tous les tokens actifs de l'utilisateur rétrogradé ont été immédiatement révoqués (401)
+        $this->assertSame(0, $editor->tokens()->count());
+        $this->flushHeaders();
+        $this->app['auth']->forgetGuards();
+        $this->withToken($editorToken)->getJson('/api/v1/auth/me')->assertUnauthorized();
+    }
 }

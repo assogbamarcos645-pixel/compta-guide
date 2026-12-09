@@ -86,7 +86,7 @@ class FicheController extends Controller
         return new FicheResource($fiche);
     }
 
-    public function downloadMedia(Request $request, string $slug, Media $media): StreamedResponse
+    public function downloadMedia(Request $request, string $slug, Media $media): StreamedResponse|JsonResponse
     {
         $user = $request->user('sanctum');
         $canViewDrafts = (bool) ($user && $user->isTeacherOrAdmin() && $user->hasPermission('fiches.view'));
@@ -98,6 +98,21 @@ class FicheController extends Controller
 
         if ($media->mediable_type !== Fiche::class || $media->mediable_id !== $fiche->id) {
             abort(404);
+        }
+
+        if ($media->visibility === 'private') {
+            $isPremium = $user && $user->plan === 'premium' && $user->premium_until && $user->premium_until->isFuture();
+            $authorized = $request->hasValidSignature()
+                || ($user && $user->hasPermission('media.manage'))
+                || $isPremium;
+            if (! $authorized) {
+                return response()->json([
+                    'error' => [
+                        'code' => 'PRIVATE_MEDIA',
+                        'message' => 'Accès réservé aux abonnés Pass Examen ou administrateurs.',
+                    ],
+                ], 403);
+            }
         }
 
         return $this->storage->download($media);
