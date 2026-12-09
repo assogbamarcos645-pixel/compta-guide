@@ -347,4 +347,31 @@ class PaymentWebhookTest extends TestCase
         $this->assertSame('premium', $student->plan);
         $this->assertNotNull($student->premium_until);
     }
+
+    public function test_one_time_pdf_payment_can_only_be_consumed_once_server_side(): void
+    {
+        $student = User::factory()->create(['plan' => 'free']);
+        $payment = Payment::create([
+            'user_id' => $student->id,
+            'provider' => 'saspay',
+            'transaction_ref' => 'CG-PDFCONSUME01',
+            'plan_code' => 'pdf_sujet',
+            'amount_xof' => 50,
+            'duration_days' => 0,
+            'status' => Payment::STATUS_APPROVED,
+            'paid_at' => now(),
+        ]);
+
+        Sanctum::actingAs($student);
+
+        // Première consommation autorisée
+        $this->postJson("/api/v1/payments/{$payment->id}/consume")
+            ->assertOk()
+            ->assertJsonPath('data.consumed', true);
+
+        // Seconde consommation rejetée (409 ALREADY_CONSUMED)
+        $this->postJson("/api/v1/payments/{$payment->id}/consume")
+            ->assertStatus(409)
+            ->assertJsonPath('error.code', 'ALREADY_CONSUMED');
+    }
 }

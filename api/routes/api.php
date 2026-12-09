@@ -118,6 +118,7 @@ Route::prefix('v1')->group(function (): void {
             Route::get('/me', [PaymentController::class, 'myPayments'])->name('api.v1.payments.me');
             Route::post('/checkout', [PaymentController::class, 'checkout'])->name('api.v1.payments.checkout');
             Route::post('/{payment}/verify', [PaymentController::class, 'verify'])->name('api.v1.payments.verify');
+            Route::post('/{payment}/consume', [PaymentController::class, 'consume'])->name('api.v1.payments.consume');
         });
 
     // Espace Administration protégé par Sanctum + rôles + permissions granulaires + rate limiting

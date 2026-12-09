@@ -347,6 +347,52 @@ class PaymentController extends Controller
         ]);
     }
 
+    /**
+     * Marque un paiement unitaire PDF (50 F / 100 F) comme consommé côté serveur (anti-réutilisation).
+     */
+    public function consume(Request $request, Payment $payment): JsonResponse
+    {
+        $user = $request->user();
+        if ($payment->user_id !== $user->id) {
+            return response()->json([
+                'error' => ['code' => 'FORBIDDEN', 'message' => 'Accès refusé à cette transaction.'],
+            ], 403);
+        }
+
+        if ($payment->status !== Payment::STATUS_APPROVED || $payment->duration_days > 0) {
+            return response()->json([
+                'error' => ['code' => 'INVALID_PAYMENT_STATE', 'message' => 'Ce paiement ne peut pas être consommé comme un PDF unitaire.'],
+            ], 422);
+        }
+
+        $alreadyConsumed = false;
+        DB::transaction(function () use ($payment, &$alreadyConsumed): void {
+            $locked = Payment::query()->whereKey($payment->id)->lockForUpdate()->first();
+            $meta = is_array($locked->metadata) ? $locked->metadata : [];
+            if (! empty($meta['consumed_at'])) {
+                $alreadyConsumed = true;
+
+                return;
+            }
+            $meta['consumed_at'] = now()->toIso8601String();
+            $locked->metadata = $meta;
+            $locked->save();
+        });
+
+        if ($alreadyConsumed) {
+            return response()->json([
+                'error' => ['code' => 'ALREADY_CONSUMED', 'message' => 'Ce paiement PDF a déjà été utilisé.'],
+            ], 409);
+        }
+
+        return response()->json([
+            'data' => [
+                'payment_id' => $payment->id,
+                'consumed' => true,
+            ],
+        ]);
+    }
+
     private function fetchRemoteProviderStatus(Payment $payment): ?string
     {
         $meta = is_array($payment->metadata) ? $payment->metadata : [];

@@ -16,6 +16,7 @@ RUN apk add --no-cache \
         echo 'opcache.validate_timestamps=0'; \
         echo 'zlib.output_compression=On'; \
         echo 'zlib.output_compression_level=6'; \
+        echo 'expose_php=Off'; \
     } > /usr/local/etc/php/conf.d/opcache-prod.ini
 
 COPY --from=composer:2 /usr/bin/composer /usr/bin/composer

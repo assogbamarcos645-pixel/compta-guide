@@ -6313,6 +6313,7 @@
       const payments = Array.isArray(d.payments) ? d.payments : [];
       const matchingTx = payments.find(tx =>
         tx.status === "approved" &&
+        !(tx.metadata && tx.metadata.consumed_at) &&
         !used.includes(tx.id) &&
         (tx.plan_code === offerCode || (tx.plan_code === "pdf_complet" && (offerCode === "pdf_sujet" || offerCode === "pdf_corrige")))
       );
@@ -6328,7 +6329,18 @@
 
       const access = await checkPdfAccess(offerCode);
       if (access.allowed) {
-        if (access.txId) markPdfTxUsed(access.txId);
+        if (access.txId) {
+          const stApiConsume = window.PUBLIC_API && window.PUBLIC_API.student;
+          if (stApiConsume && stApiConsume.consumePayment) {
+            const cRes = await stApiConsume.consumePayment(access.txId);
+            if (!cRes.ok && cRes.status === 409) {
+              markPdfTxUsed(access.txId);
+              toast("Ce paiement PDF a déjà été utilisé.");
+              return;
+            }
+          }
+          markPdfTxUsed(access.txId);
+        }
         const payBox = $("#pdfPaywallBox");
         if (payBox) payBox.hidden = true;
         offer.run(forceNew);

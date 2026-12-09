@@ -540,6 +540,19 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
 
+  /payments/{payment}/consume:
+    post:
+      tags: [Public]
+      security: [{ bearerAuth: [] }]
+      summary: Consommer côté serveur un paiement PDF unitaire validé (anti-réutilisation)
+      parameters:
+        - { name: payment, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Paiement PDF consommé avec succès }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { description: Paiement PDF déjà consommé }
+
   /webhooks/payments/{provider}:
     get:
       tags: [Public]
