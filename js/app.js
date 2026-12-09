@@ -699,32 +699,47 @@
                     <strong id="storyStageTitle">Facture de Doit n° F-2026-042</strong>
                   </div>
                   <div class="story-head-right">
-                    <div class="story-scale" title="Équilibre Débit = Crédit">
+                    <div class="story-scale" title="Contrôle d'équilibre Débit = Crédit">
                       <svg viewBox="0 0 46 30" fill="none" aria-hidden="true">
-                        <path d="M23 5V26M15 26H31" stroke="#fcd34d" stroke-width="2" stroke-linecap="round"/>
+                        <path d="M23 5V26M15 26H31" stroke="#fcd34d" stroke-width="1.8" stroke-linecap="round"/>
                         <g class="story-scale-beam" id="storyScaleBeam">
-                          <path d="M6 10H40" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round"/>
-                          <path d="M6 10L3 17H9L6 10ZM40 10L37 17H43L40 10Z" fill="#34d399"/>
+                          <path d="M6 10H40" stroke="#ffffff" stroke-width="2" stroke-linecap="round"/>
+                          <path d="M6 10L3.5 16.5H8.5L6 10ZM40 10L37.5 16.5H42.5L40 10Z" fill="#34d399"/>
                         </g>
-                        <circle cx="23" cy="10" r="2.6" fill="#fcd34d"/>
+                        <circle cx="23" cy="10" r="2.4" fill="#fcd34d"/>
                       </svg>
                     </div>
-                    <span class="story-stage-pill" id="storyStagePct">25 %</span>
+                    <span class="story-stage-pill" id="storyStagePct">01 / 04</span>
                   </div>
                 </div>
 
-                <!-- Contrôle interactif du montant de la vente en direct -->
+                <!-- Ruban KPI d'audit en direct -->
+                <div class="story-kpi-ribbon">
+                  <div class="story-kpi"><small>Écart D / C</small><b class="is-ok">0 F CFA</b></div>
+                  <div class="story-kpi"><small>Base HT</small><b data-sv="net_n">950 000</b></div>
+                  <div class="story-kpi"><small>TVA (<span data-sv="tva_rate">18 %</span>)</small><b data-sv="tva_n">171 000</b></div>
+                  <div class="story-kpi"><small>Net TTC</small><b class="is-gold" data-sv="ttc_n">1 121 000</b></div>
+                </div>
+
+                <!-- Paramètres comptables temps réel (Montant HT + Régime TVA OHADA) -->
                 <div class="story-controls">
                   <div class="story-controls-top">
-                    <label for="storyAmountRange">Montant brut HT de la vente</label>
+                    <label for="storyAmountRange">Paramètres de simulation · Montant brut HT</label>
                     <strong id="storyAmountLive">1 000 000 F CFA</strong>
                   </div>
                   <input class="story-range" id="storyAmountRange" type="range" min="200000" max="5000000" step="100000" value="1000000" aria-label="Choisir le montant brut HT de la vente" />
-                  <div class="story-presets">
-                    <button type="button" class="story-preset" data-story-amt="500000">500 K</button>
-                    <button type="button" class="story-preset active" data-story-amt="1000000">1 M</button>
-                    <button type="button" class="story-preset" data-story-amt="2500000">2,5 M</button>
-                    <button type="button" class="story-preset" data-story-amt="5000000">5 M</button>
+                  <div class="story-controls-bars">
+                    <div class="story-presets" role="group" aria-label="Montants prédéfinis">
+                      <button type="button" class="story-preset" data-story-amt="500000">500 K</button>
+                      <button type="button" class="story-preset active" data-story-amt="1000000">1 M</button>
+                      <button type="button" class="story-preset" data-story-amt="2500000">2,5 M</button>
+                      <button type="button" class="story-preset" data-story-amt="5000000">5 M</button>
+                    </div>
+                    <div class="story-presets" role="group" aria-label="Régime TVA OHADA">
+                      <button type="button" class="story-preset is-tva active" data-story-tva="18">TVA 18 % UEMOA</button>
+                      <button type="button" class="story-preset is-tva" data-story-tva="19.25">19,25 % CEMAC</button>
+                      <button type="button" class="story-preset is-tva" data-story-tva="0">0 % Export</button>
+                    </div>
                   </div>
                 </div>
 
@@ -735,7 +750,7 @@
                       <div class="story-doc-row"><span>Montant Brut HT</span><b data-sv="brut">1 000 000 F CFA</b></div>
                       <div class="story-doc-row is-accent"><span>Remise commerciale (5 %)</span><b data-sv="remise">− 50 000 F CFA</b></div>
                       <div class="story-doc-row is-sub"><span>Net commercial (Base HT)</span><b data-sv="net">950 000 F CFA</b></div>
-                      <div class="story-doc-row"><span>TVA collectée (18 %)</span><b data-sv="tva">+ 171 000 F CFA</b></div>
+                      <div class="story-doc-row"><span>TVA collectée (<span data-sv="tva_rate">18 %</span>)</span><b data-sv="tva">+ 171 000 F CFA</b></div>
                       <div class="story-doc-total"><span>NET À PAYER TTC</span><strong data-sv="ttc">1 121 000 F CFA</strong></div>
                     </div>
                   </div>
@@ -743,11 +758,11 @@
                   <!-- Pane 1: Journal -->
                   <div class="story-pane" data-story-pane="1">
                     <div class="story-journal">
-                      <div class="story-j-head"><span>Compte</span><span>Intitulé</span><span>Débit</span><span>Crédit</span></div>
+                      <div class="story-j-head"><span>Compte</span><span>Intitulé SYSCOHADA</span><span>Débit</span><span>Crédit</span></div>
                       <div class="story-j-row is-d"><code>411</code><span>Clients</span><b data-sv="ttc_n">1 121 000</b><span></span></div>
                       <div class="story-j-row is-c"><code>701</code><span>Ventes de marchandises</span><span></span><b data-sv="net_n">950 000</b></div>
                       <div class="story-j-row is-c"><code>4431</code><span>TVA facturée sur ventes</span><span></span><b data-sv="tva_n">171 000</b></div>
-                      <div class="story-j-foot"><span>Équilibre vérifié</span><strong data-sv="eq">1 121 000 = 1 121 000</strong></div>
+                      <div class="story-j-foot"><span>Contrôle partie double</span><strong data-sv="eq">1 121 000 = 1 121 000</strong></div>
                     </div>
                   </div>
 
@@ -785,13 +800,16 @@
                         <div class="story-bilan-h">PASSIF (Ressources)</div>
                         <div class="story-bilan-item"><span>Résultat net (131)</span><b data-sv="net_n">950 000</b></div>
                         <div class="story-bilan-item"><span>État, TVA facturée (4431)</span><b data-sv="tva_n">171 000</b></div>
-                        <div class="story-bilan-bar is-split"><i style="width:84.7%"></i><em style="width:15.3%"></em></div>
+                        <div class="story-bilan-bar is-split"><i id="storyBarNet" style="width:84.7%"></i><em id="storyBarTva" style="width:15.3%"></em></div>
                         <div class="story-bilan-tot"><span>Total Passif</span><strong data-sv="ttc">1 121 000 F CFA</strong></div>
                       </div>
                     </div>
                     <div class="story-cert-bar">
-                      <span class="story-stamp" id="storyStamp">BILAN CERTIFIÉ SYSCOHADA</span>
-                      <button type="button" class="story-celebrate-btn" id="btnStoryCelebrate">Célébrer l'équilibre</button>
+                      <span class="story-stamp" id="storyStamp">CONFORME SYSCOHADA RÉVISÉ</span>
+                      <div class="story-cert-actions">
+                        <button type="button" class="story-action-btn" id="btnStoryCopy">Copier l'écriture</button>
+                        <a class="story-action-link" href="#/outils/facture">Ouvrir le simulateur</a>
+                      </div>
                     </div>
                   </div>
                 </div>
@@ -952,18 +970,22 @@
     const storyMTabs = $$("[data-story-jump]", app);
 
     const STORY_META = [
-      ["ACTE 01 / 04 · PIÈCE JUSTIFICATIVE", "Facture de Doit n° F-2026-042", "25 %"],
-      ["ACTE 02 / 04 · LIVRE-JOURNAL", "Écriture en partie double SYSCOHADA", "50 %"],
-      ["ACTE 03 / 04 · GRAND-LIVRE", "Ventilation en comptes en T", "75 %"],
-      ["ACTE 04 / 04 · ÉTATS FINANCIERS", "Équilibre Bilan & Résultat net", "100 %"]
+      ["ACTE 01 / 04 · PIÈCE JUSTIFICATIVE", "Facture de Doit n° F-2026-042", "01 / 04"],
+      ["ACTE 02 / 04 · LIVRE-JOURNAL", "Écriture en partie double SYSCOHADA", "02 / 04"],
+      ["ACTE 03 / 04 · GRAND-LIVRE", "Ventilation en comptes en T", "03 / 04"],
+      ["ACTE 04 / 04 · ÉTATS FINANCIERS", "Équilibre Bilan & Résultat net", "04 / 04"]
     ];
     let activeStoryStep = 0;
-    let bilanCelebrated = false;
+    let currentBrut = 1000000;
+    let currentTvaRate = 18;
     const storyScaleBeam = $("#storyScaleBeam", app);
     const storyRange = $("#storyAmountRange", app);
     const storyAmountLive = $("#storyAmountLive", app);
     const storyPresets = $$("[data-story-amt]", app);
-    const btnStoryCelebrate = $("#btnStoryCelebrate", app);
+    const storyTvaBtns = $$("[data-story-tva]", app);
+    const storyBarNet = $("#storyBarNet", app);
+    const storyBarTva = $("#storyBarTva", app);
+    const btnStoryCopy = $("#btnStoryCopy", app);
     const storyStamp = $("#storyStamp", app);
 
     const pulseScale = () => {
@@ -973,13 +995,22 @@
       storyScaleBeam.classList.add("is-wobble");
     };
 
-    const updateStoryNumbers = (brutVal) => {
-      const brut = Math.max(200000, Math.min(5000000, Number(brutVal) || 1000000));
+    const computeStoryState = () => {
+      const brut = Math.max(200000, Math.min(5000000, Number(currentBrut) || 1000000));
+      const rate = Math.max(0, Number(currentTvaRate) || 0);
       const remise = Math.round(brut * 0.05);
       const net = brut - remise;
-      const tva = Math.round(net * 0.18);
+      const tva = Math.round(net * (rate / 100));
       const ttc = net + tva;
+      return { brut, rate, remise, net, tva, ttc };
+    };
+
+    const updateStoryNumbers = (brutVal, tvaVal) => {
+      if (brutVal !== undefined) currentBrut = Number(brutVal);
+      if (tvaVal !== undefined) currentTvaRate = Number(tvaVal);
+      const { brut, rate, remise, net, tva, ttc } = computeStoryState();
       const f = (n) => Number(n).toLocaleString("fr-FR");
+      const rateLbl = `${String(rate).replace(".", ",")} %`;
       const map = {
         brut: `${f(brut)} F CFA`,
         remise: `− ${f(remise)} F CFA`,
@@ -989,6 +1020,7 @@
         ttc_n: f(ttc),
         net_n: f(net),
         tva_n: f(tva),
+        tva_rate: rateLbl,
         eq: `${f(ttc)} = ${f(ttc)}`
       };
       if (storyAmountLive) storyAmountLive.textContent = `${f(brut)} F CFA`;
@@ -996,33 +1028,49 @@
         const k = el.dataset.sv;
         if (map[k] !== undefined) el.textContent = map[k];
       });
+      if (storyBarNet && storyBarTva && ttc > 0) {
+        const netPct = ((net / ttc) * 100).toFixed(1);
+        const tvaPct = ((tva / ttc) * 100).toFixed(1);
+        storyBarNet.style.width = `${netPct}%`;
+        storyBarTva.style.width = `${tvaPct}%`;
+      }
       storyPresets.forEach((b) => b.classList.toggle("active", Number(b.dataset.storyAmt) === brut));
+      storyTvaBtns.forEach((b) => b.classList.toggle("active", Number(b.dataset.storyTva) === rate));
       pulseScale();
     };
 
     if (storyRange) {
-      storyRange.addEventListener("input", () => updateStoryNumbers(storyRange.value));
+      storyRange.addEventListener("input", () => updateStoryNumbers(storyRange.value, undefined));
     }
     storyPresets.forEach((btn) => {
       btn.addEventListener("click", () => {
         const v = Number(btn.dataset.storyAmt);
         if (storyRange) storyRange.value = String(v);
-        updateStoryNumbers(v);
+        updateStoryNumbers(v, undefined);
       });
     });
+    storyTvaBtns.forEach((btn) => {
+      btn.addEventListener("click", () => updateStoryNumbers(undefined, Number(btn.dataset.storyTva)));
+    });
 
-    const celebrateBilan = () => {
-      if (storyStamp) {
-        storyStamp.classList.remove("is-stamped");
-        void storyStamp.offsetWidth;
-        storyStamp.classList.add("is-stamped");
-      }
-      if (!reduceMotion && typeof confetti === "function") confetti();
-    };
-    if (btnStoryCelebrate) {
-      btnStoryCelebrate.addEventListener("click", () => {
-        celebrateBilan();
-        toast("Équilibre Actif = Passif validé à 100 % !");
+    if (btnStoryCopy) {
+      btnStoryCopy.addEventListener("click", async () => {
+        const { brut, rate, remise, net, tva, ttc } = computeStoryState();
+        const f = (n) => Number(n).toLocaleString("fr-FR");
+        const txt = [
+          `ÉCRITURE SYSCOHADA — FACTURE DE VENTE (TVA ${String(rate).replace(".", ",")} %)`,
+          `Brut HT : ${f(brut)} F CFA | Remise 5 % : -${f(remise)} | Net HT : ${f(net)} | TVA : ${f(tva)} | Net TTC : ${f(ttc)} F CFA`,
+          `Débit  411  Clients ......................... ${f(ttc)}`,
+          `Crédit 701  Ventes de marchandises .......... ${f(net)}`,
+          `Crédit 4431 TVA facturée sur ventes ......... ${f(tva)}`,
+          `Contrôle : Débit (${f(ttc)}) = Crédit (${f(ttc)}) — Écart 0 F CFA`
+        ].join("\n");
+        try {
+          await navigator.clipboard.writeText(txt);
+          toast("Écriture SYSCOHADA copiée dans le presse-papiers.");
+        } catch (_) {
+          toast("Copie impossible sur ce navigateur.");
+        }
       });
     }
 
@@ -1039,19 +1087,20 @@
       storyMTabs.forEach((el, i) => el.classList.toggle("active", i === n));
       if (storyStageBar) storyStageBar.style.transform = `scaleX(${(n + 1) / STORY_META.length})`;
       pulseScale();
-      if (n === 3 && !bilanCelebrated) {
-        bilanCelebrated = true;
-        celebrateBilan();
+      if (n === 3 && storyStamp) {
+        storyStamp.classList.remove("is-stamped");
+        void storyStamp.offsetWidth;
+        storyStamp.classList.add("is-stamped");
       }
     };
 
-    // Effet 3D tilt discret au survol du panneau sur ordinateur
+    // Micro-perspective 3D subtile au survol du panneau sur ordinateur
     const onStageMove = (e) => {
       if (!storyStage || reduceMotion || window.innerWidth <= 900) return;
       const r = storyStage.getBoundingClientRect();
       const x = (e.clientX - r.left) / Math.max(r.width, 1) - 0.5;
       const y = (e.clientY - r.top) / Math.max(r.height, 1) - 0.5;
-      storyStage.style.transform = `perspective(950px) rotateY(${(x * 5.5).toFixed(2)}deg) rotateX(${(-y * 4.5).toFixed(2)}deg)`;
+      storyStage.style.transform = `perspective(1100px) rotateY(${(x * 2.8).toFixed(2)}deg) rotateX(${(-y * 2.2).toFixed(2)}deg)`;
     };
     const onStageLeave = () => {
       if (storyStage) storyStage.style.transform = "";
