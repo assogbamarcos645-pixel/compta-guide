@@ -5926,8 +5926,8 @@
             <option value="fedapay">FedaPay (MTN MoMo / Moov Money)</option>
             <option value="kkiapay">KKiaPay (MTN MoMo / Moov Money)</option>
           </select>
-          <div id="mmSasPayFields" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center" hidden>
-            <input class="input" id="mmPhoneInput" type="tel" placeholder="+229 01 XX XX XX XX" aria-label="Numéro Mobile Money" style="width:190px">
+          <div id="mmSasPayFields" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+            <input class="input" id="mmPhoneInput" type="tel" placeholder="N° Mobile Money (optionnel)" aria-label="Numéro Mobile Money" style="width:210px">
             <select class="input" id="mmNetworkSelect" aria-label="Réseau Mobile Money" style="width:auto">
               <option value="mtn_bj">MTN MoMo (BJ)</option>
               <option value="moov_bj">Moov Money (BJ)</option>
@@ -6014,6 +6014,15 @@
           const r = await stApi.checkout({ planCode, provider, phone, network });
           btn.disabled = false;
           if (!r.ok || !r.data) {
+            if (r.status === 401) {
+              toast("Votre session a expiré. Veuillez vous reconnecter ci-dessus.");
+              syncStudentAccountBar();
+              renderStudentCloudBox();
+              renderPassExamenBox();
+              const cloudBox = $("#laravelStudentCloudBox");
+              if (cloudBox) cloudBox.scrollIntoView({ behavior: "smooth", block: "center" });
+              return;
+            }
             toast(r.message || "Impossible d'initialiser le paiement.");
             return;
           }
@@ -6367,7 +6376,7 @@
 
         ${!loggedIn ? `
           <div class="callout" style="margin-top:12px;margin-bottom:0">
-            <strong>Connexion requise :</strong> connectez-vous ou créez votre compte étudiant ci-dessous pour régler <strong>${offer.amount} F CFA</strong> et télécharger votre PDF.
+            <strong>Connexion étudiant requise :</strong> votre session n'est pas active (ou a expiré). Connectez-vous ou créez un compte gratuit ci-dessous pour régler <strong>${offer.amount} F CFA</strong> et télécharger votre PDF.
           </div>` : `
           <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:14px">
             <select class="input" id="pdfProviderSel" style="width:auto;min-width:210px">
@@ -6375,8 +6384,8 @@
               <option value="fedapay">FedaPay (MTN MoMo / Moov Money)</option>
               <option value="kkiapay">KKiaPay (MTN MoMo / Moov Money)</option>
             </select>
-            <input class="input" id="pdfPhoneInp" type="tel" placeholder="+229 01 XX XX XX XX" style="width:185px" hidden>
-            <select class="input" id="pdfNetSel" style="width:auto" hidden>
+            <input class="input" id="pdfPhoneInp" type="tel" placeholder="N° Mobile Money (optionnel)" style="width:205px">
+            <select class="input" id="pdfNetSel" style="width:auto">
               <option value="mtn_bj">MTN MoMo (BJ)</option>
               <option value="moov_bj">Moov Money (BJ)</option>
             </select>
@@ -6418,6 +6427,14 @@
         });
         btn.disabled = false;
         if (!r.ok || !r.data) {
+          if (r.status === 401) {
+            toast("Votre session a expiré. Reconnectez-vous ci-dessous puis relancez le paiement.");
+            syncStudentAccountBar();
+            renderStudentCloudBox();
+            renderPassExamenBox();
+            requestPdfGeneration(offerCode, forceNew);
+            return;
+          }
           toast(r.message || "Impossible d'initialiser le paiement.");
           return;
         }
@@ -7282,6 +7299,10 @@
     });
   }
   syncStudentAccountBar();
+  window.addEventListener("student-auth:expired", () => {
+    syncStudentAccountBar();
+    if (location.hash.startsWith("#/dashboard")) render();
+  });
 
   addEventListener("hashchange", render);
   initParticles();

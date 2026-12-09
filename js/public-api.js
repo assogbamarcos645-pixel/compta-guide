@@ -285,6 +285,10 @@
       let json = null;
       try { json = await res.json(); } catch (e) {}
       if (!res.ok) {
+        if (res.status === 401 && token && token === student.getToken()) {
+          student._saveSession("", null);
+          try { window.dispatchEvent(new CustomEvent("student-auth:expired")); } catch (e) {}
+        }
         const err = (json && json.error) || {};
         return { ok: false, status: res.status, code: err.code || "HTTP_ERROR", message: err.message || ("Erreur API (" + res.status + ")"), details: err.details || null, data: null };
       }
