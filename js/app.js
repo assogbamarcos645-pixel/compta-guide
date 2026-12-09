@@ -698,18 +698,45 @@
                     <span class="story-stage-kicker" id="storyStageKicker">ACTE 01 / 04 · PIÈCE JUSTIFICATIVE</span>
                     <strong id="storyStageTitle">Facture de Doit n° F-2026-042</strong>
                   </div>
-                  <span class="story-stage-pill" id="storyStagePct">25 %</span>
+                  <div class="story-head-right">
+                    <div class="story-scale" title="Équilibre Débit = Crédit">
+                      <svg viewBox="0 0 46 30" fill="none" aria-hidden="true">
+                        <path d="M23 5V26M15 26H31" stroke="#fcd34d" stroke-width="2" stroke-linecap="round"/>
+                        <g class="story-scale-beam" id="storyScaleBeam">
+                          <path d="M6 10H40" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round"/>
+                          <path d="M6 10L3 17H9L6 10ZM40 10L37 17H43L40 10Z" fill="#34d399"/>
+                        </g>
+                        <circle cx="23" cy="10" r="2.6" fill="#fcd34d"/>
+                      </svg>
+                    </div>
+                    <span class="story-stage-pill" id="storyStagePct">25 %</span>
+                  </div>
+                </div>
+
+                <!-- Contrôle interactif du montant de la vente en direct -->
+                <div class="story-controls">
+                  <div class="story-controls-top">
+                    <label for="storyAmountRange">Montant brut HT de la vente</label>
+                    <strong id="storyAmountLive">1 000 000 F CFA</strong>
+                  </div>
+                  <input class="story-range" id="storyAmountRange" type="range" min="200000" max="5000000" step="100000" value="1000000" aria-label="Choisir le montant brut HT de la vente" />
+                  <div class="story-presets">
+                    <button type="button" class="story-preset" data-story-amt="500000">500 K</button>
+                    <button type="button" class="story-preset active" data-story-amt="1000000">1 M</button>
+                    <button type="button" class="story-preset" data-story-amt="2500000">2,5 M</button>
+                    <button type="button" class="story-preset" data-story-amt="5000000">5 M</button>
+                  </div>
                 </div>
 
                 <div class="story-stage-body">
                   <!-- Pane 0: Facture -->
                   <div class="story-pane is-active" data-story-pane="0">
                     <div class="story-doc">
-                      <div class="story-doc-row"><span>Montant Brut HT</span><b>1 000 000 F CFA</b></div>
-                      <div class="story-doc-row is-accent"><span>Remise commerciale (5 %)</span><b>− 50 000 F CFA</b></div>
-                      <div class="story-doc-row is-sub"><span>Net commercial (Base HT)</span><b>950 000 F CFA</b></div>
-                      <div class="story-doc-row"><span>TVA collectée (18 %)</span><b>+ 171 000 F CFA</b></div>
-                      <div class="story-doc-total"><span>NET À PAYER TTC</span><strong>1 121 000 F CFA</strong></div>
+                      <div class="story-doc-row"><span>Montant Brut HT</span><b data-sv="brut">1 000 000 F CFA</b></div>
+                      <div class="story-doc-row is-accent"><span>Remise commerciale (5 %)</span><b data-sv="remise">− 50 000 F CFA</b></div>
+                      <div class="story-doc-row is-sub"><span>Net commercial (Base HT)</span><b data-sv="net">950 000 F CFA</b></div>
+                      <div class="story-doc-row"><span>TVA collectée (18 %)</span><b data-sv="tva">+ 171 000 F CFA</b></div>
+                      <div class="story-doc-total"><span>NET À PAYER TTC</span><strong data-sv="ttc">1 121 000 F CFA</strong></div>
                     </div>
                   </div>
 
@@ -717,10 +744,10 @@
                   <div class="story-pane" data-story-pane="1">
                     <div class="story-journal">
                       <div class="story-j-head"><span>Compte</span><span>Intitulé</span><span>Débit</span><span>Crédit</span></div>
-                      <div class="story-j-row is-d"><code>411</code><span>Clients</span><b>1 121 000</b><span></span></div>
-                      <div class="story-j-row is-c"><code>701</code><span>Ventes de marchandises</span><span></span><b>950 000</b></div>
-                      <div class="story-j-row is-c"><code>4431</code><span>TVA facturée sur ventes</span><span></span><b>171 000</b></div>
-                      <div class="story-j-foot"><span>Équilibre vérifié</span><strong>1 121 000 = 1 121 000</strong></div>
+                      <div class="story-j-row is-d"><code>411</code><span>Clients</span><b data-sv="ttc_n">1 121 000</b><span></span></div>
+                      <div class="story-j-row is-c"><code>701</code><span>Ventes de marchandises</span><span></span><b data-sv="net_n">950 000</b></div>
+                      <div class="story-j-row is-c"><code>4431</code><span>TVA facturée sur ventes</span><span></span><b data-sv="tva_n">171 000</b></div>
+                      <div class="story-j-foot"><span>Équilibre vérifié</span><strong data-sv="eq">1 121 000 = 1 121 000</strong></div>
                     </div>
                   </div>
 
@@ -729,18 +756,18 @@
                     <div class="story-tgrid">
                       <div class="story-tcard">
                         <div class="story-thead">411 Clients</div>
-                        <div class="story-tcols"><div><small>D</small><b>1 121 000</b></div><div><small>C</small><span>—</span></div></div>
-                        <div class="story-tfoot">SD : 1 121 000</div>
+                        <div class="story-tcols"><div><small>D</small><b data-sv="ttc_n">1 121 000</b></div><div><small>C</small><span>—</span></div></div>
+                        <div class="story-tfoot">SD : <span data-sv="ttc_n">1 121 000</span></div>
                       </div>
                       <div class="story-tcard">
                         <div class="story-thead">701 Ventes</div>
-                        <div class="story-tcols"><div><small>D</small><span>—</span></div><div><small>C</small><b>950 000</b></div></div>
-                        <div class="story-tfoot">SC : 950 000</div>
+                        <div class="story-tcols"><div><small>D</small><span>—</span></div><div><small>C</small><b data-sv="net_n">950 000</b></div></div>
+                        <div class="story-tfoot">SC : <span data-sv="net_n">950 000</span></div>
                       </div>
                       <div class="story-tcard">
                         <div class="story-thead">4431 TVA fact.</div>
-                        <div class="story-tcols"><div><small>D</small><span>—</span></div><div><small>C</small><b>171 000</b></div></div>
-                        <div class="story-tfoot">SC : 171 000</div>
+                        <div class="story-tcols"><div><small>D</small><span>—</span></div><div><small>C</small><b data-sv="tva_n">171 000</b></div></div>
+                        <div class="story-tfoot">SC : <span data-sv="tva_n">171 000</span></div>
                       </div>
                     </div>
                   </div>
@@ -750,17 +777,21 @@
                     <div class="story-bilan">
                       <div class="story-bilan-col">
                         <div class="story-bilan-h">ACTIF (Emplois)</div>
-                        <div class="story-bilan-item"><span>Créances clients (411)</span><b>1 121 000</b></div>
+                        <div class="story-bilan-item"><span>Créances clients (411)</span><b data-sv="ttc_n">1 121 000</b></div>
                         <div class="story-bilan-bar"><i style="width:100%"></i></div>
-                        <div class="story-bilan-tot"><span>Total Actif</span><strong>1 121 000 F CFA</strong></div>
+                        <div class="story-bilan-tot"><span>Total Actif</span><strong data-sv="ttc">1 121 000 F CFA</strong></div>
                       </div>
                       <div class="story-bilan-col">
                         <div class="story-bilan-h">PASSIF (Ressources)</div>
-                        <div class="story-bilan-item"><span>Résultat net (131)</span><b>950 000</b></div>
-                        <div class="story-bilan-item"><span>État, TVA facturée (4431)</span><b>171 000</b></div>
+                        <div class="story-bilan-item"><span>Résultat net (131)</span><b data-sv="net_n">950 000</b></div>
+                        <div class="story-bilan-item"><span>État, TVA facturée (4431)</span><b data-sv="tva_n">171 000</b></div>
                         <div class="story-bilan-bar is-split"><i style="width:84.7%"></i><em style="width:15.3%"></em></div>
-                        <div class="story-bilan-tot"><span>Total Passif</span><strong>1 121 000 F CFA</strong></div>
+                        <div class="story-bilan-tot"><span>Total Passif</span><strong data-sv="ttc">1 121 000 F CFA</strong></div>
                       </div>
+                    </div>
+                    <div class="story-cert-bar">
+                      <span class="story-stamp" id="storyStamp">BILAN CERTIFIÉ SYSCOHADA</span>
+                      <button type="button" class="story-celebrate-btn" id="btnStoryCelebrate">Célébrer l'équilibre</button>
                     </div>
                   </div>
                 </div>
@@ -927,6 +958,73 @@
       ["ACTE 04 / 04 · ÉTATS FINANCIERS", "Équilibre Bilan & Résultat net", "100 %"]
     ];
     let activeStoryStep = 0;
+    let bilanCelebrated = false;
+    const storyScaleBeam = $("#storyScaleBeam", app);
+    const storyRange = $("#storyAmountRange", app);
+    const storyAmountLive = $("#storyAmountLive", app);
+    const storyPresets = $$("[data-story-amt]", app);
+    const btnStoryCelebrate = $("#btnStoryCelebrate", app);
+    const storyStamp = $("#storyStamp", app);
+
+    const pulseScale = () => {
+      if (!storyScaleBeam || reduceMotion) return;
+      storyScaleBeam.classList.remove("is-wobble");
+      void storyScaleBeam.offsetWidth;
+      storyScaleBeam.classList.add("is-wobble");
+    };
+
+    const updateStoryNumbers = (brutVal) => {
+      const brut = Math.max(200000, Math.min(5000000, Number(brutVal) || 1000000));
+      const remise = Math.round(brut * 0.05);
+      const net = brut - remise;
+      const tva = Math.round(net * 0.18);
+      const ttc = net + tva;
+      const f = (n) => Number(n).toLocaleString("fr-FR");
+      const map = {
+        brut: `${f(brut)} F CFA`,
+        remise: `− ${f(remise)} F CFA`,
+        net: `${f(net)} F CFA`,
+        tva: `+ ${f(tva)} F CFA`,
+        ttc: `${f(ttc)} F CFA`,
+        ttc_n: f(ttc),
+        net_n: f(net),
+        tva_n: f(tva),
+        eq: `${f(ttc)} = ${f(ttc)}`
+      };
+      if (storyAmountLive) storyAmountLive.textContent = `${f(brut)} F CFA`;
+      $$("[data-sv]", app).forEach((el) => {
+        const k = el.dataset.sv;
+        if (map[k] !== undefined) el.textContent = map[k];
+      });
+      storyPresets.forEach((b) => b.classList.toggle("active", Number(b.dataset.storyAmt) === brut));
+      pulseScale();
+    };
+
+    if (storyRange) {
+      storyRange.addEventListener("input", () => updateStoryNumbers(storyRange.value));
+    }
+    storyPresets.forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const v = Number(btn.dataset.storyAmt);
+        if (storyRange) storyRange.value = String(v);
+        updateStoryNumbers(v);
+      });
+    });
+
+    const celebrateBilan = () => {
+      if (storyStamp) {
+        storyStamp.classList.remove("is-stamped");
+        void storyStamp.offsetWidth;
+        storyStamp.classList.add("is-stamped");
+      }
+      if (!reduceMotion && typeof confetti === "function") confetti();
+    };
+    if (btnStoryCelebrate) {
+      btnStoryCelebrate.addEventListener("click", () => {
+        celebrateBilan();
+        toast("Équilibre Actif = Passif validé à 100 % !");
+      });
+    }
 
     const setStoryStep = (idx) => {
       const n = Math.max(0, Math.min(STORY_META.length - 1, idx));
@@ -940,7 +1038,28 @@
       storyPanes.forEach((el, i) => el.classList.toggle("is-active", i === n));
       storyMTabs.forEach((el, i) => el.classList.toggle("active", i === n));
       if (storyStageBar) storyStageBar.style.transform = `scaleX(${(n + 1) / STORY_META.length})`;
+      pulseScale();
+      if (n === 3 && !bilanCelebrated) {
+        bilanCelebrated = true;
+        celebrateBilan();
+      }
     };
+
+    // Effet 3D tilt discret au survol du panneau sur ordinateur
+    const onStageMove = (e) => {
+      if (!storyStage || reduceMotion || window.innerWidth <= 900) return;
+      const r = storyStage.getBoundingClientRect();
+      const x = (e.clientX - r.left) / Math.max(r.width, 1) - 0.5;
+      const y = (e.clientY - r.top) / Math.max(r.height, 1) - 0.5;
+      storyStage.style.transform = `perspective(950px) rotateY(${(x * 5.5).toFixed(2)}deg) rotateX(${(-y * 4.5).toFixed(2)}deg)`;
+    };
+    const onStageLeave = () => {
+      if (storyStage) storyStage.style.transform = "";
+    };
+    if (storyStage) {
+      storyStage.addEventListener("mousemove", onStageMove);
+      storyStage.addEventListener("mouseleave", onStageLeave);
+    }
 
     storySteps.forEach((el) => {
       const idx = Number(el.dataset.storyStep);
