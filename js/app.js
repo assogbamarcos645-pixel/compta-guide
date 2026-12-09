@@ -7513,14 +7513,31 @@
     });
   }
 
-  // Synchronisation automatique du mode Clair / Sombre avec l'appareil (aucun bouton manuel)
-  (function initAutoTheme() {
+  // Mode Clair / Sombre automatique par défaut + bascule instantanée en 1 clic (Soleil / Lune)
+  (function initThemeToggle() {
     const mq = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)");
-    if (!mq) return;
-    const apply = (dark) => document.documentElement.setAttribute("data-theme", dark ? "dark" : "light");
-    apply(mq.matches);
-    if (typeof mq.addEventListener === "function") mq.addEventListener("change", (e) => apply(e.matches));
-    else if (typeof mq.addListener === "function") mq.addListener((e) => apply(e.matches));
+    const getSaved = () => {
+      try { const v = localStorage.getItem("cg1-theme"); return (v === "light" || v === "dark") ? v : null; } catch (_) { return null; }
+    };
+    const apply = (mode) => document.documentElement.setAttribute("data-theme", mode);
+    const saved = getSaved();
+    apply(saved || (mq && mq.matches ? "dark" : "light"));
+
+    if (mq) {
+      const onSysChange = (e) => { if (!getSaved()) apply(e.matches ? "dark" : "light"); };
+      if (typeof mq.addEventListener === "function") mq.addEventListener("change", onSysChange);
+      else if (typeof mq.addListener === "function") mq.addListener(onSysChange);
+    }
+
+    const btn = $("#themeToggle");
+    if (btn) {
+      btn.addEventListener("click", () => {
+        const cur = document.documentElement.getAttribute("data-theme") || "light";
+        const next = cur === "dark" ? "light" : "dark";
+        apply(next);
+        try { localStorage.setItem("cg1-theme", next); } catch (_) {}
+      });
+    }
   })();
 
   // Bouton discret Retour en haut

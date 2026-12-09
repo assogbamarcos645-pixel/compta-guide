@@ -2948,14 +2948,28 @@
   $("#btnQuickLogout").addEventListener("click", doLogout);
   const sidebarLogoutBtn = $("#btnSidebarLogout");
   if (sidebarLogoutBtn) sidebarLogoutBtn.addEventListener("click", doLogout);
-  // Mode Clair / Sombre 100 % automatique selon le système de l'appareil
-  (function initAutoAdminTheme() {
+  // Mode Clair / Sombre automatique par défaut + bascule instantanée en 1 clic
+  (function initAdminThemeToggle() {
     const mq = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)");
-    if (!mq) return;
-    const apply = (dark) => document.documentElement.setAttribute("data-theme", dark ? "dark" : "light");
-    apply(mq.matches);
-    if (typeof mq.addEventListener === "function") mq.addEventListener("change", (e) => apply(e.matches));
-    else if (typeof mq.addListener === "function") mq.addListener((e) => apply(e.matches));
+    const getSaved = () => {
+      try { const v = localStorage.getItem(STORAGE_THEME); return (v === "light" || v === "dark") ? v : null; } catch (_) { return null; }
+    };
+    const apply = (mode) => document.documentElement.setAttribute("data-theme", mode);
+    apply(getSaved() || (mq && mq.matches ? "dark" : "light"));
+    if (mq) {
+      const onSys = (e) => { if (!getSaved()) apply(e.matches ? "dark" : "light"); };
+      if (typeof mq.addEventListener === "function") mq.addEventListener("change", onSys);
+      else if (typeof mq.addListener === "function") mq.addListener(onSys);
+    }
+    const btn = $("#btnThemeToggle");
+    if (btn) {
+      btn.addEventListener("click", () => {
+        const cur = document.documentElement.getAttribute("data-theme") || "light";
+        const next = cur === "dark" ? "light" : "dark";
+        apply(next);
+        try { localStorage.setItem(STORAGE_THEME, next); } catch (_) {}
+      });
+    }
   })();
 
   /* ── Traduction FR / EN de la PWA Admin ────────────────── */
