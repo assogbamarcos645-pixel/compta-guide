@@ -3892,3 +3892,112 @@ body::before {
     min-width: 0;
   }
 }
+
+/* ============================================================
+   LIQUID GLASS — VERRE SPÉCULAIRE ÉMERAUDE & OR (60 FPS)
+   ============================================================ */
+:root {
+  --lg-surface: rgba(255, 255, 255, 0.68);
+  --lg-surface-strong: rgba(255, 255, 255, 0.78);
+  --lg-border: rgba(255, 255, 255, 0.72);
+  --lg-rim-top: rgba(255, 255, 255, 0.92);
+  --lg-rim-bot: rgba(6, 95, 70, 0.12);
+  --lg-shadow: 0 18px 42px -18px rgba(4, 34, 26, 0.22), 0 2px 6px rgba(4, 34, 26, 0.06);
+}
+[data-theme="dark"] {
+  --lg-surface: rgba(8, 30, 24, 0.58);
+  --lg-surface-strong: rgba(8, 30, 24, 0.72);
+  --lg-border: rgba(252, 211, 77, 0.20);
+  --lg-rim-top: rgba(255, 255, 255, 0.22);
+  --lg-rim-bot: rgba(0, 0, 0, 0.42);
+  --lg-shadow: 0 22px 48px -18px rgba(0, 0, 0, 0.62);
+}
+
+/* 1. Barre de navigation supérieure en verre liquide réfractif */
+:root:not([data-theme="contrast"]) .topbar {
+  background: var(--lg-surface-strong);
+  backdrop-filter: blur(22px) saturate(185%);
+  -webkit-backdrop-filter: blur(22px) saturate(185%);
+  border-bottom: 1px solid var(--lg-border);
+  box-shadow: inset 0 -1px 0 var(--lg-rim-bot), 0 8px 26px -14px rgba(4, 34, 26, 0.16);
+}
+:root:not([data-theme="contrast"]) .nav a.active {
+  background: linear-gradient(135deg, rgba(6, 95, 70, 0.16), rgba(217, 119, 6, 0.10));
+  box-shadow: inset 0 1px 0 var(--lg-rim-top), 0 2px 8px -3px rgba(6, 95, 70, 0.22);
+}
+
+/* 2. Surfaces flottantes clés en Liquid Glass (Hero, Bento, Scrollytelling, Modales) */
+:root:not([data-theme="contrast"]) .bento-card:not(.bento-studio),
+:root:not([data-theme="contrast"]) .level-card,
+:root:not([data-theme="contrast"]) .story-step,
+:root:not([data-theme="contrast"]) .modal-panel,
+:root:not([data-theme="contrast"]) .search-trigger {
+  background:
+    linear-gradient(145deg, rgba(255, 255, 255, 0.34) 0%, rgba(255, 255, 255, 0.04) 55%, rgba(251, 191, 36, 0.06) 100%),
+    var(--lg-surface);
+  backdrop-filter: blur(18px) saturate(175%);
+  -webkit-backdrop-filter: blur(18px) saturate(175%);
+  border: 1px solid var(--lg-border);
+  box-shadow:
+    inset 0 1px 0 var(--lg-rim-top),
+    inset 0 -1px 0 var(--lg-rim-bot),
+    var(--lg-shadow);
+}
+[data-theme="dark"] .bento-card:not(.bento-studio),
+[data-theme="dark"] .level-card,
+[data-theme="dark"] .story-step,
+[data-theme="dark"] .modal-panel,
+[data-theme="dark"] .search-trigger {
+  background:
+    linear-gradient(145deg, rgba(255, 255, 255, 0.08) 0%, rgba(255, 255, 255, 0.01) 55%, rgba(251, 191, 36, 0.05) 100%),
+    var(--lg-surface);
+}
+
+/* 3. Verre liquide fumé sur les surfaces sombres (Hero Ledger, Boutons Glass, Stage Scrollytelling) */
+.hero-ledger .ledger-card,
+.story-stage,
+.btn-hero-glass,
+.ledger-tabs {
+  backdrop-filter: blur(20px) saturate(185%);
+  -webkit-backdrop-filter: blur(20px) saturate(185%);
+}
+.hero-ledger .ledger-card,
+.story-stage {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.28),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.35),
+    0 26px 54px -20px rgba(2, 18, 14, 0.65);
+}
+.btn-hero-glass {
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.18), rgba(255, 255, 255, 0.06)) !important;
+  border: 1px solid rgba(255, 255, 255, 0.32) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.42), 0 8px 20px -10px rgba(0, 0, 0, 0.35);
+}
+.btn-hero-glass:hover {
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.26), rgba(255, 255, 255, 0.10)) !important;
+  border-color: rgba(252, 211, 77, 0.6) !important;
+}
+
+/* 4. Dock flottant Liquid Glass sur mobile (barre du bas) */
+@media (max-width: 760px) {
+  :root:not([data-theme="contrast"]) .mobile-tabbar {
+    left: 12px;
+    right: 12px;
+    bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+    border-radius: 22px;
+    background: var(--lg-surface-strong) !important;
+    backdrop-filter: blur(22px) saturate(190%) !important;
+    -webkit-backdrop-filter: blur(22px) saturate(190%) !important;
+    border: 1px solid var(--lg-border) !important;
+    box-shadow:
+      inset 0 1px 0 var(--lg-rim-top),
+      inset 0 -1px 0 var(--lg-rim-bot),
+      0 14px 34px -10px rgba(4, 34, 26, 0.32) !important;
+  }
+  /* Conserve les 60 FPS sur les grandes listes mobiles (flou uniquement sur chrome & modales) */
+  .level-card,
+  .story-step {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+}
