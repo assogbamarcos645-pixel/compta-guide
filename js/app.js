@@ -7513,47 +7513,15 @@
     });
   }
 
-  // Sélecteur de thèmes (Clair, Sombre, Papier, Contraste élevé)
-  const themeToggleBtn = $("#themeToggle");
-  const themeMenu = $("#themeMenu");
-  const syncThemeMenu = () => {
-    const cur = document.documentElement.getAttribute("data-theme") || "light";
-    $$(".theme-opt").forEach((opt) => {
-      const active = opt.dataset.themeOpt === cur;
-      opt.classList.toggle("active", active);
-      opt.setAttribute("aria-checked", active ? "true" : "false");
-    });
-  };
-  const closeThemeMenu = () => {
-    if (!themeMenu || !themeToggleBtn) return;
-    themeMenu.hidden = true;
-    themeToggleBtn.setAttribute("aria-expanded", "false");
-  };
-  syncThemeMenu();
-  if (themeToggleBtn && themeMenu) {
-    themeToggleBtn.addEventListener("click", (e) => {
-      e.stopPropagation();
-      const willOpen = themeMenu.hidden;
-      themeMenu.hidden = !willOpen;
-      themeToggleBtn.setAttribute("aria-expanded", willOpen ? "true" : "false");
-      if (willOpen) syncThemeMenu();
-    });
-    themeMenu.addEventListener("click", (e) => {
-      const btn = e.target.closest(".theme-opt");
-      if (!btn) return;
-      const next = btn.dataset.themeOpt;
-      document.documentElement.setAttribute("data-theme", next);
-      try { localStorage.setItem("cg1-theme", next); } catch (err) {}
-      syncThemeMenu();
-      closeThemeMenu();
-    });
-    document.addEventListener("click", (e) => {
-      if (!themeMenu.hidden && !e.target.closest("#themeMenuWrap")) closeThemeMenu();
-    });
-    document.addEventListener("keydown", (e) => {
-      if (e.key === "Escape" && !themeMenu.hidden) closeThemeMenu();
-    });
-  }
+  // Synchronisation automatique du mode Clair / Sombre avec l'appareil (aucun bouton manuel)
+  (function initAutoTheme() {
+    const mq = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)");
+    if (!mq) return;
+    const apply = (dark) => document.documentElement.setAttribute("data-theme", dark ? "dark" : "light");
+    apply(mq.matches);
+    if (typeof mq.addEventListener === "function") mq.addEventListener("change", (e) => apply(e.matches));
+    else if (typeof mq.addListener === "function") mq.addListener((e) => apply(e.matches));
+  })();
 
   // Bouton discret Retour en haut
   const backToTopBtn = $("#backToTop");

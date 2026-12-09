@@ -2695,11 +2695,8 @@
           <h2>Préférences locales</h2>
           <form id="settingsForm" class="stack">
             <div class="field">
-              <label for="sTheme">Thème d'affichage</label>
-              <select class="input" id="sTheme">
-                <option value="light" ${curTheme === "light" ? "selected" : ""}>Clair</option>
-                <option value="dark" ${curTheme === "dark" ? "selected" : ""}>Sombre</option>
-              </select>
+              <label>Thème d'affichage</label>
+              <div class="item-meta">Automatique (suit le mode Clair / Sombre de votre appareil en temps réel)</div>
             </div>
             <div class="field">
               <label for="sApiUrl">URL de l'API (/api/v1)</label>
@@ -2723,10 +2720,8 @@
 
     $("#settingsForm", root).addEventListener("submit", (e) => {
       e.preventDefault();
-      const th = $("#sTheme", root).value;
-      document.documentElement.setAttribute("data-theme", th);
       apiBase = $("#sApiUrl", root).value.trim().replace(/\/+$/, "");
-      try { localStorage.setItem(STORAGE_THEME, th); localStorage.setItem(STORAGE_API, apiBase); } catch (err) {}
+      try { localStorage.setItem(STORAGE_API, apiBase); } catch (err) {}
       toast("Paramètres enregistrés.", "ok");
     });
 
@@ -2953,16 +2948,15 @@
   $("#btnQuickLogout").addEventListener("click", doLogout);
   const sidebarLogoutBtn = $("#btnSidebarLogout");
   if (sidebarLogoutBtn) sidebarLogoutBtn.addEventListener("click", doLogout);
-  const themeToggleBtn = $("#btnThemeToggle");
-  if (themeToggleBtn) {
-    themeToggleBtn.addEventListener("click", () => {
-      const cur = document.documentElement.getAttribute("data-theme") || "light";
-      const next = cur === "dark" ? "light" : "dark";
-      document.documentElement.setAttribute("data-theme", next);
-      try { localStorage.setItem(STORAGE_THEME, next); } catch (e) {}
-      toast(next === "dark" ? "Thème sombre activé." : "Thème clair activé.");
-    });
-  }
+  // Mode Clair / Sombre 100 % automatique selon le système de l'appareil
+  (function initAutoAdminTheme() {
+    const mq = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)");
+    if (!mq) return;
+    const apply = (dark) => document.documentElement.setAttribute("data-theme", dark ? "dark" : "light");
+    apply(mq.matches);
+    if (typeof mq.addEventListener === "function") mq.addEventListener("change", (e) => apply(e.matches));
+    else if (typeof mq.addListener === "function") mq.addListener((e) => apply(e.matches));
+  })();
 
   /* ── Traduction FR / EN de la PWA Admin ────────────────── */
   (function initAdminI18n() {
