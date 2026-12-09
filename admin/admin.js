@@ -2394,7 +2394,56 @@
     let roleFilter = hp.get("role") || "";
 
     root.innerHTML = `
-      <div class="page-head"><div><span class="eyebrow">Plateforme</span><h1>Utilisateurs</h1><p>Gérez les rôles et plans des comptes inscrits (toute modification est journalisée).</p></div></div>
+      <div class="page-head">
+        <div>
+          <span class="eyebrow">Plateforme</span>
+          <h1>Utilisateurs &amp; Laissez-passer</h1>
+          <p>Ajoutez des comptes et accordez (ou révoquez) un laissez-passer gratuit pour le Pass Révision Examen, les Tarifs PDF et la génération d'épreuves.</p>
+        </div>
+        <button class="btn btn-primary btn-sm" id="btnToggleNewUser" type="button">+ Ajouter un utilisateur</button>
+      </div>
+
+      <div class="panel" id="newUserPanel" hidden style="margin-bottom:16px">
+        <div class="panel-head"><strong>Créer un compte utilisateur</strong></div>
+        <form id="formCreateUser" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px;margin-top:12px">
+          <div>
+            <label class="label" for="nuName">Nom complet</label>
+            <input class="input" id="nuName" type="text" required minlength="2" placeholder="Ex : KOFFI Jean-Marc" />
+          </div>
+          <div>
+            <label class="label" for="nuEmail">Adresse e-mail</label>
+            <input class="input" id="nuEmail" type="email" required placeholder="etudiant@exemple.com" />
+          </div>
+          <div>
+            <label class="label" for="nuPass">Mot de passe (8 car. min.)</label>
+            <input class="input" id="nuPass" type="password" required minlength="8" placeholder="Mot de passe initial" />
+          </div>
+          <div>
+            <label class="label" for="nuRole">Rôle</label>
+            <select class="input" id="nuRole">
+              <option value="utilisateur" selected>Utilisateur (Étudiant)</option>
+              <option value="editeur">Éditeur</option>
+              <option value="admin_contenu">Admin Contenu</option>
+              <option value="super_admin">Super Admin</option>
+            </select>
+          </div>
+          <div>
+            <label class="label" for="nuPassDays">Laissez-passer (Pass &amp; PDF gratuits)</label>
+            <select class="input" id="nuPassDays">
+              <option value="0" selected>Aucun (Compte gratuit)</option>
+              <option value="30">Offrir Pass 30 jours (0 F CFA)</option>
+              <option value="120">Offrir Pass Semestre — 4 mois</option>
+              <option value="365">Offrir Pass 1 an</option>
+              <option value="3650">Laissez-passer illimité (10 ans)</option>
+            </select>
+          </div>
+          <div style="display:flex;align-items:flex-end;gap:8px">
+            <button class="btn btn-primary" id="btnCreateUserSubmit" type="submit">Créer le compte</button>
+            <button class="btn btn-outline" id="btnCancelNewUser" type="button">Annuler</button>
+          </div>
+        </form>
+      </div>
+
       <div class="filter-bar">
         <input class="input" id="fSearch" type="search" value="${esc(q)}" placeholder="Rechercher par nom ou e-mail..." aria-label="Rechercher un utilisateur" />
         <select class="input" id="fRole" aria-label="Filtrer par rôle">
@@ -2406,6 +2455,25 @@
         </select>
       </div>
       <div id="listBox">${renderLoading(3)}</div>`;
+
+    const newUserPanel = $("#newUserPanel", root);
+    const btnToggleNew = $("#btnToggleNewUser", root);
+    const btnCancelNew = $("#btnCancelNewUser", root);
+    if (btnToggleNew && newUserPanel) {
+      btnToggleNew.addEventListener("click", () => { newUserPanel.hidden = !newUserPanel.hidden; });
+    }
+    if (btnCancelNew && newUserPanel) {
+      btnCancelNew.addEventListener("click", () => { newUserPanel.hidden = true; });
+    }
+
+    const fmtPassBadge = (u) => {
+      const hasPass = u.plan === "premium" && u.premium_until && new Date(u.premium_until).getTime() > Date.now();
+      if (!hasPass) return `<span class="pill">Compte gratuit</span>`;
+      const d = new Date(u.premium_until);
+      const yrs = (d.getTime() - Date.now()) / (1000 * 60 * 60 * 24 * 365);
+      const txt = yrs >= 5 ? "Laissez-passer illimité" : `Laissez-passer jusqu'au ${d.toLocaleDateString("fr-FR")}`;
+      return `<span class="pill pill-ok">${esc(txt)}</span>`;
+    };
 
     const load = async () => {
       const box = $("#listBox", root);
@@ -2424,15 +2492,22 @@
         const isSelf = currentUser && currentUser.id === u.id;
         return `
         <div class="item-card">
-          <div class="item-head"><strong>${esc(u.name || "Sans nom")}</strong><span class="pill pill-brand">${esc(u.role)}</span></div>
-          <div class="item-meta">${esc(u.email)} · Plan : <strong>${esc(u.plan || "free")}</strong>${isSelf ? " · (Votre compte)" : ""}</div>
-          <div class="item-actions" style="margin-top:10px;align-items:center">
+          <div class="item-head">
+            <strong>${esc(u.name || "Sans nom")}</strong>
+            <div style="display:flex;gap:6px;flex-wrap:wrap">${fmtPassBadge(u)}<span class="pill pill-brand">${esc(u.role)}</span></div>
+          </div>
+          <div class="item-meta">${esc(u.email)}${isSelf ? " · (Votre compte)" : ""}</div>
+          <div class="item-actions" style="margin-top:10px;align-items:center;flex-wrap:wrap">
             <select class="input" data-u-role="${u.id}" aria-label="Rôle" style="max-width:165px;min-height:36px" ${isSelf ? "disabled" : ""}>
               ${["super_admin", "admin_contenu", "editeur", "utilisateur"].map((r) => `<option value="${r}" ${u.role === r ? "selected" : ""}>${r}</option>`).join("")}
             </select>
-            <select class="input" data-u-plan="${u.id}" aria-label="Plan" style="max-width:130px;min-height:36px">
-              <option value="free" ${(u.plan || "free") === "free" ? "selected" : ""}>free</option>
-              <option value="premium" ${u.plan === "premium" ? "selected" : ""}>premium</option>
+            <select class="input" data-u-pass="${u.id}" aria-label="Laissez-passer Pass et PDF" style="max-width:230px;min-height:36px">
+              <option value="keep" selected>Pass : conserver l'état actuel</option>
+              <option value="30">Offrir Laissez-passer 30 jours</option>
+              <option value="120">Offrir Laissez-passer 4 mois</option>
+              <option value="365">Offrir Laissez-passer 1 an</option>
+              <option value="3650">Offrir Laissez-passer illimité</option>
+              <option value="0">Révoquer le Pass (Gratuit)</option>
             </select>
             <button class="btn btn-outline btn-sm" type="button" data-u-save="${u.id}">Enregistrer</button>
           </div>
@@ -2442,17 +2517,55 @@
       $$("[data-u-save]", box).forEach((b) => b.addEventListener("click", async () => {
         const uid = b.dataset.uSave;
         const roleEl = $(`[data-u-role="${uid}"]`, box);
-        const planEl = $(`[data-u-plan="${uid}"]`, box);
-        const body = { plan: planEl ? planEl.value : "free" };
+        const passEl = $(`[data-u-pass="${uid}"]`, box);
+        const body = {};
         if (roleEl && !roleEl.disabled) body.role = roleEl.value;
+        if (passEl && passEl.value !== "keep") {
+          const days = Number(passEl.value);
+          body.pass_days = days;
+          body.plan = days > 0 ? "premium" : "free";
+        }
+        if (!Object.keys(body).length) {
+          toast("Aucune modification sélectionnée.", "err");
+          return;
+        }
         b.disabled = true;
         const r = await apiRequest(`/admin/users/${uid}`, { method: "PATCH", body });
         b.disabled = false;
-        toast(r.ok ? "Utilisateur mis à jour et journalisé." : r.message, r.ok ? "ok" : "err");
+        toast(r.ok ? "Utilisateur et laissez-passer mis à jour." : r.message, r.ok ? "ok" : "err");
         if (r.ok) load();
       }));
       $$("[data-page]", box).forEach((b) => b.addEventListener("click", () => { page = Number(b.dataset.page); load(); }));
     };
+
+    const formCreate = $("#formCreateUser", root);
+    if (formCreate) {
+      formCreate.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const btnSub = $("#btnCreateUserSubmit", formCreate);
+        const days = Number($("#nuPassDays", formCreate).value || 0);
+        const payload = {
+          name: $("#nuName", formCreate).value.trim(),
+          email: $("#nuEmail", formCreate).value.trim(),
+          password: $("#nuPass", formCreate).value,
+          role: $("#nuRole", formCreate).value,
+          plan: days > 0 ? "premium" : "free",
+          pass_days: days
+        };
+        if (btnSub) btnSub.disabled = true;
+        const r = await apiRequest("/admin/users", { method: "POST", body: payload });
+        if (btnSub) btnSub.disabled = false;
+        if (!r.ok) {
+          toast(r.message || "Erreur lors de la création du compte.", "err");
+          return;
+        }
+        formCreate.reset();
+        if (newUserPanel) newUserPanel.hidden = true;
+        toast(days > 0 ? "Utilisateur créé avec son laissez-passer actif !" : "Utilisateur créé avec succès.", "ok");
+        page = 1;
+        load();
+      });
+    }
 
     const debouncedUsers = debounce(() => { page = 1; load(); }, 280);
     $("#fSearch", root).addEventListener("input", (e) => { q = e.target.value.trim(); debouncedUsers(); });

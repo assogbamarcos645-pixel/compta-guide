@@ -137,4 +137,60 @@ class NonRegressionTest extends TestCase
         $this->getJson('/api/v1/courses?status=draft')->assertOk()->assertJsonPath('meta.total', 0);
         $this->getJson('/api/v1/fiches?status=draft')->assertOk()->assertJsonPath('meta.total', 0);
     }
+
+    public function test_admin_can_create_user_and_manage_free_pass_laissez_passer(): void
+    {
+        $admin = User::factory()->create(['role' => 'super_admin']);
+        $adminToken = $admin->createToken('adm')->plainTextToken;
+
+        $editeur = User::factory()->create(['role' => 'editeur']);
+        $editeurToken = $editeur->createToken('ed')->plainTextToken;
+
+        // Un éditeur ne peut pas créer d'utilisateur (403)
+        $this->withToken($editeurToken)->postJson('/api/v1/admin/users', [
+            'name' => 'Test Interdit',
+            'email' => 'interdit@example.com',
+            'password' => 'SecretPass123!',
+        ])->assertForbidden();
+
+        // Le super_admin crée un étudiant avec un Laissez-passer de 120 jours
+        $this->flushHeaders();
+        $this->app['auth']->forgetGuards();
+        $created = $this->withToken($adminToken)->postJson('/api/v1/admin/users', [
+            'name' => 'Étudiant Invité',
+            'email' => 'invite@example.com',
+            'password' => 'SecretPass123!',
+            'role' => 'utilisateur',
+            'pass_days' => 120,
+        ])->assertCreated()
+            ->assertJsonPath('data.plan', 'premium')
+            ->assertJsonPath('data.role', 'utilisateur');
+
+        $newUserId = $created->json('data.id');
+        $newUser = User::findOrFail($newUserId);
+        $this->assertNotNull($newUser->premium_until);
+        $this->assertTrue($newUser->premium_until->isFuture());
+
+        // L'étudiant invité peut se connecter et son Pass gratuit est actif sur /payments/my
+        $this->flushHeaders();
+        $this->app['auth']->forgetGuards();
+        $login = $this->postJson('/api/v1/auth/login', [
+            'email' => 'invite@example.com',
+            'password' => 'SecretPass123!',
+        ])->assertOk();
+        $studentToken = $login->json('data.token');
+
+        $this->withToken($studentToken)->getJson('/api/v1/payments/me')
+            ->assertOk()
+            ->assertJsonPath('data.plan', 'premium');
+
+        // Le super_admin révoque le Laissez-passer (pass_days = 0)
+        $this->flushHeaders();
+        $this->app['auth']->forgetGuards();
+        $this->withToken($adminToken)->patchJson("/api/v1/admin/users/{$newUserId}", [
+            'pass_days' => 0,
+        ])->assertOk()
+            ->assertJsonPath('data.plan', 'free')
+            ->assertJsonPath('data.premium_until', null);
+    }
 }

@@ -216,6 +216,7 @@ Route::prefix('v1')->group(function (): void {
 
             // Utilisateurs (permission: users.manage)
             Route::get('/users', [AdminUserController::class, 'index'])->middleware('permission:users.manage')->name('api.v1.admin.users.index');
+            Route::post('/users', [AdminUserController::class, 'store'])->middleware('permission:users.manage')->name('api.v1.admin.users.store');
             Route::patch('/users/{user}', [AdminUserController::class, 'update'])->middleware('permission:users.manage')->name('api.v1.admin.users.update');
 
             // Revenus & Paiements Mobile Money (permission: users.manage)

@@ -1189,6 +1189,12 @@ paths:
       x-permission: users.manage
       summary: Lister les utilisateurs (paginés, filtrables par rôle et recherche)
       responses: { '200': { description: Liste paginée }, '403': { $ref: '#/components/responses/Forbidden' } }
+    post:
+      tags: [Admin - Utilisateurs & Paramètres]
+      security: [{ bearerAuth: [] }]
+      x-permission: users.manage
+      summary: Créer un utilisateur et lui attribuer éventuellement un laissez-passer Pass Examen & PDF gratuit
+      responses: { '201': { description: Utilisateur créé }, '403': { $ref: '#/components/responses/Forbidden' }, '422': { $ref: '#/components/responses/ValidationError' } }
 
   /admin/users/{user}:
     patch:
