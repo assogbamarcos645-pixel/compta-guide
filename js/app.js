@@ -583,43 +583,18 @@
         </div>
       </section>
 
-      <section class="section" style="padding-top:32px">
+      <section class="section home-band" style="padding-top:44px">
         <div class="wrap">
-          <div class="challenge-banner fade-in" id="homeChallengeBox"></div>
-
-          <div class="bento-grid fade-in">
-            <div class="bento-card bento-progress">
-              <div class="bento-progress-top">
-                <div class="ring">${ring(pct, 26, pct + "%")}</div>
-                <div>
-                  <span class="eyebrow">Votre progression · ${esc(C.short)}</span>
-                  <h3>${read ? `${read} / ${total} chapitres validés` : "Prêt à démarrer ?"}</h3>
-                  <p>${read < total ? `Prochaine étape : <a href="#/cours/${next.id}">${esc(next.title)}</a>` : "Programme terminé, passez au quiz officiel."}</p>
-                </div>
-              </div>
-              <div class="bento-mini-stats">
-                <div><b>${read}/${total}</b><span>Chapitres lus</span></div>
-                <div><b>${best}</b><span>Meilleur score</span></div>
-                <div><b>${state.attempts}</b><span>Quiz terminés</span></div>
-              </div>
+          <div class="section-head">
+            <div>
+              <span class="eyebrow">Parcours universitaire &amp; BTS</span>
+              <h2>Choisissez votre niveau SYSCOHADA</h2>
+              <p>Sélectionnez votre année pour adapter instantanément les chapitres, exercices corrigés, annales et quiz.</p>
             </div>
-
-            <a class="bento-card bento-annales" href="#/fiches">
-              <span class="bento-tag">Nouveau</span>
-              <h3>Fiches &amp; Annales corrigées</h3>
-              <p>Sujets types FASEG, ENEAM, UAC et BTS avec barèmes, écritures comptables et points clés d'examen.</p>
-              <span class="bento-link">Consulter les annales ${icon("arrowR", "ic-sm")}</span>
-            </a>
-
-            <a class="bento-card bento-studio" href="#/outils">
-              <span class="bento-tag bento-tag-gold">${TOOLS.length} outils</span>
-              <h3>Atelier &amp; Simulateurs</h3>
-              <p>TVA 18 %, Amortissements, SIG / CAF, BFR, Plan comptable interactif et générateur d'épreuves.</p>
-              <span class="bento-link">Ouvrir l'atelier ${icon("arrowR", "ic-sm")}</span>
-            </a>
+            <a class="btn btn-outline btn-sm" href="#/dashboard">Mon tableau de bord ${icon("arrowR", "ic-sm")}</a>
           </div>
 
-          <div class="level-cards-grid level-cards-editorial fade-in">
+          <div class="level-cards-grid level-cards-editorial fade-in" style="margin-top:0">
             ${LEVEL_ORDER.map((lvlId, idx) => {
               const lvl = LEVELS_MAP[lvlId];
               const st = getLevelStats(lvlId);
@@ -637,10 +612,42 @@
                 </button>`;
             }).join("")}
           </div>
+
+          <div class="bento-grid fade-in" style="margin-top:24px">
+            <div class="bento-card bento-progress">
+              <div class="bento-progress-top">
+                <div class="ring">${ring(pct, 26, pct + "%")}</div>
+                <div>
+                  <span class="eyebrow">Votre progression · ${esc(C.short)}</span>
+                  <h3>${read ? `${read} / ${total} chapitres validés` : "Prêt à démarrer ?"}</h3>
+                  <p>${read < total ? `Prochaine étape : <a href="#/cours/${next.id}">${esc(next.title)}</a>` : "Programme terminé, passez au quiz officiel."}</p>
+                </div>
+              </div>
+              <div class="bento-mini-stats">
+                <div><b>${read}/${total}</b><span>Chapitres lus</span></div>
+                <div><b>${best}</b><span>Meilleur score</span></div>
+                <div><b>${state.attempts}</b><span>Quiz terminés</span></div>
+              </div>
+            </div>
+
+            <a class="bento-card bento-annales" href="#/fiches">
+              <span class="bento-tag">Examens</span>
+              <h3>Fiches &amp; Annales corrigées</h3>
+              <p>Sujets types FASEG, ENEAM, UAC et BTS avec barèmes, écritures comptables et points clés d'examen.</p>
+              <span class="bento-link">Consulter les annales ${icon("arrowR", "ic-sm")}</span>
+            </a>
+
+            <a class="bento-card bento-studio" href="#/outils">
+              <span class="bento-tag bento-tag-gold">${TOOLS.length} outils</span>
+              <h3>Atelier &amp; Simulateurs</h3>
+              <p>TVA 18 %, Amortissements, SIG / CAF, BFR, Plan comptable interactif et générateur d'épreuves.</p>
+              <span class="bento-link">Ouvrir l'atelier ${icon("arrowR", "ic-sm")}</span>
+            </a>
+          </div>
         </div>
       </section>
 
-      <section class="section story-section" id="homeStorySection">
+      <section class="section story-section home-band-tinted" id="homeStorySection">
         <div class="wrap">
           <div class="section-head">
             <div>
@@ -823,7 +830,7 @@
         </div>
       </section>
 
-      <section class="section">
+      <section class="section home-band">
         <div class="wrap">
           <div class="section-head">
             <div>
@@ -833,9 +840,9 @@
             </div>
             <a class="btn btn-outline btn-sm" href="#/cours/${C.chapters[0].id}">Ouvrir le manuel ${icon("arrowR", "ic-sm")}</a>
           </div>
-          <div class="chapter-grid chapter-grid-editorial">
+          <div class="chapter-grid chapter-grid-editorial" id="homeChapterGrid">
             ${C.chapters.map((c, i) => `
-              <a class="chapter-card" href="#/cours/${c.id}">
+              <a class="chapter-card${i >= 6 ? " home-extra-ch" : ""}" href="#/cours/${c.id}"${i >= 6 ? " hidden" : ""}>
                 <span class="num">Chapitre ${String(i + 1).padStart(2, "0")}
                   ${state.read.has(c.id) ? `<span class="pill ok">${icon("check", "ic-sm")} Lu</span>` : c.key ? `<span class="pill">Essentiel</span>` : ""}
                 </span>
@@ -844,20 +851,25 @@
                 <span class="meta">${icon("clock", "ic-sm")} ${c.minutes} min de lecture</span>
               </a>`).join("")}
           </div>
+          ${total > 6 ? `
+            <div class="home-more-wrap">
+              <button type="button" class="btn btn-outline" id="btnToggleAllChapters">Afficher les ${total} chapitres</button>
+            </div>` : ""}
         </div>
       </section>
 
-      <section class="section" style="padding-bottom:76px">
+      <section class="section home-band-tinted">
         <div class="wrap">
           <div class="section-head">
             <div>
-              <span class="eyebrow">Atelier Pratique</span>
+              <span class="eyebrow">Atelier Pratique · ${TOOLS.length} simulateurs</span>
               <h2>Apprendre en manipulant</h2>
-              <p>Des simulateurs conçus pour ancrer vos réflexes d'auditeur et réussir vos examens.</p>
+              <p>Six outils phares pour ancrer vos réflexes d'auditeur, parmi ${TOOLS.length} simulateurs disponibles gratuitement.</p>
             </div>
+            <a class="btn btn-outline btn-sm" href="#/outils">Voir les ${TOOLS.length} outils ${icon("arrowR", "ic-sm")}</a>
           </div>
           <div class="feature-grid">
-            ${TOOLS.map((t) => `
+            ${TOOLS.slice(0, 6).map((t) => `
               <a class="feature feature-editorial" href="#/outils/${t.id}">
                 <div class="feature-ic">${icon(t.icon)}</div>
                 <h3>${t.label}</h3>
@@ -865,11 +877,52 @@
               </a>`).join("")}
           </div>
         </div>
+      </section>
+
+      <section class="section home-band" style="padding-bottom:76px">
+        <div class="wrap">
+          <div class="section-head" style="margin-bottom:20px">
+            <div>
+              <span class="eyebrow">Entraînement rapide</span>
+              <h2>Testez vos réflexes en 10 secondes</h2>
+              <p>Une question tirée des examens SYSCOHADA avec correction immédiate.</p>
+            </div>
+            <a class="btn btn-outline btn-sm" href="#/quiz">Lancer un quiz complet ${icon("arrowR", "ic-sm")}</a>
+          </div>
+          <div class="challenge-banner fade-in" id="homeChallengeBox" style="margin-bottom:36px"></div>
+
+          <div class="home-cta-band">
+            <div class="home-cta-copy">
+              <span class="home-cta-kicker">Réussite aux examens · L1, L2, L3 &amp; BTS</span>
+              <h2>Préparez vos partiels SYSCOHADA avec une longueur d'avance</h2>
+              <p>Accédez gratuitement aux cours, exercices et simulateurs, ou débloquez le générateur d'épreuves et corrigés PDF en illimité avec le Pass Examen.</p>
+              <div class="home-trust-row">
+                <span>Conforme SYSCOHADA révisé</span>
+                <span>Installable hors connexion (PWA)</span>
+                <span>Activation Mobile Money immédiate</span>
+              </div>
+            </div>
+            <div class="home-cta-actions">
+              <a class="btn btn-hero-gold btn-sheen" href="#/cours/${next.id}">${read ? "Poursuivre ma révision" : "Commencer gratuitement"} ${icon("arrowR", "ic-sm")}</a>
+              <a class="btn btn-hero-glass" href="#/dashboard">Découvrir les Pass Examen</a>
+            </div>
+          </div>
+        </div>
       </section>`;
 
     $$("[data-pick-level]", app).forEach((btn) => {
       btn.addEventListener("click", () => switchLevel(btn.dataset.pickLevel));
     });
+
+    const btnMoreCh = $("#btnToggleAllChapters", app);
+    if (btnMoreCh) {
+      let expanded = false;
+      btnMoreCh.addEventListener("click", () => {
+        expanded = !expanded;
+        $$(".home-extra-ch", app).forEach((card) => { card.hidden = !expanded; });
+        btnMoreCh.textContent = expanded ? "Réduire la liste" : `Afficher les ${total} chapitres`;
+      });
+    }
 
     // Simulateur d'écriture SYSCOHADA interactif dans le Hero
     const LEDGER_CASES = {

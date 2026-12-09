@@ -3786,3 +3786,109 @@ body::before {
   .story-kpi:nth-child(2) { border-bottom: 1px solid rgba(255, 255, 255, 0.07); }
   .story-kpi:nth-child(2) { border-right: 0; }
 }
+
+/* ============================================================
+   RYTHME ÉDITORIAL & BANDEAU DE CONVERSION PAGE D'ACCUEIL
+   ============================================================ */
+.home-band {
+  padding-top: 52px;
+  padding-bottom: 52px;
+}
+.home-band-tinted {
+  padding-top: 56px;
+  padding-bottom: 56px;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--brand) 4%, var(--bg)) 0%, color-mix(in srgb, var(--gold) 3.5%, var(--bg)) 100%);
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+}
+.home-more-wrap {
+  display: flex;
+  justify-content: center;
+  margin-top: 26px;
+}
+
+.home-cta-band {
+  display: grid;
+  grid-template-columns: minmax(0, 1.45fr) auto;
+  gap: 28px;
+  align-items: center;
+  padding: 36px 34px;
+  border-radius: 24px;
+  background:
+    radial-gradient(circle at 88% 15%, rgba(251, 191, 36, 0.22), transparent 46%),
+    linear-gradient(130deg, #041d17 0%, #063b2d 62%, #074c3a 100%);
+  border: 1px solid rgba(252, 211, 77, 0.3);
+  box-shadow: 0 24px 50px -20px rgba(4, 21, 17, 0.5);
+  color: #f3f7f5;
+}
+.home-cta-kicker {
+  display: inline-block;
+  font-size: 11.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: .08em;
+  color: #fcd34d;
+  margin-bottom: 8px;
+}
+.home-cta-copy h2 {
+  color: #ffffff;
+  font-size: clamp(22px, 3vw, 30px);
+  line-height: 1.2;
+  margin: 0 0 10px;
+}
+.home-cta-copy p {
+  margin: 0 0 16px;
+  color: rgba(226, 242, 236, 0.88);
+  font-size: 15px;
+  max-width: 58ch;
+  line-height: 1.6;
+}
+.home-trust-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+}
+.home-trust-row span {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #a7f3d0;
+  padding-left: 14px;
+  position: relative;
+}
+.home-trust-row span::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 50%;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #fbbf24;
+  transform: translateY(-50%);
+}
+.home-cta-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 225px;
+}
+.home-cta-actions .btn {
+  justify-content: center;
+  width: 100%;
+}
+
+@media (max-width: 860px) {
+  .home-band,
+  .home-band-tinted {
+    padding-top: 38px;
+    padding-bottom: 38px;
+  }
+  .home-cta-band {
+    grid-template-columns: 1fr;
+    padding: 26px 22px;
+    gap: 20px;
+  }
+  .home-cta-actions {
+    min-width: 0;
+  }
+}
