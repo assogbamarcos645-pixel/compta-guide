@@ -5897,6 +5897,36 @@
 
       const stApi = window.PUBLIC_API.student;
       const loggedIn = stApi && stApi.isLoggedIn();
+
+      // Vérification silencieuse automatique au retour de SasPay (zéro bannière, zéro attente admin)
+      if (loggedIn && stApi.verifyPayment) {
+        try {
+          const rawPending = localStorage.getItem("cg-pending-saspay");
+          if (rawPending) {
+            const pend = JSON.parse(rawPending);
+            if (pend && pend.paymentId) {
+              const vr = await stApi.verifyPayment(pend.paymentId);
+              if (vr.ok && vr.data && vr.data.approved) {
+                localStorage.removeItem("cg-pending-saspay");
+                if (pend.type === "pass") {
+                  toast("Paiement confirmé ! Votre Pass Examen est activé automatiquement.");
+                } else if (pend.type === "pdf" && pend.offerCode) {
+                  toast("Paiement confirmé ! Votre épreuve PDF est prête.");
+                  setTimeout(() => {
+                    const btnMap = { pdf_sujet: "#btn-exam-download", pdf_corrige: "#btn-correction-download", pdf_complet: "#btn-exam-bundle" };
+                    const targetBtn = $(btnMap[pend.offerCode]);
+                    if (targetBtn) targetBtn.click();
+                  }, 350);
+                }
+              } else if (vr.ok && vr.data && vr.data.status === "failed") {
+                localStorage.removeItem("cg-pending-saspay");
+                toast("Le paiement Mobile Money n'a pas abouti.");
+              }
+            }
+          }
+        } catch (e) {}
+      }
+
       let payState = { plan: "free", premium_until: null, payments: [] };
       if (loggedIn && stApi.fetchMyPayments) {
         const myRes = await stApi.fetchMyPayments();
@@ -5917,22 +5947,6 @@
           <span class="pill ${isPremium ? "ok" : ""}" style="font-weight:700">
             ${isPremium ? `Pass actif jusqu'au ${esc(expiryTxt)}` : (loggedIn ? "Compte Gratuit" : "Connexion requise pour activer")}
           </span>
-        </div>
-
-        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:16px">
-          <label for="mmProviderSelect" style="font-size:13.5px;font-weight:600;color:var(--fg)">Passerelle Mobile Money :</label>
-          <select class="input" id="mmProviderSelect" style="width:auto;min-width:220px">
-            <option value="saspay" selected>SasPay (MTN MoMo / Moov Money · Actif)</option>
-            <option value="fedapay">FedaPay (MTN MoMo / Moov Money)</option>
-            <option value="kkiapay">KKiaPay (MTN MoMo / Moov Money)</option>
-          </select>
-          <div id="mmSasPayFields" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
-            <input class="input" id="mmPhoneInput" type="tel" placeholder="N° Mobile Money (optionnel)" aria-label="Numéro Mobile Money" style="width:210px">
-            <select class="input" id="mmNetworkSelect" aria-label="Réseau Mobile Money" style="width:auto">
-              <option value="mtn_bj">MTN MoMo (BJ)</option>
-              <option value="moov_bj">Moov Money (BJ)</option>
-            </select>
-          </div>
         </div>
 
         <div class="pricing-grid">
@@ -5990,14 +6004,6 @@
           </div>` : ""}
       `;
 
-      const resBox = $("#mmCheckoutResult", box);
-      const provSelect = $("#mmProviderSelect", box);
-      const sasFields = $("#mmSasPayFields", box);
-      if (provSelect && sasFields) {
-        provSelect.addEventListener("change", () => {
-          sasFields.hidden = provSelect.value !== "saspay";
-        });
-      }
       $$(".mm-checkout-btn", box).forEach(btn => {
         btn.addEventListener("click", async () => {
           if (!loggedIn) {
@@ -6006,14 +6012,14 @@
             if (cloudBox) cloudBox.scrollIntoView({ behavior: "smooth", block: "center" });
             return;
           }
-          const provider = provSelect?.value || "fedapay";
           const planCode = btn.getAttribute("data-plan");
-          const phone = provider === "saspay" ? ($("#mmPhoneInput", box)?.value.trim() || "") : "";
-          const network = provider === "saspay" ? ($("#mmNetworkSelect", box)?.value || "mtn_bj") : "";
+          const origLabel = btn.textContent;
           btn.disabled = true;
-          const r = await stApi.checkout({ planCode, provider, phone, network });
-          btn.disabled = false;
+          btn.textContent = "Redirection vers SasPay...";
+          const r = await stApi.checkout({ planCode, provider: "saspay" });
           if (!r.ok || !r.data) {
+            btn.disabled = false;
+            btn.textContent = origLabel;
             if (r.status === 401) {
               toast("Votre session a expiré. Veuillez vous reconnecter ci-dessus.");
               syncStudentAccountBar();
@@ -6026,46 +6032,21 @@
             toast(r.message || "Impossible d'initialiser le paiement.");
             return;
           }
-          resBox.hidden = false;
-          const payBtnHtml = r.data.checkout_url
-            ? `<div style="margin-top:10px"><a class="btn btn-primary btn-sm" href="${esc(r.data.checkout_url)}" target="_blank" rel="noopener noreferrer">Payer maintenant sur FedaPay (MTN MoMo / Moov Money)</a></div>`
-            : "";
-          const noticeHtml = r.data.provider_notice
-            ? `<div style="margin-top:6px;font-size:12.5px;color:var(--warn, var(--gold))">${esc(r.data.provider_notice)}</div>`
-            : "";
-          resBox.innerHTML = `
-            <div class="callout" style="margin:0">
-              <strong>Transaction initialisée (${esc(r.data.provider.toUpperCase())})</strong><br>
-              Référence : <code>${esc(r.data.transaction_ref)}</code> · Montant : <strong>${Number(r.data.amount_xof).toLocaleString("fr-FR")} F CFA</strong> · Statut : <strong id="mmLiveStatus">${esc(r.data.status)}</strong>.
-              ${payBtnHtml}
-              ${noticeHtml}
-              <div style="margin-top:8px;display:flex;gap:8px;align-items:center;flex-wrap:wrap">
-                <button class="btn btn-outline btn-sm" id="btnVerifyPassNow" type="button">Vérifier &amp; Activer automatiquement</button>
-                <small style="color:var(--muted)">Activation automatique dès confirmation Mobile Money (sans attente admin).</small>
-              </div>
-            </div>`;
-          toast("Demande de paiement Mobile Money enregistrée !");
-
-          const pid = r.data.payment_id;
-          let tries = 0;
-          const runVerify = async (manual = false) => {
-            if (!pid || !stApi.verifyPayment) return false;
-            const vr = await stApi.verifyPayment(pid);
-            if (vr.ok && vr.data && vr.data.approved) {
-              toast("Paiement confirmé ! Votre Pass Examen est activé automatiquement.");
-              renderPassExamenBox();
-              return true;
-            }
-            if (manual) toast("Paiement toujours en attente de confirmation Mobile Money.");
-            return false;
-          };
-          const verifyBtn = $("#btnVerifyPassNow", resBox);
-          if (verifyBtn) verifyBtn.addEventListener("click", () => runVerify(true));
-          const poll = setInterval(async () => {
-            tries++;
-            if (tries > 18 || !resBox.isConnected) { clearInterval(poll); return; }
-            if (await runVerify(false)) clearInterval(poll);
-          }, 5000);
+          if (r.data.checkout_url) {
+            try {
+              localStorage.setItem("cg-pending-saspay", JSON.stringify({
+                paymentId: r.data.payment_id,
+                type: "pass",
+                planCode,
+                ts: Date.now()
+              }));
+            } catch (e) {}
+            window.location.href = r.data.checkout_url;
+            return;
+          }
+          btn.disabled = false;
+          btn.textContent = origLabel;
+          toast(r.data.provider_notice || "Lien de paiement SasPay indisponible pour le moment.");
         });
       });
     };
@@ -6379,20 +6360,9 @@
             <strong>Connexion étudiant requise :</strong> votre session n'est pas active (ou a expiré). Connectez-vous ou créez un compte gratuit ci-dessous pour régler <strong>${offer.amount} F CFA</strong> et télécharger votre PDF.
           </div>` : `
           <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:14px">
-            <select class="input" id="pdfProviderSel" style="width:auto;min-width:210px">
-              <option value="saspay" selected>SasPay (MTN MoMo / Moov Money)</option>
-              <option value="fedapay">FedaPay (MTN MoMo / Moov Money)</option>
-              <option value="kkiapay">KKiaPay (MTN MoMo / Moov Money)</option>
-            </select>
-            <input class="input" id="pdfPhoneInp" type="tel" placeholder="N° Mobile Money (optionnel)" style="width:205px">
-            <select class="input" id="pdfNetSel" style="width:auto">
-              <option value="mtn_bj">MTN MoMo (BJ)</option>
-              <option value="moov_bj">Moov Money (BJ)</option>
-            </select>
-            <button class="btn btn-primary btn-sm" id="btnPayPdfNow" type="button">Payer ${offer.amount} F CFA</button>
-            <button class="btn btn-outline btn-sm" id="btnVerifyPdfPay" type="button">J'ai payé · Générer le PDF</button>
+            <button class="btn btn-primary btn-sm" id="btnPayPdfNow" type="button">Payer ${offer.amount} F CFA sur SasPay (Mobile Money)</button>
+            <small style="color:var(--muted)">Redirection directe · Déblocage automatique dès paiement confirmé.</small>
           </div>
-          <div id="pdfPayStatus" style="margin-top:12px" hidden></div>
         `}`;
 
       payBox.scrollIntoView({ behavior: "smooth", block: "center" });
@@ -6404,29 +6374,15 @@
         return;
       }
 
-      const provSel = $("#pdfProviderSel", payBox);
-      const phoneInp = $("#pdfPhoneInp", payBox);
-      const netSel = $("#pdfNetSel", payBox);
-      provSel.addEventListener("change", () => {
-        const isSas = provSel.value === "saspay";
-        phoneInp.hidden = !isSas;
-        netSel.hidden = !isSas;
-      });
-
-      const statusEl = $("#pdfPayStatus", payBox);
-      let activePdfPaymentId = null;
       $("#btnPayPdfNow", payBox).addEventListener("click", async (e) => {
         const btn = e.currentTarget;
+        const origLabel = btn.textContent;
         btn.disabled = true;
-        const provider = provSel.value;
-        const r = await stApi.checkout({
-          planCode: offer.code,
-          provider,
-          phone: provider === "saspay" ? phoneInp.value.trim() : "",
-          network: provider === "saspay" ? netSel.value : ""
-        });
-        btn.disabled = false;
+        btn.textContent = "Redirection vers SasPay...";
+        const r = await stApi.checkout({ planCode: offer.code, provider: "saspay" });
         if (!r.ok || !r.data) {
+          btn.disabled = false;
+          btn.textContent = origLabel;
           if (r.status === 401) {
             toast("Votre session a expiré. Reconnectez-vous ci-dessous puis relancez le paiement.");
             syncStudentAccountBar();
@@ -6438,60 +6394,22 @@
           toast(r.message || "Impossible d'initialiser le paiement.");
           return;
         }
-        activePdfPaymentId = r.data.payment_id;
-        const payLink = r.data.checkout_url
-          ? `<div style="margin-top:8px"><a class="btn btn-primary btn-sm" href="${esc(r.data.checkout_url)}" target="_blank" rel="noopener noreferrer">Ouvrir la page de paiement (${offer.amount} F CFA)</a></div>`
-          : "";
-        const notice = r.data.provider_notice
-          ? `<div style="margin-top:6px;font-size:12.5px;color:var(--gold)">${esc(r.data.provider_notice)}</div>`
-          : "";
-        statusEl.hidden = false;
-        statusEl.innerHTML = `
-          <div class="callout" style="margin:0">
-            <strong>Paiement initialisé (${offer.amount} F CFA)</strong> · Référence : <code>${esc(r.data.transaction_ref)}</code>.
-            ${payLink}${notice}
-            <div style="margin-top:6px"><small style="color:var(--muted)">Vérification automatique active : dès confirmation Mobile Money, votre PDF se génère tout seul.</small></div>
-          </div>`;
-        toast("Paiement initialisé (" + offer.amount + " F CFA).");
-        renderPassExamenBox();
-
-        let pdfTries = 0;
-        const pdfPoll = setInterval(async () => {
-          pdfTries++;
-          if (pdfTries > 18 || payBox.hidden || !payBox.isConnected) { clearInterval(pdfPoll); return; }
-          if (activePdfPaymentId && stApi.verifyPayment) {
-            const vr = await stApi.verifyPayment(activePdfPaymentId);
-            if (vr.ok && vr.data && vr.data.approved) {
-              clearInterval(pdfPoll);
-              markPdfTxUsed(activePdfPaymentId);
-              payBox.hidden = true;
-              toast("Paiement confirmé automatiquement ! Génération du PDF...");
-              offer.run(forceNew);
-            }
-          }
-        }, 5000);
-      });
-
-      $("#btnVerifyPdfPay", payBox).addEventListener("click", async () => {
-        if (activePdfPaymentId && stApi.verifyPayment) {
-          const vr = await stApi.verifyPayment(activePdfPaymentId);
-          if (vr.ok && vr.data && vr.data.approved) {
-            markPdfTxUsed(activePdfPaymentId);
-            payBox.hidden = true;
-            toast("Paiement confirmé automatiquement ! Génération du PDF...");
-            offer.run(forceNew);
-            return;
-          }
+        if (r.data.checkout_url) {
+          try {
+            localStorage.setItem("cg-pending-saspay", JSON.stringify({
+              paymentId: r.data.payment_id,
+              type: "pdf",
+              offerCode: offer.code,
+              forceNew,
+              ts: Date.now()
+            }));
+          } catch (e) {}
+          window.location.href = r.data.checkout_url;
+          return;
         }
-        const recheck = await checkPdfAccess(offer.code);
-        if (recheck.allowed) {
-          if (recheck.txId) markPdfTxUsed(recheck.txId);
-          payBox.hidden = true;
-          toast("Paiement confirmé ! Génération du PDF en cours...");
-          offer.run(forceNew);
-        } else {
-          toast("Paiement non encore confirmé. Validez le paiement Mobile Money puis réessayez.");
-        }
+        btn.disabled = false;
+        btn.textContent = origLabel;
+        toast(r.data.provider_notice || "Lien de paiement SasPay indisponible pour le moment.");
       });
     }
 
