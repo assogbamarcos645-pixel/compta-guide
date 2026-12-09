@@ -2994,10 +2994,13 @@
     };
     let lang = "fr";
     try { if (localStorage.getItem(KEY) === "en") lang = "en"; } catch (_) {}
+    let cache = {};
+    try { cache = JSON.parse(localStorage.getItem("cg-adm-i18n-en") || "{}") || {}; } catch (_) {}
     let busy = false;
     const apply = () => {
       if (busy) return;
       busy = true;
+      const pending = [];
       try {
         document.documentElement.lang = lang;
         const btn = $("#btnAdminLang");
@@ -3006,19 +3009,40 @@
         let n;
         while ((n = w.nextNode())) {
           const p = n.parentElement;
-          if (!p || p.tagName === "SCRIPT" || p.tagName === "STYLE") continue;
+          if (!p || p.tagName === "SCRIPT" || p.tagName === "STYLE" || p.tagName === "CODE" || (p.closest && p.closest("#btnAdminLang"))) continue;
           if (lang === "en") {
             const orig = n._admFr !== undefined ? n._admFr : n.nodeValue;
-            const tr = MAP[orig.trim()];
+            const trimmed = orig.trim();
+            const tr = MAP[trimmed] || cache[trimmed];
             if (tr) {
               if (n._admFr === undefined) n._admFr = orig;
-              n.nodeValue = orig.replace(orig.trim(), tr);
+              if (n.nodeValue !== orig.replace(trimmed, tr)) n.nodeValue = orig.replace(trimmed, tr);
+            } else if (trimmed.length >= 3 && /[a-zA-ZÀ-ÿ]{2,}/.test(trimmed) && !/^[\d\s.,+%:=−–—/()|·•-]+(\s*(F\s*CFA|XOF|%|min))?$/i.test(trimmed) && !/@/.test(trimmed)) {
+              if (n._admFr === undefined) n._admFr = orig;
+              pending.push({ n, orig, trimmed });
             }
           } else if (n._admFr !== undefined && n.nodeValue !== n._admFr) {
             n.nodeValue = n._admFr;
           }
         }
       } finally { busy = false; }
+      if (lang === "en" && pending.length) {
+        const uniq = Array.from(new Set(pending.map((x) => x.trimmed))).slice(0, 60);
+        const SEP = "\n§§§\n";
+        fetch("https://translate.googleapis.com/translate_a/single?client=gtx&sl=fr&tl=en&dt=t&q=" + encodeURIComponent(uniq.join(SEP)))
+          .then((r) => (r.ok ? r.json() : null))
+          .then((d) => {
+            if (!d || !Array.isArray(d[0]) || lang !== "en") return;
+            const parts = d[0].map((x) => (Array.isArray(x) ? x[0] : "")).join("").split(/\s*§§§\s*/);
+            if (parts.length !== uniq.length) return;
+            uniq.forEach((k, i) => { if (parts[i]) cache[k] = parts[i].trim(); });
+            try { localStorage.setItem("cg-adm-i18n-en", JSON.stringify(cache)); } catch (_) {}
+            pending.forEach(({ n, orig, trimmed }) => {
+              if (lang === "en" && n.isConnected && cache[trimmed]) n.nodeValue = orig.replace(trimmed, cache[trimmed]);
+            });
+          })
+          .catch(() => {});
+      }
     };
     const btn = $("#btnAdminLang");
     if (btn) {
@@ -3031,7 +3055,12 @@
     apply();
     const main = $("#adminMain");
     if (main && "MutationObserver" in window) {
-      new MutationObserver(() => { if (lang === "en") Promise.resolve().then(apply); }).observe(main, { childList: true, subtree: true });
+      let tmr = 0;
+      new MutationObserver(() => {
+        if (lang !== "en") return;
+        clearTimeout(tmr);
+        tmr = setTimeout(apply, 60);
+      }).observe(main, { childList: true, subtree: true });
     }
   })();
 

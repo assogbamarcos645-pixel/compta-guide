@@ -1,14 +1,24 @@
 /* ============================================================
-   js/i18n.js — Traduction instantanée Français <-> Anglais
-   Compta Guide — Plateforme SYSCOHADA révisé
+   js/i18n.js — Traduction intégrale Français <-> Anglais
+   Niveau 1 : Dictionnaire comptable SYSCOHADA instantané (0 ms, hors-ligne)
+   Niveau 2 : Traduction automatique complète en cache pour tous les contenus
    ============================================================ */
 (function () {
   const STORAGE_KEY = "cg1-lang";
+  const CACHE_KEY = "cg1-i18n-en-v1";
+  const MAX_CACHE = 800;
 
   const EXACT = {
     // Navigation & Chrome
     "Aller au contenu": "Skip to content",
     "Comptabilité SYSCOHADA": "SYSCOHADA Accounting",
+    "Comptabilité Générale I": "General Accounting I",
+    "Comptabilité Générale II": "General Accounting II",
+    "Comptabilité des sociétés": "Corporate Accounting",
+    "1re année": "1st Year",
+    "2e année": "2nd Year",
+    "3e année": "3rd Year",
+    "Initiation & opérations courantes": "Fundamentals & Day-to-Day Operations",
     "1re année · Compta Générale I": "1st Year · General Accounting I",
     "2e année · Travaux d'inventaire": "2nd Year · Year-End Adjustments",
     "3e année · Compta des sociétés": "3rd Year · Corporate Accounting",
@@ -23,14 +33,15 @@
     "Progrès": "Progress",
     "Rechercher": "Search",
     "Déconnexion": "Sign out",
-    "Clair": "Light",
-    "Sombre": "Dark",
     "Niveau :": "Level:",
     "En ligne": "Online",
     "Hors ligne": "Offline",
     "Échap": "Esc",
 
     // Hero
+    "La comptabilité": "Accounting",
+    "devient": "becomes",
+    "visuelle & interactive": "visual & interactive",
     "Démarrer gratuitement": "Start for free",
     "Reprendre le cours": "Resume course",
     "Annales & Fiches": "Past Papers & Sheets",
@@ -121,6 +132,24 @@
     "Copier l'écriture": "Copy entry",
     "Ouvrir le simulateur": "Open simulator",
 
+    // 16 Outils
+    "Calculateur de facture": "Invoice Calculator",
+    "Compte en T": "T-Account Simulator",
+    "Balance à 6 colonnes": "6-Column Trial Balance",
+    "Amortissement & Cession": "Depreciation & Disposal",
+    "Fiche de stock (CMUP/PEPS)": "Inventory Card (WAC/FIFO)",
+    "SIG & CAFG": "Profit Margins & Cash Flow",
+    "Rapprochement bancaire": "Bank Reconciliation",
+    "Affectation du résultat": "Profit Allocation",
+    "Capital & DPS / DA": "Share Capital & Rights Issue",
+    "Plan comptable SYSCOHADA": "SYSCOHADA Chart of Accounts",
+    "Guide du compte": "Account Finder Guide",
+    "Trouver l'anomalie": "Spot the Error",
+    "Fiches du plan comptable": "Chart of Accounts Flashcards",
+    "Classer au bilan": "Balance Sheet Classifier",
+    "Déclaration de TVA": "VAT Return Simulator",
+    "Générateur infini": "Infinite Exercise Generator",
+
     // Chapitres, Atelier, Défi & CTA final
     "Ouvrir le manuel": "Open textbook",
     "Essentiel": "Core",
@@ -186,8 +215,28 @@
     [/^Votre progression · (.+)$/, "Your Progress · $1"],
     [/^Pass actif jusqu'au (.+)$/, "Pass active until $1"],
     [/^TVA collectée \((.+)\)$/, "Output VAT ($1)"],
-    [/^TVA \((.+)\)$/, "VAT ($1)"]
+    [/^TVA \((.+)\)$/, "VAT ($1)"],
+    [/^TVA 18 % UEMOA$/, "18% VAT WAEMU"],
+    [/^19,25 % CEMAC$/, "19.25% CEMAC"],
+    [/^0 % Export$/, "0% Export"]
   ];
+
+  // Cache persistant des traductions complètes FR -> EN
+  let memCache = {};
+  try {
+    const raw = localStorage.getItem(CACHE_KEY);
+    if (raw) memCache = JSON.parse(raw) || {};
+  } catch (_) { memCache = {}; }
+
+  const saveCache = () => {
+    try {
+      const keys = Object.keys(memCache);
+      if (keys.length > MAX_CACHE) {
+        keys.slice(0, keys.length - MAX_CACHE).forEach((k) => delete memCache[k]);
+      }
+      localStorage.setItem(CACHE_KEY, JSON.stringify(memCache));
+    } catch (_) {}
+  };
 
   let currentLang = "fr";
   try {
@@ -195,7 +244,17 @@
     if (saved === "en" || saved === "fr") currentLang = saved;
   } catch (_) {}
 
-  const translateStr = (str) => {
+  const shouldRemoteTranslate = (trimmed) => {
+    if (trimmed.length < 3) return false;
+    // Ignore chiffres purs, montants F CFA, codes comptes, URLs, symboles
+    if (/^[\d\s.,+%€$:=−–—/()|·•-]+(\s*(F\s*CFA|XOF|%|K|M|ans|j|min))?$/i.test(trimmed)) return false;
+    if (/^(https?:\/\/|#|\/|\d{2,4}\s*\/\s*\d{2,4})/i.test(trimmed)) return false;
+    if (/^(SD|SC)\s*:/i.test(trimmed)) return false;
+    if (/^(EN|FR|OHADA|SYSCOHADA|L1|L2|L3|L1–L3|BTS|UAC|ENEAM|FASEG|Ctrl K)$/i.test(trimmed)) return false;
+    return /[a-zA-ZÀ-ÿ]{2,}/.test(trimmed);
+  };
+
+  const translateLocal = (str) => {
     const trimmed = str.trim();
     if (!trimmed) return null;
     if (EXACT[trimmed]) return str.replace(trimmed, EXACT[trimmed]);
@@ -203,20 +262,56 @@
       const [re, rep] = REGEX_EN[i];
       if (re.test(trimmed)) return str.replace(trimmed, trimmed.replace(re, rep));
     }
+    if (memCache[trimmed]) return str.replace(trimmed, memCache[trimmed]);
     return null;
+  };
+
+  const fetchBatchEn = async (texts) => {
+    const SEP = "\n§§§\n";
+    const joined = texts.join(SEP);
+    const url = "https://translate.googleapis.com/translate_a/single?client=gtx&sl=fr&tl=en&dt=t&q=" + encodeURIComponent(joined);
+    const res = await fetch(url);
+    if (!res.ok) return null;
+    const data = await res.json();
+    if (!Array.isArray(data) || !Array.isArray(data[0])) return null;
+    const full = data[0].map((part) => (Array.isArray(part) ? part[0] : "")).join("");
+    const parts = full.split(/\s*§§§\s*/);
+    if (parts.length !== texts.length) {
+      // Fallback unitaire si le séparateur a été altéré
+      const out = [];
+      for (let i = 0; i < texts.length; i++) {
+        const u2 = "https://translate.googleapis.com/translate_a/single?client=gtx&sl=fr&tl=en&dt=t&q=" + encodeURIComponent(texts[i]);
+        const r2 = await fetch(u2);
+        if (!r2.ok) { out.push(texts[i]); continue; }
+        const d2 = await r2.json();
+        out.push(Array.isArray(d2) && Array.isArray(d2[0]) ? d2[0].map((p) => p[0] || "").join("") : texts[i]);
+      }
+      return out;
+    }
+    return parts;
+  };
+
+  let inflight = 0;
+  const setToggleLabel = () => {
+    const btn = document.getElementById("langToggle");
+    if (!btn) return;
+    if (inflight > 0 && currentLang === "en") {
+      btn.textContent = "…";
+    } else {
+      btn.textContent = currentLang === "en" ? "FR" : "EN";
+    }
+    btn.title = currentLang === "en" ? "Passer en français" : "Switch to English";
   };
 
   let applying = false;
   const apply = (root = document.body) => {
     if (applying || !root) return;
     applying = true;
+    const pendingNodes = [];
     try {
       document.documentElement.lang = currentLang;
-      const btn = document.getElementById("langToggle");
-      if (btn) {
-        btn.textContent = currentLang === "en" ? "FR" : "EN";
-        btn.title = currentLang === "en" ? "Passer en français" : "Switch to English";
-      }
+      setToggleLabel();
+
       const searchIn = document.getElementById("searchInput");
       if (searchIn) {
         if (!searchIn.dataset.phFr) searchIn.dataset.phFr = searchIn.placeholder;
@@ -229,13 +324,21 @@
       let node;
       while ((node = walker.nextNode())) {
         const parent = node.parentElement;
-        if (!parent || parent.tagName === "SCRIPT" || parent.tagName === "STYLE" || parent.tagName === "CODE") continue;
+        if (!parent || parent.tagName === "SCRIPT" || parent.tagName === "STYLE" || parent.tagName === "CODE" || parent.tagName === "KBD") continue;
+        if (parent.closest && parent.closest("#langToggle")) continue;
+
         if (currentLang === "en") {
           const orig = node._cgFr !== undefined ? node._cgFr : node.nodeValue;
-          const tr = translateStr(orig);
-          if (tr !== null && tr !== node.nodeValue) {
+          const tr = translateLocal(orig);
+          if (tr !== null) {
             if (node._cgFr === undefined) node._cgFr = orig;
-            node.nodeValue = tr;
+            if (node.nodeValue !== tr) node.nodeValue = tr;
+          } else {
+            const trimmed = orig.trim();
+            if (shouldRemoteTranslate(trimmed)) {
+              if (node._cgFr === undefined) node._cgFr = orig;
+              pendingNodes.push({ node, orig, trimmed });
+            }
           }
         } else if (node._cgFr !== undefined && node.nodeValue !== node._cgFr) {
           node.nodeValue = node._cgFr;
@@ -244,16 +347,72 @@
     } finally {
       applying = false;
     }
+
+    if (currentLang === "en" && pendingNodes.length) {
+      translatePending(pendingNodes);
+    }
   };
 
-  let queued = false;
-  const scheduleApply = () => {
-    if (queued || currentLang !== "en") return;
-    queued = true;
-    Promise.resolve().then(() => {
-      queued = false;
-      apply(document.body);
+  const translatePending = async (items) => {
+    // Regroupe par textes uniques puis découpe en lots <= 1200 caractères
+    const uniqueMap = new Map();
+    items.forEach((it) => {
+      if (!uniqueMap.has(it.trimmed)) uniqueMap.set(it.trimmed, []);
+      uniqueMap.get(it.trimmed).push(it);
     });
+    const keys = Array.from(uniqueMap.keys());
+    const chunks = [];
+    let cur = [], curLen = 0;
+    for (let i = 0; i < keys.length; i++) {
+      const k = keys[i];
+      if (cur.length && (curLen + k.length > 1200 || cur.length >= 18)) {
+        chunks.push(cur);
+        cur = [];
+        curLen = 0;
+      }
+      cur.push(k);
+      curLen += k.length + 6;
+    }
+    if (cur.length) chunks.push(cur);
+
+    inflight++;
+    setToggleLabel();
+    try {
+      for (let c = 0; c < chunks.length; c++) {
+        if (currentLang !== "en") break;
+        const batch = chunks[c];
+        try {
+          const translated = await fetchBatchEn(batch);
+          if (!translated || currentLang !== "en") continue;
+          let dirty = false;
+          batch.forEach((origKey, idx) => {
+            const enVal = (translated[idx] || "").trim();
+            if (!enVal) return;
+            memCache[origKey] = enVal;
+            dirty = true;
+            const targets = uniqueMap.get(origKey) || [];
+            targets.forEach(({ node, orig }) => {
+              if (currentLang === "en" && node.isConnected) {
+                node.nodeValue = orig.replace(origKey, enVal);
+              }
+            });
+          });
+          if (dirty) saveCache();
+        } catch (_) {
+          // Hors-ligne ou quota temporaire : le dictionnaire local reste actif
+        }
+      }
+    } finally {
+      inflight = Math.max(0, inflight - 1);
+      setToggleLabel();
+    }
+  };
+
+  let timer = 0;
+  const scheduleApply = () => {
+    if (currentLang !== "en") return;
+    clearTimeout(timer);
+    timer = setTimeout(() => apply(document.body), 45);
   };
 
   const setLang = (lang) => {
