@@ -640,6 +640,140 @@
         </div>
       </section>
 
+      <section class="section story-section" id="homeStorySection">
+        <div class="wrap">
+          <div class="section-head">
+            <div>
+              <span class="eyebrow">Parcours visuel · Scrollytelling SYSCOHADA</span>
+              <h2>Du justificatif au Bilan en 4 actes</h2>
+              <p>Faites défiler (ou cliquez sur une étape) pour voir une vente de 1 000 000 F CFA traverser toute la chaîne comptable OHADA.</p>
+            </div>
+            <a class="btn btn-outline btn-sm" href="#/outils/facture">Tester le simulateur ${icon("arrowR", "ic-sm")}</a>
+          </div>
+
+          <div class="story-mobile-tabs" role="tablist" aria-label="Étapes du cycle comptable">
+            <button class="story-mtab active" type="button" data-story-jump="0">01 Facture</button>
+            <button class="story-mtab" type="button" data-story-jump="1">02 Journal</button>
+            <button class="story-mtab" type="button" data-story-jump="2">03 Grand-Livre</button>
+            <button class="story-mtab" type="button" data-story-jump="3">04 Bilan</button>
+          </div>
+
+          <div class="story-grid">
+            <div class="story-steps">
+              <div class="story-rail" aria-hidden="true"><i id="storyRailFill"></i></div>
+
+              <article class="story-step is-active" data-story-step="0" tabindex="0">
+                <span class="story-step-badge">Acte 01 · Pièce justificative</span>
+                <h3>La facture de vente (RRR + TVA 18 %)</h3>
+                <p>Toute écriture commence par une pièce probante. Sur un brut de <strong>1 000 000 F CFA</strong> avec 5 % de remise, le net commercial vaut <strong>950 000 F CFA</strong>. La TVA à 18 % ajoute 171 000 F CFA pour un Net à payer TTC de <strong>1 121 000 F CFA</strong>.</p>
+                <div class="story-step-meta"><span>Net commercial : 950 000</span><span>TVA 18 % : 171 000</span></div>
+              </article>
+
+              <article class="story-step" data-story-step="1" tabindex="0">
+                <span class="story-step-badge">Acte 02 · Livre-Journal</span>
+                <h3>L'écriture en partie double équilibrée</h3>
+                <p>Le compte client <code>411</code> enregistre l'emploi (la créance TTC au Débit). En contrepartie, le produit <code>701</code> (HT) et la dette fiscale <code>4431</code> (TVA) sont crédités. L'égalité <strong>Débit = Crédit</strong> est vérifiée au franc près.</p>
+                <div class="story-step-meta"><span>Débit : 1 121 000</span><span>Crédit : 1 121 000</span></div>
+              </article>
+
+              <article class="story-step" data-story-step="2" tabindex="0">
+                <span class="story-step-badge">Acte 03 · Grand-Livre</span>
+                <h3>Le report dans les comptes en T</h3>
+                <p>Chaque ligne du journal est ventilée dans son compte individuel. Le Grand-Livre permet de lire instantanément le solde de chaque tiers, de la TVA collectée et du chiffre d'affaires cumulé.</p>
+                <div class="story-step-meta"><span>411 : SD 1 121 000</span><span>701 : SC 950 000</span></div>
+              </article>
+
+              <article class="story-step" data-story-step="3" tabindex="0">
+                <span class="story-step-badge">Acte 04 · États financiers</span>
+                <h3>Impact direct sur le Bilan &amp; le Résultat</h3>
+                <p>En fin d'exercice, les soldes alimentent le Bilan (Actif circulant +1 121 000, Dette fiscale +171 000) et le Compte de résultat (+950 000 de bénéfice brut). Le Bilan reste parfaitement équilibré : <strong>Actif = Passif</strong>.</p>
+                <div class="story-step-meta"><span>Actif : +1 121 000</span><span>Passif + Résultat : +1 121 000</span></div>
+              </article>
+            </div>
+
+            <div class="story-stage-wrap">
+              <div class="story-stage" id="homeStoryStage" data-active-step="0">
+                <div class="story-stage-head">
+                  <div>
+                    <span class="story-stage-kicker" id="storyStageKicker">ACTE 01 / 04 · PIÈCE JUSTIFICATIVE</span>
+                    <strong id="storyStageTitle">Facture de Doit n° F-2026-042</strong>
+                  </div>
+                  <span class="story-stage-pill" id="storyStagePct">25 %</span>
+                </div>
+
+                <div class="story-stage-body">
+                  <!-- Pane 0: Facture -->
+                  <div class="story-pane is-active" data-story-pane="0">
+                    <div class="story-doc">
+                      <div class="story-doc-row"><span>Montant Brut HT</span><b>1 000 000 F CFA</b></div>
+                      <div class="story-doc-row is-accent"><span>Remise commerciale (5 %)</span><b>− 50 000 F CFA</b></div>
+                      <div class="story-doc-row is-sub"><span>Net commercial (Base HT)</span><b>950 000 F CFA</b></div>
+                      <div class="story-doc-row"><span>TVA collectée (18 %)</span><b>+ 171 000 F CFA</b></div>
+                      <div class="story-doc-total"><span>NET À PAYER TTC</span><strong>1 121 000 F CFA</strong></div>
+                    </div>
+                  </div>
+
+                  <!-- Pane 1: Journal -->
+                  <div class="story-pane" data-story-pane="1">
+                    <div class="story-journal">
+                      <div class="story-j-head"><span>Compte</span><span>Intitulé</span><span>Débit</span><span>Crédit</span></div>
+                      <div class="story-j-row is-d"><code>411</code><span>Clients</span><b>1 121 000</b><span></span></div>
+                      <div class="story-j-row is-c"><code>701</code><span>Ventes de marchandises</span><span></span><b>950 000</b></div>
+                      <div class="story-j-row is-c"><code>4431</code><span>TVA facturée sur ventes</span><span></span><b>171 000</b></div>
+                      <div class="story-j-foot"><span>Équilibre vérifié</span><strong>1 121 000 = 1 121 000</strong></div>
+                    </div>
+                  </div>
+
+                  <!-- Pane 2: Grand-Livre (Comptes en T) -->
+                  <div class="story-pane" data-story-pane="2">
+                    <div class="story-tgrid">
+                      <div class="story-tcard">
+                        <div class="story-thead">411 Clients</div>
+                        <div class="story-tcols"><div><small>D</small><b>1 121 000</b></div><div><small>C</small><span>—</span></div></div>
+                        <div class="story-tfoot">SD : 1 121 000</div>
+                      </div>
+                      <div class="story-tcard">
+                        <div class="story-thead">701 Ventes</div>
+                        <div class="story-tcols"><div><small>D</small><span>—</span></div><div><small>C</small><b>950 000</b></div></div>
+                        <div class="story-tfoot">SC : 950 000</div>
+                      </div>
+                      <div class="story-tcard">
+                        <div class="story-thead">4431 TVA fact.</div>
+                        <div class="story-tcols"><div><small>D</small><span>—</span></div><div><small>C</small><b>171 000</b></div></div>
+                        <div class="story-tfoot">SC : 171 000</div>
+                      </div>
+                    </div>
+                  </div>
+
+                  <!-- Pane 3: Bilan équilibré -->
+                  <div class="story-pane" data-story-pane="3">
+                    <div class="story-bilan">
+                      <div class="story-bilan-col">
+                        <div class="story-bilan-h">ACTIF (Emplois)</div>
+                        <div class="story-bilan-item"><span>Créances clients (411)</span><b>1 121 000</b></div>
+                        <div class="story-bilan-bar"><i style="width:100%"></i></div>
+                        <div class="story-bilan-tot"><span>Total Actif</span><strong>1 121 000 F CFA</strong></div>
+                      </div>
+                      <div class="story-bilan-col">
+                        <div class="story-bilan-h">PASSIF (Ressources)</div>
+                        <div class="story-bilan-item"><span>Résultat net (131)</span><b>950 000</b></div>
+                        <div class="story-bilan-item"><span>État, TVA facturée (4431)</span><b>171 000</b></div>
+                        <div class="story-bilan-bar is-split"><i style="width:84.7%"></i><em style="width:15.3%"></em></div>
+                        <div class="story-bilan-tot"><span>Total Passif</span><strong>1 121 000 F CFA</strong></div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="story-stage-progress" aria-hidden="true">
+                  <i id="storyStageBar"></i>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
       <section class="section">
         <div class="wrap">
           <div class="section-head">
@@ -771,6 +905,123 @@
       };
       renderChallenge();
     }
+
+    // Scrollytelling SYSCOHADA + Scroll-Scrub GPU 60 FPS (Hero + Rail + Révélations)
+    const reduceMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const heroStage = $(".hero-stage", app);
+    const storySection = $("#homeStorySection", app);
+    const storyStage = $("#homeStoryStage", app);
+    const storyRailFill = $("#storyRailFill", app);
+    const storyStageBar = $("#storyStageBar", app);
+    const storyKicker = $("#storyStageKicker", app);
+    const storyTitle = $("#storyStageTitle", app);
+    const storyPct = $("#storyStagePct", app);
+    const storySteps = $$("[data-story-step]", app);
+    const storyPanes = $$("[data-story-pane]", app);
+    const storyMTabs = $$("[data-story-jump]", app);
+
+    const STORY_META = [
+      ["ACTE 01 / 04 · PIÈCE JUSTIFICATIVE", "Facture de Doit n° F-2026-042", "25 %"],
+      ["ACTE 02 / 04 · LIVRE-JOURNAL", "Écriture en partie double SYSCOHADA", "50 %"],
+      ["ACTE 03 / 04 · GRAND-LIVRE", "Ventilation en comptes en T", "75 %"],
+      ["ACTE 04 / 04 · ÉTATS FINANCIERS", "Équilibre Bilan & Résultat net", "100 %"]
+    ];
+    let activeStoryStep = 0;
+
+    const setStoryStep = (idx) => {
+      const n = Math.max(0, Math.min(STORY_META.length - 1, idx));
+      if (n === activeStoryStep && storyStage && storyStage.dataset.activeStep === String(n)) return;
+      activeStoryStep = n;
+      if (storyStage) storyStage.dataset.activeStep = String(n);
+      if (storyKicker) storyKicker.textContent = STORY_META[n][0];
+      if (storyTitle) storyTitle.textContent = STORY_META[n][1];
+      if (storyPct) storyPct.textContent = STORY_META[n][2];
+      storySteps.forEach((el, i) => el.classList.toggle("is-active", i === n));
+      storyPanes.forEach((el, i) => el.classList.toggle("is-active", i === n));
+      storyMTabs.forEach((el, i) => el.classList.toggle("active", i === n));
+      if (storyStageBar) storyStageBar.style.transform = `scaleX(${(n + 1) / STORY_META.length})`;
+    };
+
+    storySteps.forEach((el) => {
+      const idx = Number(el.dataset.storyStep);
+      el.addEventListener("click", () => setStoryStep(idx));
+      el.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setStoryStep(idx); }
+      });
+    });
+    storyMTabs.forEach((btn) => {
+      btn.addEventListener("click", () => setStoryStep(Number(btn.dataset.storyJump)));
+    });
+    setStoryStep(0);
+
+    let rafId = 0;
+    const updateScrollScrub = () => {
+      rafId = 0;
+      const vh = window.innerHeight || 800;
+
+      // 1. Hero scroll-scrub GPU (parallaxe douce)
+      if (heroStage && !reduceMotion) {
+        const rect = heroStage.getBoundingClientRect();
+        const heroH = Math.max(rect.height, 1);
+        const progress = Math.max(0, Math.min(1, -rect.top / heroH));
+        heroStage.style.setProperty("--hero-scrub", progress.toFixed(4));
+      }
+
+      // 2. Scrollytelling rail & détection d'étape active au scroll
+      if (storySection) {
+        const sRect = storySection.getBoundingClientRect();
+        const span = Math.max(sRect.height - vh * 0.55, 1);
+        const raw = (-sRect.top + vh * 0.25) / span;
+        const clamped = Math.max(0, Math.min(1, raw));
+        if (storyRailFill) storyRailFill.style.transform = `scaleY(${Math.max(0.08, clamped).toFixed(4)})`;
+
+        if (window.innerWidth > 900 && storySteps.length) {
+          const anchor = vh * 0.42;
+          let bestIdx = activeStoryStep;
+          let bestDist = Infinity;
+          storySteps.forEach((stepEl, i) => {
+            const r = stepEl.getBoundingClientRect();
+            const center = r.top + r.height * 0.5;
+            const d = Math.abs(center - anchor);
+            if (d < bestDist) { bestDist = d; bestIdx = i; }
+          });
+          setStoryStep(bestIdx);
+        }
+      }
+    };
+
+    const onScroll = () => {
+      if (!rafId) rafId = window.requestAnimationFrame(updateScrollScrub);
+    };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("resize", onScroll, { passive: true });
+    updateScrollScrub();
+
+    // Révélation progressive fluide des cartes au scroll
+    let revealObs = null;
+    const revealTargets = $$(".bento-card, .level-card", app);
+    if (!reduceMotion && "IntersectionObserver" in window && revealTargets.length) {
+      revealTargets.forEach((el, i) => {
+        el.classList.add("scrub-reveal");
+        el.style.setProperty("--reveal-delay", `${Math.min(i * 55, 220)}ms`);
+      });
+      revealObs = new IntersectionObserver((entries) => {
+        entries.forEach((entry) => {
+          if (entry.isIntersecting) {
+            entry.target.classList.add("is-visible");
+            revealObs.unobserve(entry.target);
+          }
+        });
+      }, { threshold: 0.12, rootMargin: "0px 0px -30px 0px" });
+      revealTargets.forEach((el) => revealObs.observe(el));
+    }
+
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("resize", onScroll);
+      if (rafId) window.cancelAnimationFrame(rafId);
+      if (revealObs) revealObs.disconnect();
+    };
   }
 
   /* Schémas pédagogiques SVG intégrés en code */
@@ -7235,6 +7486,27 @@
   });
 
   addEventListener("hashchange", render);
+
+  // Barre de progression dorée liée au scroll (GPU scaleX, passive)
+  (function initGlobalScrollBar() {
+    const bar = $("#scrollScrubBar");
+    if (!bar) return;
+    let ticking = false;
+    const paint = () => {
+      ticking = false;
+      const doc = document.documentElement;
+      const max = Math.max(doc.scrollHeight - window.innerHeight, 0);
+      const ratio = max > 20 ? Math.max(0, Math.min(1, window.scrollY / max)) : 0;
+      bar.style.transform = `scaleX(${ratio.toFixed(4)})`;
+    };
+    const onScroll = () => {
+      if (!ticking) { ticking = true; window.requestAnimationFrame(paint); }
+    };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("resize", onScroll, { passive: true });
+    window.addEventListener("hashchange", () => setTimeout(paint, 80));
+    paint();
+  })();
   initParticles();
   render();
   if (window.PUBLIC_API && typeof window.PUBLIC_API.isEnabled === "function" && window.PUBLIC_API.isEnabled()) {
