@@ -12,6 +12,7 @@ use App\Models\Exercise;
 use App\Models\GlossaryTerm;
 use App\Models\QuizQuestion;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Support\Facades\Cache;
 
 class LevelBundleController extends Controller
 {
@@ -21,29 +22,38 @@ class LevelBundleController extends Controller
             abort(404);
         }
 
-        $chapters = Chapter::query()->forLevel($level)->published()->orderBy('position')->get();
-        $exercises = Exercise::query()->forLevel($level)->published()->orderBy('position')->get();
-        $questions = QuizQuestion::query()->forLevel($level)->published()->orderBy('created_at')->get();
-        $glossary = GlossaryTerm::query()->forLevel($level)->published()->orderBy('term')->get();
+        $build = static function () use ($level): array {
+            $chapters = Chapter::query()->forLevel($level)->published()->orderBy('position')->get();
+            $exercises = Exercise::query()->forLevel($level)->published()->orderBy('position')->get();
+            $questions = QuizQuestion::query()->forLevel($level)->published()->orderBy('created_at')->get();
+            $glossary = GlossaryTerm::query()->forLevel($level)->published()->orderBy('term')->get();
 
-        return response()->json([
-            'data' => [
-                'level_id' => $level,
-                'chapters' => ChapterResource::collection($chapters),
-                'exercises' => ExerciseResource::collection($exercises),
-                'quiz_questions' => QuizQuestionResource::collection($questions),
-                'glossary_terms' => GlossaryTermResource::collection($glossary),
-            ],
-            'meta' => [
-                'counts' => [
-                    'chapters' => $chapters->count(),
-                    'exercises' => $exercises->count(),
-                    'quiz_questions' => $questions->count(),
-                    'glossary_terms' => $glossary->count(),
+            return [
+                'data' => [
+                    'level_id' => $level,
+                    'chapters' => ChapterResource::collection($chapters)->resolve(),
+                    'exercises' => ExerciseResource::collection($exercises)->resolve(),
+                    'quiz_questions' => QuizQuestionResource::collection($questions)->resolve(),
+                    'glossary_terms' => GlossaryTermResource::collection($glossary)->resolve(),
                 ],
-                'generated_at' => now()->toIso8601String(),
-            ],
-        ])->header('X-API-Version', 'v1')
+                'meta' => [
+                    'counts' => [
+                        'chapters' => $chapters->count(),
+                        'exercises' => $exercises->count(),
+                        'quiz_questions' => $questions->count(),
+                        'glossary_terms' => $glossary->count(),
+                    ],
+                    'generated_at' => now()->toIso8601String(),
+                ],
+            ];
+        };
+
+        $payload = app()->environment('testing')
+            ? $build()
+            : Cache::remember("api.v1.bundle.{$level}", 120, $build);
+
+        return response()->json($payload)
+            ->header('X-API-Version', 'v1')
             ->header('Cache-Control', 'public, max-age=60, stale-while-revalidate=300');
     }
 }

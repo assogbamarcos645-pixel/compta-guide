@@ -14,6 +14,8 @@ RUN apk add --no-cache \
         echo 'opcache.interned_strings_buffer=16'; \
         echo 'opcache.max_accelerated_files=10000'; \
         echo 'opcache.validate_timestamps=0'; \
+        echo 'zlib.output_compression=On'; \
+        echo 'zlib.output_compression_level=6'; \
     } > /usr/local/etc/php/conf.d/opcache-prod.ini
 
 COPY --from=composer:2 /usr/bin/composer /usr/bin/composer

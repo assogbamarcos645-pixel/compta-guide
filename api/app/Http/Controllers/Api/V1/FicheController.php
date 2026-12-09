@@ -16,6 +16,7 @@ use App\Support\ContentQuery;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
@@ -29,7 +30,7 @@ class FicheController extends Controller
         private readonly ActivityLogger $activityLogger,
     ) {}
 
-    public function index(Request $request): AnonymousResourceCollection
+    public function index(Request $request): AnonymousResourceCollection|JsonResponse
     {
         $isAdmin = $request->is('api/v1/admin/*');
 
@@ -58,6 +59,16 @@ class FicheController extends Controller
 
         ContentQuery::applySort($query, $request, self::ALLOWED_SORTS, 'position', 'asc');
         $perPage = ContentQuery::perPage($request, 20);
+
+        if (! $isAdmin && ! app()->environment('testing')) {
+            $cacheKey = 'api.v1.fiches.'.md5($request->getQueryString() ?: 'default');
+            $paginated = Cache::remember($cacheKey, 90, static fn () => $query->paginate($perPage)->withQueryString());
+
+            return FicheResource::collection($paginated)
+                ->additional(['meta_cache' => 'hit'])
+                ->response()
+                ->header('Cache-Control', 'public, max-age=60, stale-while-revalidate=300');
+        }
 
         return FicheResource::collection($query->paginate($perPage)->withQueryString());
     }

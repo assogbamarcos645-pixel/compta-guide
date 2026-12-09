@@ -745,3 +745,13 @@ body::before {
   backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
 }
+
+
+/* Optimisation GPU 60 FPS sur smartphones */
+@media (max-width: 760px) {
+  .panel, .card, .kpi-card, .item-card, .page-head {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    background: color-mix(in srgb, var(--surface) 97%, transparent);
+  }
+}
