@@ -128,7 +128,7 @@
     (function () {
       try {
         var t = localStorage.getItem("cg1-theme");
-        if (!t || ["light", "dark", "paper", "contrast"].indexOf(t) === -1) {
+        if (!t || ["light", "dark"].indexOf(t) === -1) {
           t = window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
         }
         document.documentElement.setAttribute("data-theme", t);
@@ -180,6 +180,7 @@
           <span class="user-account-name" id="userAccountName"></span>
           <button class="btn btn-ghost btn-sm" id="btnLogout" type="button" style="height:30px;padding:0 10px;font-size:12.5px">Déconnexion</button>
         </div>
+        <button class="lang-toggle-btn" id="langToggle" type="button" aria-label="Switch language (FR / EN)" title="Français / English">EN</button>
         <div class="theme-menu-wrap" id="themeMenuWrap">
           <button class="icon-btn" id="themeToggle" type="button" aria-label="Choisir le thème" aria-haspopup="menu" aria-expanded="false" aria-controls="themeMenu">
             <svg class="ic ic-moon" viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
@@ -193,14 +194,6 @@
             <button type="button" class="theme-opt" role="menuitemradio" data-theme-opt="dark">
               <span class="theme-swatch theme-swatch-dark" aria-hidden="true"></span>
               <span>Sombre</span>
-            </button>
-            <button type="button" class="theme-opt" role="menuitemradio" data-theme-opt="paper">
-              <span class="theme-swatch theme-swatch-paper" aria-hidden="true"></span>
-              <span>Papier · Lecture</span>
-            </button>
-            <button type="button" class="theme-opt" role="menuitemradio" data-theme-opt="contrast">
-              <span class="theme-swatch theme-swatch-contrast" aria-hidden="true"></span>
-              <span>Contraste élevé</span>
             </button>
           </div>
         </div>
@@ -417,6 +410,7 @@
   <script src="data/data-l1.js" defer></script>
   <script src="data/data-l2.js" defer></script>
   <script src="data/data-l3.js" defer></script>
+  <script src="js/i18n.js" defer></script>
   <script src="js/app.js" defer></script>
   <script>
     if ('serviceWorker' in navigator) {

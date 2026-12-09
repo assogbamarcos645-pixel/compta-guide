@@ -4048,3 +4048,27 @@ body::before {
     -webkit-backdrop-filter: blur(12px) saturate(175%) !important;
   }
 }
+
+/* Bouton de changement de langue FR / EN */
+.lang-toggle-btn {
+  height: 36px;
+  min-width: 40px;
+  padding: 0 10px;
+  border-radius: 10px;
+  border: 1px solid var(--lg-border, var(--line));
+  background: var(--lg-glaze), var(--lg-surface);
+  color: var(--ink);
+  font-family: var(--mono);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: .04em;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: border-color .16s, background-color .16s, transform .14s;
+}
+.lang-toggle-btn:hover {
+  border-color: var(--brand);
+  transform: translateY(-1px);
+}

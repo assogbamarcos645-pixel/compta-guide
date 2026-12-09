@@ -26,7 +26,7 @@
     (function () {
       try {
         var t = localStorage.getItem("cg-admin-theme") || localStorage.getItem("cg1-theme");
-        if (!t || ["light", "dark", "paper", "contrast"].indexOf(t) === -1) {
+        if (!t || ["light", "dark"].indexOf(t) === -1) {
           t = window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
         }
         document.documentElement.setAttribute("data-theme", t);
@@ -122,6 +122,7 @@
         </button>
         <button class="btn btn-outline btn-sm" id="btnInstallPwa" type="button" hidden>Installer</button>
         <span class="pill pill-brand topbar-role" id="topbarRole">Admin</span>
+        <button class="btn btn-outline btn-sm" id="btnAdminLang" type="button" aria-label="Switch language (FR / EN)" style="min-height:34px;padding:0 10px;font-weight:700">EN</button>
         <button class="icon-btn" id="btnThemeToggle" type="button" aria-label="Changer de thème" title="Changer de thème (Clair / Sombre)">
           <svg class="ic" viewBox="0 0 24 24"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
         </button>

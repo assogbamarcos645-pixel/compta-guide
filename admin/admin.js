@@ -2699,8 +2699,6 @@
               <select class="input" id="sTheme">
                 <option value="light" ${curTheme === "light" ? "selected" : ""}>Clair</option>
                 <option value="dark" ${curTheme === "dark" ? "selected" : ""}>Sombre</option>
-                <option value="paper" ${curTheme === "paper" ? "selected" : ""}>Papier · Lecture</option>
-                <option value="contrast" ${curTheme === "contrast" ? "selected" : ""}>Contraste élevé</option>
               </select>
             </div>
             <div class="field">
@@ -2965,6 +2963,83 @@
       toast(next === "dark" ? "Thème sombre activé." : "Thème clair activé.");
     });
   }
+
+  /* ── Traduction FR / EN de la PWA Admin ────────────────── */
+  (function initAdminI18n() {
+    const KEY = "cg1-lang";
+    const MAP = {
+      "Tableau de bord": "Dashboard",
+      "Cours": "Courses",
+      "Chapitres": "Chapters",
+      "Exercices": "Exercises",
+      "Quiz": "Quizzes",
+      "Fiches PDF": "PDF Study Sheets",
+      "Glossaire": "Glossary",
+      "Médias": "Media",
+      "Utilisateurs": "Users",
+      "Utilisateurs & Laissez-passer": "Users & Free Passes",
+      "Revenus & Paiements": "Revenue & Payments",
+      "Journal d'activité": "Activity Logs",
+      "Paramètres": "Settings",
+      "Déconnexion": "Sign out",
+      "+ Ajouter un utilisateur": "+ Add user",
+      "Créer un compte utilisateur": "Create user account",
+      "Créer le compte": "Create account",
+      "Annuler": "Cancel",
+      "Enregistrer": "Save",
+      "Compte gratuit": "Free account",
+      "Laissez-passer illimité": "Unlimited pass",
+      "Clair": "Light",
+      "Sombre": "Dark",
+      "Thème d'affichage": "Display theme",
+      "Préférences locales": "Local preferences",
+      "Configuration serveur": "Server configuration",
+      "Sécurité de la session": "Session security",
+      "Déconnexion (cet appareil)": "Sign out (this device)",
+      "Déconnecter tous les appareils": "Sign out all devices"
+    };
+    let lang = "fr";
+    try { if (localStorage.getItem(KEY) === "en") lang = "en"; } catch (_) {}
+    let busy = false;
+    const apply = () => {
+      if (busy) return;
+      busy = true;
+      try {
+        document.documentElement.lang = lang;
+        const btn = $("#btnAdminLang");
+        if (btn) btn.textContent = lang === "en" ? "FR" : "EN";
+        const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, null);
+        let n;
+        while ((n = w.nextNode())) {
+          const p = n.parentElement;
+          if (!p || p.tagName === "SCRIPT" || p.tagName === "STYLE") continue;
+          if (lang === "en") {
+            const orig = n._admFr !== undefined ? n._admFr : n.nodeValue;
+            const tr = MAP[orig.trim()];
+            if (tr) {
+              if (n._admFr === undefined) n._admFr = orig;
+              n.nodeValue = orig.replace(orig.trim(), tr);
+            }
+          } else if (n._admFr !== undefined && n.nodeValue !== n._admFr) {
+            n.nodeValue = n._admFr;
+          }
+        }
+      } finally { busy = false; }
+    };
+    const btn = $("#btnAdminLang");
+    if (btn) {
+      btn.addEventListener("click", () => {
+        lang = lang === "en" ? "fr" : "en";
+        try { localStorage.setItem(KEY, lang); } catch (_) {}
+        apply();
+      });
+    }
+    apply();
+    const main = $("#adminMain");
+    if (main && "MutationObserver" in window) {
+      new MutationObserver(() => { if (lang === "en") Promise.resolve().then(apply); }).observe(main, { childList: true, subtree: true });
+    }
+  })();
 
   /* ── Palette de commande rapide (Ctrl+K) ────────────────── */
   const cmdModal = $("#cmdModal");
