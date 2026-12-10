@@ -2774,6 +2774,7 @@
         </div>
         <div class="page-actions">
           <button class="btn btn-outline" id="btnPayRefresh" type="button">Actualiser</button>
+          <button class="btn btn-danger btn-sm" id="btnPayPurge" type="button">Réinitialiser à 0 F</button>
         </div>
       </div>
 
@@ -2859,10 +2860,10 @@
             <div class="item-meta">
               <strong>${esc(u.name || "Étudiant")}</strong> (${esc(u.email || "—")}) · Offre : <code>${esc(p.plan_code)}</code> (${p.duration_days || 30} j) · ${esc(dt)}
             </div>
-            ${p.status === "pending" ? `
-              <div class="item-actions" style="margin-top:8px">
-                <button class="btn btn-primary btn-sm btn-approve-pay" type="button" data-id="${esc(p.id)}" data-ref="${esc(p.transaction_ref)}" data-amt="${esc(p.amount_xof)}">Valider &amp; Activer le Pass</button>
-              </div>` : ""}
+            <div class="item-actions" style="margin-top:8px">
+              ${p.status === "pending" ? `<button class="btn btn-primary btn-sm btn-approve-pay" type="button" data-id="${esc(p.id)}" data-ref="${esc(p.transaction_ref)}" data-amt="${esc(p.amount_xof)}">Valider &amp; Activer le Pass</button>` : ""}
+              <button class="btn btn-outline btn-sm btn-del-pay" type="button" data-id="${esc(p.id)}" data-ref="${esc(p.transaction_ref)}">Supprimer</button>
+            </div>
           </div>`;
       }).join("")}</div>`;
 
@@ -2886,6 +2887,26 @@
         });
       });
 
+      $$(".btn-del-pay", listEl).forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          const ok = await confirmAction(
+            "Supprimer cette transaction ?",
+            `La transaction ${btn.dataset.ref} sera supprimée définitivement des compteurs de revenus.`,
+            "Supprimer"
+          );
+          if (!ok) return;
+          btn.disabled = true;
+          const r = await apiRequest(`/admin/payments/${encodeURIComponent(btn.dataset.id)}`, { method: "DELETE" });
+          if (r.ok) {
+            toast("Transaction supprimée.", "ok");
+            load();
+          } else {
+            btn.disabled = false;
+            toast(r.message || "Échec de suppression.", "err");
+          }
+        });
+      });
+
       const meta = res.meta || { current_page: 1, last_page: 1 };
       pagerEl.innerHTML = meta.last_page > 1
         ? `<div class="pager"><button class="btn btn-outline btn-sm" id="payPrev" ${meta.current_page <= 1 ? "disabled" : ""}>Précédent</button><span>Page ${meta.current_page} / ${meta.last_page}</span><button class="btn btn-outline btn-sm" id="payNext" ${meta.current_page >= meta.last_page ? "disabled" : ""}>Suivant</button></div>`
@@ -2904,6 +2925,27 @@
     $("#payStatusFilter", root).addEventListener("change", (e) => { st.status = e.target.value; st.page = 1; load(); });
     $("#payProviderFilter", root).addEventListener("change", (e) => { st.provider = e.target.value; st.page = 1; load(); });
     $("#btnPayRefresh", root).addEventListener("click", load);
+    const btnPurge = $("#btnPayPurge", root);
+    if (btnPurge) {
+      btnPurge.addEventListener("click", async () => {
+        const ok = await confirmAction(
+          "Réinitialiser les compteurs de revenus à 0 F ?",
+          "Toutes les transactions de test enregistrées seront supprimées afin de repartir sur des compteurs vides (0 F CFA). Les laissez-passer manuels des utilisateurs ne sont pas touchés.",
+          "Tout réinitialiser à 0 F"
+        );
+        if (!ok) return;
+        btnPurge.disabled = true;
+        const r = await apiRequest("/admin/payments", { method: "DELETE" });
+        btnPurge.disabled = false;
+        if (r.ok) {
+          toast("Compteurs de revenus réinitialisés à 0 F CFA.", "ok");
+          st.page = 1;
+          load();
+        } else {
+          toast(r.message || "Échec de la réinitialisation.", "err");
+        }
+      });
+    }
 
     load();
   }

@@ -224,6 +224,55 @@ class PaymentController extends Controller
         ]);
     }
 
+    /**
+     * Supprimer une transaction (ex. paiement de test) — réservé aux admins autorisés.
+     */
+    public function adminDestroy(Request $request, Payment $payment): JsonResponse
+    {
+        $ref = $payment->transaction_ref;
+        $amount = $payment->amount_xof;
+        $payment->delete();
+
+        $this->activityLogger->log(
+            $request->user(),
+            'payment.deleted',
+            null,
+            "Suppression du paiement {$ref} ({$amount} F CFA)",
+            ['transaction_ref' => $ref, 'amount_xof' => $amount],
+            $request,
+            'success',
+        );
+
+        return response()->json([
+            'data' => ['deleted' => true, 'transaction_ref' => $ref],
+            'message' => 'Transaction supprimée.',
+        ]);
+    }
+
+    /**
+     * Purger l'historique des paiements de test pour remettre les compteurs de revenus à 0.
+     */
+    public function adminPurge(Request $request): JsonResponse
+    {
+        $count = Payment::query()->count();
+        Payment::query()->delete();
+
+        $this->activityLogger->log(
+            $request->user(),
+            'payment.purged',
+            null,
+            "Réinitialisation des compteurs de revenus ({$count} transaction(s) supprimée(s))",
+            ['deleted_count' => $count],
+            $request,
+            'success',
+        );
+
+        return response()->json([
+            'data' => ['deleted_count' => $count],
+            'message' => "Compteurs de revenus réinitialisés à 0 F CFA ({$count} transaction(s) supprimée(s)).",
+        ]);
+    }
+
     public function checkout(Request $request): JsonResponse
     {
         $data = $request->validate([

@@ -221,7 +221,9 @@ Route::prefix('v1')->group(function (): void {
 
             // Revenus & Paiements Mobile Money (permission: users.manage)
             Route::get('/payments', [PaymentController::class, 'adminIndex'])->middleware('permission:users.manage')->name('api.v1.admin.payments.index');
+            Route::delete('/payments', [PaymentController::class, 'adminPurge'])->middleware('permission:users.manage')->name('api.v1.admin.payments.purge');
             Route::post('/payments/{payment}/approve', [PaymentController::class, 'adminApprove'])->middleware('permission:users.manage')->name('api.v1.admin.payments.approve');
+            Route::delete('/payments/{payment}', [PaymentController::class, 'adminDestroy'])->middleware('permission:users.manage')->name('api.v1.admin.payments.destroy');
 
             // Journaux d'activité (permission: logs.view)
             Route::get('/activity-logs', [ActivityLogController::class, 'index'])->middleware('permission:logs.view')->name('api.v1.admin.logs.index');

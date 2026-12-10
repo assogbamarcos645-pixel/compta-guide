@@ -374,4 +374,55 @@ class PaymentWebhookTest extends TestCase
             ->assertStatus(409)
             ->assertJsonPath('error.code', 'ALREADY_CONSUMED');
     }
+
+    public function test_admin_can_delete_and_purge_test_payments_to_reset_revenue_counters(): void
+    {
+        $student = User::factory()->create(['plan' => 'free']);
+        $p1 = Payment::create([
+            'user_id' => $student->id,
+            'provider' => 'saspay',
+            'transaction_ref' => 'CG-TESTDEL01',
+            'plan_code' => 'pass_examen_30j',
+            'amount_xof' => 1000,
+            'duration_days' => 30,
+            'status' => Payment::STATUS_APPROVED,
+            'paid_at' => now(),
+        ]);
+        Payment::create([
+            'user_id' => $student->id,
+            'provider' => 'fedapay',
+            'transaction_ref' => 'CG-TESTDEL02',
+            'plan_code' => 'pass_semestre',
+            'amount_xof' => 3000,
+            'duration_days' => 120,
+            'status' => Payment::STATUS_APPROVED,
+            'paid_at' => now(),
+        ]);
+
+        // Un étudiant ne peut pas purger les paiements (403)
+        Sanctum::actingAs($student);
+        $this->deleteJson('/api/v1/admin/payments')->assertForbidden();
+
+        // Le super_admin supprime une transaction puis purge tout pour remettre à 0 F CFA
+        $admin = User::factory()->create(['role' => 'super_admin']);
+        Sanctum::actingAs($admin);
+
+        $this->deleteJson("/api/v1/admin/payments/{$p1->id}")
+            ->assertOk()
+            ->assertJsonPath('data.deleted', true);
+
+        $this->getJson('/api/v1/admin/payments')
+            ->assertOk()
+            ->assertJsonPath('stats.total_revenue_xof', 3000);
+
+        $this->deleteJson('/api/v1/admin/payments')
+            ->assertOk()
+            ->assertJsonPath('data.deleted_count', 1);
+
+        $this->getJson('/api/v1/admin/payments')
+            ->assertOk()
+            ->assertJsonPath('stats.total_revenue_xof', 0)
+            ->assertJsonPath('stats.month_revenue_xof', 0)
+            ->assertJsonPath('stats.approved_count', 0);
+    }
 }
