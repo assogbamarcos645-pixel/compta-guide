@@ -1,5 +1,13 @@
 # Comptabilité SYSCOHADA — Plateforme PWA de Révision (1re, 2e & 3e année)
 
+**Site officiel en ligne :** [https://compta-guide.vercel.app/](https://compta-guide.vercel.app/)
+
+- [Programme Licence 1 / BTS — Comptabilité Générale I](https://compta-guide.vercel.app/cours-syscohada-l1.html)
+- [Programme Licence 2 / BTS — Travaux d'inventaire](https://compta-guide.vercel.app/cours-syscohada-l2.html)
+- [Programme Licence 3 — Comptabilité des Sociétés OHADA](https://compta-guide.vercel.app/cours-syscohada-l3.html)
+- [Fiches de révision & Annales corrigées PDF](https://compta-guide.vercel.app/annales-fiches-syscohada.html)
+- [16 Simulateurs & Outils comptables SYSCOHADA gratuits](https://compta-guide.vercel.app/outils-simulateurs-syscohada.html)
+
 Une application web progressive (PWA) moderne, interactive et complète pour l'apprentissage et la révision de la **Comptabilité Générale I (1re année)**, de la **Comptabilité Générale II — Travaux d'inventaire (2e année)** et de la **Comptabilité des sociétés (3e année)**, conforme au référentiel **SYSCOHADA révisé (OHADA)** et à l'**AUSCGIE**.
 
 ---
