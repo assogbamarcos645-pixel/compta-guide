@@ -2416,7 +2416,10 @@
           </div>
           <div>
             <label class="label" for="nuPass">Mot de passe (8 car. min.)</label>
-            <input class="input" id="nuPass" type="password" required minlength="8" placeholder="Mot de passe initial" />
+            <div class="pwd-wrap">
+              <input class="input" id="nuPass" type="password" required minlength="8" placeholder="Mot de passe initial" />
+              <button class="pwd-toggle" type="button" data-toggle-pwd="nuPass" aria-label="Afficher le mot de passe" aria-pressed="false" title="Afficher / masquer"></button>
+            </div>
           </div>
           <div>
             <label class="label" for="nuRole">Rôle</label>
@@ -2990,6 +2993,19 @@
   $("#btnQuickLogout").addEventListener("click", doLogout);
   const sidebarLogoutBtn = $("#btnSidebarLogout");
   if (sidebarLogoutBtn) sidebarLogoutBtn.addEventListener("click", doLogout);
+  // Bouton Afficher / Masquer le mot de passe (connexion admin & création utilisateur)
+  document.addEventListener("click", (e) => {
+    const btn = e.target.closest("[data-toggle-pwd]");
+    if (!btn) return;
+    const inp = document.getElementById(btn.dataset.togglePwd);
+    if (!inp) return;
+    const show = inp.type === "password";
+    inp.type = show ? "text" : "password";
+    btn.classList.toggle("is-visible", show);
+    btn.setAttribute("aria-pressed", show ? "true" : "false");
+    btn.setAttribute("aria-label", show ? "Masquer le mot de passe" : "Afficher le mot de passe");
+  });
+
   // Mode Clair / Sombre automatique par défaut + bascule instantanée en 1 clic
   (function initAdminThemeToggle() {
     const mq = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)");

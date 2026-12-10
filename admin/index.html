@@ -83,7 +83,10 @@
         </div>
         <div class="field">
           <label for="loginPassword">Mot de passe</label>
-          <input class="input" id="loginPassword" type="password" autocomplete="current-password" required placeholder="Votre mot de passe" />
+          <div class="pwd-wrap">
+            <input class="input" id="loginPassword" type="password" autocomplete="current-password" required placeholder="Votre mot de passe" />
+            <button class="pwd-toggle" type="button" data-toggle-pwd="loginPassword" aria-label="Afficher le mot de passe" aria-pressed="false" title="Afficher / masquer"></button>
+          </div>
         </div>
         <div class="field">
           <label for="loginApiUrl">URL de l'API (v1)</label>

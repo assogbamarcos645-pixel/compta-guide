@@ -6305,7 +6305,10 @@
             <form id="stAuthForm" style="display:grid;grid-template-columns:repeat(auto-fit, minmax(170px, 1fr));gap:8px;align-items:center">
               <input class="input" id="stName" type="text" placeholder="Votre nom" aria-label="Votre nom" hidden />
               <input class="input" id="stEmail" type="email" required placeholder="Votre e-mail" aria-label="Votre e-mail" />
-              <input class="input" id="stPass" type="password" required minlength="8" placeholder="Mot de passe (8+ car.)" aria-label="Mot de passe" />
+              <div class="pwd-wrap">
+                <input class="input" id="stPass" type="password" required minlength="8" placeholder="Mot de passe (8+ car.)" aria-label="Mot de passe" />
+                <button class="pwd-toggle" type="button" data-toggle-pwd="stPass" aria-label="Afficher le mot de passe" aria-pressed="false" title="Afficher / masquer"></button>
+              </div>
               <button class="btn btn-primary btn-sm" id="stSubmit" type="submit">Se connecter</button>
             </form>
             <div id="stAuthErr" role="alert" style="color:var(--bad);font-size:13px;margin-top:8px" hidden></div>
@@ -7689,6 +7692,19 @@
   window.addEventListener("student-auth:expired", () => {
     syncStudentAccountBar();
     if (location.hash.startsWith("#/dashboard")) render();
+  });
+
+  // Bouton Afficher / Masquer le mot de passe (connexion & inscription)
+  document.addEventListener("click", (e) => {
+    const btn = e.target.closest("[data-toggle-pwd]");
+    if (!btn) return;
+    const inp = document.getElementById(btn.dataset.togglePwd);
+    if (!inp) return;
+    const show = inp.type === "password";
+    inp.type = show ? "text" : "password";
+    btn.classList.toggle("is-visible", show);
+    btn.setAttribute("aria-pressed", show ? "true" : "false");
+    btn.setAttribute("aria-label", show ? "Masquer le mot de passe" : "Afficher le mot de passe");
   });
 
   addEventListener("hashchange", render);

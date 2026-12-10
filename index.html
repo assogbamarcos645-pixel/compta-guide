@@ -345,7 +345,10 @@
         </div>
         <div class="field">
           <label for="loginPassword">Mot de passe</label>
-          <input class="input" id="loginPassword" type="password" autocomplete="current-password" required placeholder="Votre mot de passe" />
+          <div class="pwd-wrap">
+            <input class="input" id="loginPassword" type="password" autocomplete="current-password" required placeholder="Votre mot de passe" />
+            <button class="pwd-toggle" type="button" data-toggle-pwd="loginPassword" aria-label="Afficher le mot de passe" aria-pressed="false" title="Afficher / masquer"></button>
+          </div>
         </div>
         <button class="btn btn-primary" id="btnLoginSubmit" type="submit" style="width:100%;margin-top:6px">Se connecter</button>
         <div style="text-align:center;margin-top:12px">
@@ -365,7 +368,10 @@
         </div>
         <div class="field">
           <label for="signupPassword">Mot de passe (8 caractères minimum)</label>
-          <input class="input" id="signupPassword" type="password" autocomplete="new-password" minlength="8" required placeholder="Choisissez un mot de passe solide" data-clarity-mask="true" />
+          <div class="pwd-wrap">
+            <input class="input" id="signupPassword" type="password" autocomplete="new-password" minlength="8" required placeholder="Choisissez un mot de passe solide" data-clarity-mask="true" />
+            <button class="pwd-toggle" type="button" data-toggle-pwd="signupPassword" aria-label="Afficher le mot de passe" aria-pressed="false" title="Afficher / masquer"></button>
+          </div>
         </div>
         <label class="auth-consent">
           <input type="checkbox" id="signupConsent" required />
