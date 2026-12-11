@@ -2773,7 +2773,7 @@
         <div>
           <span class="eyebrow">Monétisation Mobile Money</span>
           <h1>Revenus &amp; Paiements</h1>
-          <p>Suivi des transactions FedaPay, SasPay et KKiaPay en F CFA et activation manuelle des Pass Examen.</p>
+          <p>Suivi des transactions SasPay, SebPay, FedaPay et KKiaPay en F CFA et activation manuelle des Pass Examen.</p>
         </div>
         <div class="page-actions">
           <button class="btn btn-outline" id="btnPayRefresh" type="button">Actualiser</button>
@@ -2795,8 +2795,9 @@
           </select>
           <select class="input" id="payProviderFilter" aria-label="Filtrer par passerelle">
             <option value="">Toutes passerelles</option>
-            <option value="fedapay">FedaPay</option>
             <option value="saspay">SasPay</option>
+            <option value="sebpay">SebPay</option>
+            <option value="fedapay">FedaPay</option>
             <option value="kkiapay">KKiaPay</option>
           </select>
         </div>

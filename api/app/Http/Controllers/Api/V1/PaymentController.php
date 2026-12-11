@@ -320,6 +320,19 @@ class PaymentController extends Controller
             if ($providerNotice) {
                 $meta['provider_notice'] = $providerNotice;
             }
+        } elseif ($data['provider'] === 'sebpay') {
+            $seb = $this->createSebPayCheckout($user, $plan, $ref);
+            $checkoutUrl = $seb['checkout_url'];
+            $providerNotice = $seb['notice'];
+            if (! empty($seb['provider_tx_id'])) {
+                $meta['provider_tx_id'] = (string) $seb['provider_tx_id'];
+            }
+            if ($checkoutUrl) {
+                $meta['checkout_url'] = $checkoutUrl;
+            }
+            if ($providerNotice) {
+                $meta['provider_notice'] = $providerNotice;
+            }
         }
 
         $payment = Payment::create([
@@ -495,6 +508,36 @@ class PaymentController extends Controller
                 return match ($raw) {
                     'success', 'approved', 'completed' => Payment::STATUS_APPROVED,
                     'failed', 'declined', 'canceled', 'cancelled' => Payment::STATUS_FAILED,
+                    default => Payment::STATUS_PENDING,
+                };
+            } catch (\Throwable) {
+                return null;
+            }
+        }
+
+        if ($payment->provider === 'sebpay') {
+            $publicKey = trim((string) env('SEBPAY_PUBLIC_KEY', ''));
+            $secretKey = trim((string) env('SEBPAY_SECRET_KEY', ''));
+            if ($publicKey === '' || $secretKey === '' || $providerTxId === '') {
+                return null;
+            }
+            $baseUrl = rtrim((string) env('SEBPAY_API_URL', 'https://newapi.sebpay.bj/api/v1'), '/');
+
+            try {
+                $res = Http::withHeaders([
+                    'X-Public-Key' => $publicKey,
+                    'X-Secret-Key' => $secretKey,
+                ])->acceptJson()->timeout(8)->get("{$baseUrl}/checkout/sessions/{$providerTxId}");
+                if (! $res->successful()) {
+                    return null;
+                }
+                $json = $res->json();
+                $data = is_array($json['data'] ?? null) ? $json['data'] : $json;
+                $raw = strtolower((string) ($data['status'] ?? $data['payment_status'] ?? ''));
+
+                return match ($raw) {
+                    'succeeded', 'success', 'approved', 'completed', 'paid' => Payment::STATUS_APPROVED,
+                    'failed', 'declined', 'canceled', 'cancelled', 'expired' => Payment::STATUS_FAILED,
                     default => Payment::STATUS_PENDING,
                 };
             } catch (\Throwable) {
@@ -709,6 +752,82 @@ class PaymentController extends Controller
     }
 
     /**
+     * Crée une session Hosted Checkout SebPay (MTN MoMo / Moov Money / Celtiis — XOF).
+     *
+     * @return array{checkout_url: ?string, provider_tx_id: ?string, notice: ?string}
+     */
+    private function createSebPayCheckout($user, array $plan, string $ref): array
+    {
+        $publicKey = trim((string) env('SEBPAY_PUBLIC_KEY', ''));
+        $secretKey = trim((string) env('SEBPAY_SECRET_KEY', ''));
+        if ($publicKey === '' || $secretKey === '') {
+            return [
+                'checkout_url' => null,
+                'provider_tx_id' => null,
+                'notice' => 'Passerelle SebPay prête (ajoutez SEBPAY_PUBLIC_KEY et SEBPAY_SECRET_KEY sur Railway pour activer le lien).',
+            ];
+        }
+
+        $baseUrl = rtrim((string) env('SEBPAY_API_URL', 'https://newapi.sebpay.bj/api/v1'), '/');
+        $frontendUrl = rtrim((string) env('APP_FRONTEND_URL', 'https://compta-guide.vercel.app'), '/');
+        $backendUrl = rtrim((string) env('APP_URL', 'https://compta-guide-production.up.railway.app'), '/');
+
+        try {
+            $res = Http::withHeaders([
+                'X-Public-Key' => $publicKey,
+                'X-Secret-Key' => $secretKey,
+            ])->acceptJson()->timeout(10)->post("{$baseUrl}/checkout/sessions", [
+                'amount' => (int) $plan['amount_xof'],
+                'currency' => 'XOF',
+                'external_reference' => $ref,
+                'description' => "Compta Guide — {$plan['name']} ({$ref})",
+                'return_url' => "{$frontendUrl}/#/dashboard?payment_ref={$ref}&provider=sebpay",
+                'cancel_url' => "{$frontendUrl}/#/dashboard?payment_cancelled=1&provider=sebpay",
+                'callback_url' => "{$backendUrl}/api/v1/webhooks/payments/sebpay",
+                'customer' => [
+                    'name' => (string) ($user->name ?: 'Étudiant Compta Guide'),
+                    'email' => (string) $user->email,
+                ],
+                'metadata' => [
+                    'transaction_ref' => $ref,
+                    'plan_code' => $plan['code'],
+                    'user_id' => (string) $user->id,
+                ],
+            ]);
+
+            if (! $res->successful()) {
+                $errMsg = $res->json('message') ?? $res->json('error') ?? "SebPay HTTP {$res->status()}";
+                if (is_array($errMsg)) {
+                    $errMsg = (string) ($errMsg['message'] ?? json_encode($errMsg));
+                }
+
+                return [
+                    'checkout_url' => null,
+                    'provider_tx_id' => null,
+                    'notice' => "Passerelle SebPay : {$errMsg}",
+                ];
+            }
+
+            $json = $res->json();
+            $data = is_array($json['data'] ?? null) ? $json['data'] : $json;
+            $checkoutUrl = $data['checkout_url'] ?? $data['url'] ?? $json['checkout_url'] ?? null;
+            $providerTxId = $data['id'] ?? $data['session_id'] ?? $json['id'] ?? null;
+
+            return [
+                'checkout_url' => is_string($checkoutUrl) ? $checkoutUrl : null,
+                'provider_tx_id' => $providerTxId !== null ? (string) $providerTxId : null,
+                'notice' => $checkoutUrl ? null : 'Session SebPay créée mais lien de paiement indisponible.',
+            ];
+        } catch (\Throwable) {
+            return [
+                'checkout_url' => null,
+                'provider_tx_id' => null,
+                'notice' => 'Passerelle SebPay temporairement injoignable.',
+            ];
+        }
+    }
+
+    /**
      * Webhook sécurisé FedaPay / KKiaPay vérifié par signature HMAC-SHA256.
      * Supporte à la fois l'en-tête officiel X-FEDAPAY-SIGNATURE (t=...,s=...)
      * et l'en-tête standard X-Webhook-Signature (HMAC-SHA256 hex).
@@ -722,6 +841,7 @@ class PaymentController extends Controller
         $secret = match ($provider) {
             'fedapay' => (string) env('FEDAPAY_WEBHOOK_SECRET', ''),
             'saspay' => (string) env('SASPAY_WEBHOOK_SECRET', ''),
+            'sebpay' => (string) env('SEBPAY_WEBHOOK_SECRET', ''),
             default => (string) env('KKIAPAY_WEBHOOK_SECRET', ''),
         };
 
@@ -757,17 +877,24 @@ class PaymentController extends Controller
         $sasData = is_array($payload['data'] ?? null) ? $payload['data'] : null;
 
         $txRef = $payload['transaction_ref']
+            ?? ($payload['external_reference'] ?? null)
             ?? ($entity['custom_metadata']['transaction_ref'] ?? null)
             ?? ($sasData['metadata']['transaction_ref'] ?? null)
+            ?? ($sasData['external_reference'] ?? null)
             ?? ($sasData['reference'] ?? null);
         $providerTxId = $payload['provider_tx_id']
             ?? (isset($entity['id']) ? (string) $entity['id'] : null)
             ?? (isset($sasData['id']) ? (string) $sasData['id'] : null);
-        $rawStatus = (string) ($payload['status'] ?? ($entity['status'] ?? ($sasData['status'] ?? '')));
+        $rawStatus = (string) ($payload['status'] ?? ($entity['status'] ?? ($sasData['status'] ?? ($sasData['payment_status'] ?? ''))));
+        if ($rawStatus === '' && in_array($eventName, ['payment.succeeded', 'checkout.session.completed'], true)) {
+            $rawStatus = 'approved';
+        } elseif ($rawStatus === '' && in_array($eventName, ['payment.failed', 'checkout.session.expired'], true)) {
+            $rawStatus = 'failed';
+        }
 
         $normalizedStatus = match (strtolower($rawStatus)) {
-            'approved', 'completed', 'success' => Payment::STATUS_APPROVED,
-            'declined', 'canceled', 'cancelled', 'failed' => Payment::STATUS_FAILED,
+            'approved', 'completed', 'success', 'succeeded', 'paid' => Payment::STATUS_APPROVED,
+            'declined', 'canceled', 'cancelled', 'failed', 'expired' => Payment::STATUS_FAILED,
             'refunded' => Payment::STATUS_REFUNDED,
             default => $rawStatus,
         };
@@ -865,21 +992,26 @@ class PaymentController extends Controller
             return false;
         }
 
-        // 1. Format officiel FedaPay : X-FEDAPAY-SIGNATURE: t=1700000000,s=<hmac_sha256(t.payload)>
-        if ($provider === 'fedapay') {
-            $fedaHeader = (string) $request->header('X-FEDAPAY-SIGNATURE', '');
-            if ($fedaHeader !== '') {
+        // 1. Format officiel FedaPay (X-FEDAPAY-SIGNATURE: t=...,s=...) & SebPay (X-SebPay-Webhook-Signature: t=...,v1=...)
+        if ($provider === 'fedapay' || $provider === 'sebpay') {
+            $sigHeader = $provider === 'sebpay'
+                ? (string) $request->header('X-SebPay-Webhook-Signature', '')
+                : (string) $request->header('X-FEDAPAY-SIGNATURE', '');
+            if ($sigHeader !== '') {
                 $parts = [];
-                foreach (explode(',', $fedaHeader) as $item) {
+                foreach (explode(',', $sigHeader) as $item) {
                     $kv = explode('=', trim($item), 2);
                     if (count($kv) === 2) {
                         $parts[$kv[0]] = $kv[1];
                     }
                 }
                 $timestamp = $parts['t'] ?? '';
-                $sig = $parts['s'] ?? ($parts['v1'] ?? '');
+                $sig = strtolower((string) ($parts['s'] ?? ($parts['v1'] ?? '')));
                 if ($timestamp !== '' && $sig !== '') {
-                    $expected = hash_hmac('sha256', "{$timestamp}.{$rawBody}", $secret);
+                    if ($provider === 'sebpay' && abs(time() - (int) $timestamp) > 300) {
+                        return false;
+                    }
+                    $expected = strtolower(hash_hmac('sha256', "{$timestamp}.{$rawBody}", $secret));
 
                     return hash_equals($expected, $sig);
                 }

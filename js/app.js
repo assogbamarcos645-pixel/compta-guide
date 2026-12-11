@@ -6411,6 +6411,11 @@
       const isPremium = payState.plan === "premium" && payState.premium_until && new Date(payState.premium_until).getTime() > Date.now();
       const expiryTxt = isPremium ? new Date(payState.premium_until).toLocaleDateString("fr-FR", { day: "2-digit", month: "long", year: "numeric" }) : "";
 
+      let selectedProvider = "saspay";
+      try {
+        if (localStorage.getItem("cg-pay-provider") === "sebpay") selectedProvider = "sebpay";
+      } catch (_) {}
+
       box.hidden = false;
       box.innerHTML = `
         <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:12px;margin-bottom:16px">
@@ -6452,8 +6457,16 @@
           }).join("")}
         </div>
 
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:14px">
+          <span style="font-size:13px;font-weight:600;color:var(--muted)">Passerelle Mobile Money :</span>
+          <div style="display:inline-flex;gap:6px" role="radiogroup" aria-label="Choisir la passerelle de paiement">
+            <button type="button" class="btn btn-sm ${selectedProvider === "saspay" ? "btn-primary" : "btn-outline"} mm-prov-pick" data-provider="saspay">SasPay</button>
+            <button type="button" class="btn btn-sm ${selectedProvider === "sebpay" ? "btn-primary" : "btn-outline"} mm-prov-pick" data-provider="sebpay">SebPay</button>
+          </div>
+        </div>
+
         <div class="pricing-trust">
-          <span>Paiement sécurisé MTN MoMo &amp; Moov Money</span>
+          <span>Paiement sécurisé MTN MoMo, Moov &amp; Celtiis (SasPay / SebPay)</span>
           <span>Activation 100 % automatique</span>
           <span>Sans renouvellement caché</span>
         </div>
@@ -6479,6 +6492,14 @@
           </div>` : ""}
       `;
 
+      $$(".mm-prov-pick", box).forEach(pBtn => {
+        pBtn.addEventListener("click", () => {
+          selectedProvider = pBtn.dataset.provider === "sebpay" ? "sebpay" : "saspay";
+          try { localStorage.setItem("cg-pay-provider", selectedProvider); } catch (_) {}
+          renderPassExamenBox();
+        });
+      });
+
       $$(".mm-checkout-btn", box).forEach(btn => {
         btn.addEventListener("click", async () => {
           if (!loggedIn) {
@@ -6489,9 +6510,10 @@
           }
           const planCode = btn.getAttribute("data-plan");
           const origLabel = btn.textContent;
+          const provLabel = selectedProvider === "sebpay" ? "SebPay" : "SasPay";
           btn.disabled = true;
-          btn.textContent = "Redirection vers SasPay...";
-          const r = await stApi.checkout({ planCode, provider: "saspay" });
+          btn.textContent = `Redirection vers ${provLabel}...`;
+          const r = await stApi.checkout({ planCode, provider: selectedProvider });
           if (!r.ok || !r.data) {
             btn.disabled = false;
             btn.textContent = origLabel;
@@ -6513,6 +6535,7 @@
                 paymentId: r.data.payment_id,
                 type: "pass",
                 planCode,
+                provider: selectedProvider,
                 ts: Date.now()
               }));
             } catch (e) {}
@@ -6521,7 +6544,7 @@
           }
           btn.disabled = false;
           btn.textContent = origLabel;
-          toast(r.data.provider_notice || "Lien de paiement SasPay indisponible pour le moment.");
+          toast(r.data.provider_notice || `Lien de paiement ${provLabel} indisponible pour le moment.`);
         });
       });
     };
@@ -6847,7 +6870,8 @@
             <strong>Connexion étudiant requise :</strong> votre session n'est pas active (ou a expiré). Connectez-vous ou créez un compte gratuit ci-dessous pour régler <strong>${offer.amount} F CFA</strong> et télécharger votre PDF.
           </div>` : `
           <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:14px">
-            <button class="btn btn-primary btn-sm" id="btnPayPdfNow" type="button">Payer ${offer.amount} F CFA sur SasPay (Mobile Money)</button>
+            <button class="btn btn-primary btn-sm btn-pay-pdf-prov" type="button" data-pdf-provider="saspay">Payer ${offer.amount} F CFA sur SasPay</button>
+            <button class="btn btn-outline btn-sm btn-pay-pdf-prov" type="button" data-pdf-provider="sebpay">Payer ${offer.amount} F CFA sur SebPay</button>
             <small style="color:var(--muted)">Redirection directe · Déblocage automatique dès paiement confirmé.</small>
           </div>
         `}`;
@@ -6861,42 +6885,46 @@
         return;
       }
 
-      $("#btnPayPdfNow", payBox).addEventListener("click", async (e) => {
-        const btn = e.currentTarget;
-        const origLabel = btn.textContent;
-        btn.disabled = true;
-        btn.textContent = "Redirection vers SasPay...";
-        const r = await stApi.checkout({ planCode: offer.code, provider: "saspay" });
-        if (!r.ok || !r.data) {
-          btn.disabled = false;
-          btn.textContent = origLabel;
-          if (r.status === 401) {
-            toast("Votre session a expiré. Reconnectez-vous ci-dessous puis relancez le paiement.");
-            syncStudentAccountBar();
-            renderStudentCloudBox();
-            renderPassExamenBox();
-            requestPdfGeneration(offerCode, forceNew);
+      $$(".btn-pay-pdf-prov", payBox).forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          const prov = btn.dataset.pdfProvider === "sebpay" ? "sebpay" : "saspay";
+          const provLabel = prov === "sebpay" ? "SebPay" : "SasPay";
+          const origLabel = btn.textContent;
+          $$(".btn-pay-pdf-prov", payBox).forEach((b) => { b.disabled = true; });
+          btn.textContent = `Redirection vers ${provLabel}...`;
+          const r = await stApi.checkout({ planCode: offer.code, provider: prov });
+          if (!r.ok || !r.data) {
+            $$(".btn-pay-pdf-prov", payBox).forEach((b) => { b.disabled = false; });
+            btn.textContent = origLabel;
+            if (r.status === 401) {
+              toast("Votre session a expiré. Reconnectez-vous ci-dessous puis relancez le paiement.");
+              syncStudentAccountBar();
+              renderStudentCloudBox();
+              renderPassExamenBox();
+              requestPdfGeneration(offerCode, forceNew);
+              return;
+            }
+            toast(r.message || "Impossible d'initialiser le paiement.");
             return;
           }
-          toast(r.message || "Impossible d'initialiser le paiement.");
-          return;
-        }
-        if (r.data.checkout_url) {
-          try {
-            localStorage.setItem("cg-pending-saspay", JSON.stringify({
-              paymentId: r.data.payment_id,
-              type: "pdf",
-              offerCode: offer.code,
-              forceNew,
-              ts: Date.now()
-            }));
-          } catch (e) {}
-          window.location.href = r.data.checkout_url;
-          return;
-        }
-        btn.disabled = false;
-        btn.textContent = origLabel;
-        toast(r.data.provider_notice || "Lien de paiement SasPay indisponible pour le moment.");
+          if (r.data.checkout_url) {
+            try {
+              localStorage.setItem("cg-pending-saspay", JSON.stringify({
+                paymentId: r.data.payment_id,
+                type: "pdf",
+                offerCode: offer.code,
+                provider: prov,
+                forceNew,
+                ts: Date.now()
+              }));
+            } catch (e) {}
+            window.location.href = r.data.checkout_url;
+            return;
+          }
+          $$(".btn-pay-pdf-prov", payBox).forEach((b) => { b.disabled = false; });
+          btn.textContent = origLabel;
+          toast(r.data.provider_notice || `Lien de paiement ${provLabel} indisponible pour le moment.`);
+        });
       });
     }
 

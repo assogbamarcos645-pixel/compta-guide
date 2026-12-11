@@ -425,4 +425,54 @@ class PaymentWebhookTest extends TestCase
             ->assertJsonPath('stats.month_revenue_xof', 0)
             ->assertJsonPath('stats.approved_count', 0);
     }
+
+    public function test_sebpay_checkout_and_signed_webhook_activates_premium(): void
+    {
+        putenv('SEBPAY_WEBHOOK_SECRET=whsec_sebpay_test_secret_123');
+        $_ENV['SEBPAY_WEBHOOK_SECRET'] = 'whsec_sebpay_test_secret_123';
+
+        $student = User::factory()->create(['plan' => 'free', 'premium_until' => null]);
+        Sanctum::actingAs($student);
+
+        $checkout = $this->postJson('/api/v1/payments/checkout', [
+            'plan_code' => 'exam_pass_30d',
+            'provider' => 'sebpay',
+        ])->assertCreated()
+            ->assertJsonPath('data.provider', 'sebpay')
+            ->assertJsonPath('data.amount_xof', 1000);
+
+        $txRef = (string) $checkout->json('data.transaction_ref');
+
+        $payload = json_encode([
+            'event' => 'payment.succeeded',
+            'data' => [
+                'id' => 'sb_tx_998877',
+                'external_reference' => $txRef,
+                'status' => 'succeeded',
+            ],
+        ], JSON_THROW_ON_ERROR);
+
+        $ts = (string) time();
+        $v1 = hash_hmac('sha256', "{$ts}.{$payload}", 'whsec_sebpay_test_secret_123');
+
+        // Signature invalide -> 401
+        $this->call('POST', '/api/v1/webhooks/payments/sebpay', [], [], [], [
+            'CONTENT_TYPE' => 'application/json',
+            'HTTP_ACCEPT' => 'application/json',
+            'HTTP_X_SEBPAY_WEBHOOK_SIGNATURE' => "t={$ts},v1=invalid",
+        ], $payload)->assertUnauthorized();
+
+        // Signature SebPay valide (t=...,v1=...) -> 200 + activation automatique du Pass
+        $this->call('POST', '/api/v1/webhooks/payments/sebpay', [], [], [], [
+            'CONTENT_TYPE' => 'application/json',
+            'HTTP_ACCEPT' => 'application/json',
+            'HTTP_X_SEBPAY_WEBHOOK_SIGNATURE' => "t={$ts},v1={$v1}",
+        ], $payload)->assertOk()
+            ->assertJsonPath('data.status', Payment::STATUS_APPROVED);
+
+        $student->refresh();
+        $this->assertSame('premium', $student->plan);
+        $this->assertNotNull($student->premium_until);
+        $this->assertTrue($student->premium_until->isFuture());
+    }
 }
