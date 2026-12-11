@@ -518,26 +518,39 @@ class PaymentController extends Controller
         if ($payment->provider === 'sebpay') {
             $publicKey = trim((string) env('SEBPAY_PUBLIC_KEY', ''));
             $secretKey = trim((string) env('SEBPAY_SECRET_KEY', ''));
-            if ($publicKey === '' || $secretKey === '' || $providerTxId === '') {
+            if ($publicKey === '' || $secretKey === '') {
                 return null;
             }
-            $baseUrl = rtrim((string) env('SEBPAY_API_URL', 'https://newapi.sebpay.bj/api/v1'), '/');
+            $lookupId = $providerTxId !== '' ? $providerTxId : $payment->transaction_ref;
+            $baseUrl = $this->resolveSebPayBaseUrl($publicKey);
 
             try {
                 $res = Http::withHeaders([
                     'X-Public-Key' => $publicKey,
                     'X-Secret-Key' => $secretKey,
-                ])->acceptJson()->timeout(8)->get("{$baseUrl}/checkout/sessions/{$providerTxId}");
+                ])->acceptJson()->timeout(8)->get("{$baseUrl}/checkout/sessions/{$lookupId}");
                 if (! $res->successful()) {
                     return null;
                 }
                 $json = $res->json();
                 $data = is_array($json['data'] ?? null) ? $json['data'] : $json;
-                $raw = strtolower((string) ($data['status'] ?? $data['payment_status'] ?? ''));
+
+                // Spécification officielle SebPay V2 : seul transaction_status === 'approved' signifie payé
+                if (array_key_exists('transaction_status', $data) && $data['transaction_status'] !== null) {
+                    $txStatus = strtolower((string) $data['transaction_status']);
+
+                    return match ($txStatus) {
+                        'approved' => Payment::STATUS_APPROVED,
+                        'rejected', 'failed', 'declined', 'canceled', 'cancelled' => Payment::STATUS_FAILED,
+                        default => Payment::STATUS_PENDING,
+                    };
+                }
+
+                $raw = strtolower((string) ($data['payment_status'] ?? $data['status'] ?? ''));
 
                 return match ($raw) {
-                    'succeeded', 'success', 'approved', 'completed', 'paid' => Payment::STATUS_APPROVED,
-                    'failed', 'declined', 'canceled', 'cancelled', 'expired' => Payment::STATUS_FAILED,
+                    'succeeded', 'success', 'approved', 'paid' => Payment::STATUS_APPROVED,
+                    'rejected', 'failed', 'declined', 'canceled', 'cancelled', 'expired' => Payment::STATUS_FAILED,
                     default => Payment::STATUS_PENDING,
                 };
             } catch (\Throwable) {
@@ -768,9 +781,10 @@ class PaymentController extends Controller
             ];
         }
 
-        $baseUrl = rtrim((string) env('SEBPAY_API_URL', 'https://newapi.sebpay.bj/api/v1'), '/');
+        $baseUrl = $this->resolveSebPayBaseUrl($publicKey);
         $frontendUrl = rtrim((string) env('APP_FRONTEND_URL', 'https://compta-guide.vercel.app'), '/');
         $backendUrl = rtrim((string) env('APP_URL', 'https://compta-guide-production.up.railway.app'), '/');
+        $redirectUrl = "{$frontendUrl}/#/dashboard?payment_ref={$ref}&provider=sebpay";
 
         try {
             $res = Http::withHeaders([
@@ -781,7 +795,8 @@ class PaymentController extends Controller
                 'currency' => 'XOF',
                 'external_reference' => $ref,
                 'description' => "Compta Guide — {$plan['name']} ({$ref})",
-                'return_url' => "{$frontendUrl}/#/dashboard?payment_ref={$ref}&provider=sebpay",
+                'redirect_url' => $redirectUrl,
+                'return_url' => $redirectUrl,
                 'cancel_url' => "{$frontendUrl}/#/dashboard?payment_cancelled=1&provider=sebpay",
                 'callback_url' => "{$backendUrl}/api/v1/webhooks/payments/sebpay",
                 'customer' => [
@@ -825,6 +840,20 @@ class PaymentController extends Controller
                 'notice' => 'Passerelle SebPay temporairement injoignable.',
             ];
         }
+    }
+
+    private function resolveSebPayBaseUrl(string $publicKey): string
+    {
+        $explicit = trim((string) env('SEBPAY_API_URL', ''));
+        if ($explicit !== '') {
+            return rtrim($explicit, '/');
+        }
+        $envMode = strtolower(trim((string) env('SEBPAY_ENV', 'live')));
+        $isSandbox = $envMode === 'sandbox' || $envMode === 'test' || str_starts_with($publicKey, 'pk_test_');
+
+        return $isSandbox
+            ? 'https://api.sandbox.sebpay.bj/api/v1'
+            : 'https://newapi.sebpay.africa/api/v1';
     }
 
     /**
@@ -883,18 +912,19 @@ class PaymentController extends Controller
             ?? ($sasData['external_reference'] ?? null)
             ?? ($sasData['reference'] ?? null);
         $providerTxId = $payload['provider_tx_id']
+            ?? (isset($payload['transaction_id']) ? (string) $payload['transaction_id'] : null)
             ?? (isset($entity['id']) ? (string) $entity['id'] : null)
             ?? (isset($sasData['id']) ? (string) $sasData['id'] : null);
         $rawStatus = (string) ($payload['status'] ?? ($entity['status'] ?? ($sasData['status'] ?? ($sasData['payment_status'] ?? ''))));
-        if ($rawStatus === '' && in_array($eventName, ['payment.succeeded', 'checkout.session.completed'], true)) {
+        if ($rawStatus === '' && in_array($eventName, ['checkout.approved', 'collection.approved', 'payment.succeeded', 'checkout.session.completed'], true)) {
             $rawStatus = 'approved';
-        } elseif ($rawStatus === '' && in_array($eventName, ['payment.failed', 'checkout.session.expired'], true)) {
+        } elseif ($rawStatus === '' && in_array($eventName, ['checkout.rejected', 'collection.rejected', 'payment.failed', 'checkout.session.expired'], true)) {
             $rawStatus = 'failed';
         }
 
         $normalizedStatus = match (strtolower($rawStatus)) {
             'approved', 'completed', 'success', 'succeeded', 'paid' => Payment::STATUS_APPROVED,
-            'declined', 'canceled', 'cancelled', 'failed', 'expired' => Payment::STATUS_FAILED,
+            'rejected', 'declined', 'canceled', 'cancelled', 'failed', 'expired' => Payment::STATUS_FAILED,
             'refunded' => Payment::STATUS_REFUNDED,
             default => $rawStatus,
         };
@@ -998,22 +1028,31 @@ class PaymentController extends Controller
                 ? (string) $request->header('X-SebPay-Webhook-Signature', '')
                 : (string) $request->header('X-FEDAPAY-SIGNATURE', '');
             if ($sigHeader !== '') {
-                $parts = [];
+                $timestamp = '';
+                $signatures = [];
                 foreach (explode(',', $sigHeader) as $item) {
                     $kv = explode('=', trim($item), 2);
-                    if (count($kv) === 2) {
-                        $parts[$kv[0]] = $kv[1];
+                    if (count($kv) !== 2) {
+                        continue;
+                    }
+                    if ($kv[0] === 't') {
+                        $timestamp = $kv[1];
+                    } elseif ($kv[0] === 's' || $kv[0] === 'v1') {
+                        $signatures[] = strtolower($kv[1]);
                     }
                 }
-                $timestamp = $parts['t'] ?? '';
-                $sig = strtolower((string) ($parts['s'] ?? ($parts['v1'] ?? '')));
-                if ($timestamp !== '' && $sig !== '') {
+                if ($timestamp !== '' && $signatures !== []) {
                     if ($provider === 'sebpay' && abs(time() - (int) $timestamp) > 300) {
                         return false;
                     }
                     $expected = strtolower(hash_hmac('sha256', "{$timestamp}.{$rawBody}", $secret));
+                    foreach ($signatures as $candidate) {
+                        if ($candidate !== '' && hash_equals($expected, $candidate)) {
+                            return true;
+                        }
+                    }
 
-                    return hash_equals($expected, $sig);
+                    return false;
                 }
             }
         }

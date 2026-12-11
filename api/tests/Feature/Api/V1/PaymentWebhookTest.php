@@ -444,12 +444,13 @@ class PaymentWebhookTest extends TestCase
         $txRef = (string) $checkout->json('data.transaction_ref');
 
         $payload = json_encode([
-            'event' => 'payment.succeeded',
-            'data' => [
-                'id' => 'sb_tx_998877',
-                'external_reference' => $txRef,
-                'status' => 'succeeded',
-            ],
+            'event_id' => 'evt_sebpay_001',
+            'event' => 'checkout.approved',
+            'transaction_id' => 'sb_tx_998877',
+            'external_reference' => $txRef,
+            'status' => 'approved',
+            'amount' => 1000,
+            'currency' => 'XOF',
         ], JSON_THROW_ON_ERROR);
 
         $ts = (string) time();
@@ -462,11 +463,11 @@ class PaymentWebhookTest extends TestCase
             'HTTP_X_SEBPAY_WEBHOOK_SIGNATURE' => "t={$ts},v1=invalid",
         ], $payload)->assertUnauthorized();
 
-        // Signature SebPay valide (t=...,v1=...) -> 200 + activation automatique du Pass
+        // Signature SebPay V2 valide (supporte également la rotation multi-v1) -> 200 + activation automatique du Pass
         $this->call('POST', '/api/v1/webhooks/payments/sebpay', [], [], [], [
             'CONTENT_TYPE' => 'application/json',
             'HTTP_ACCEPT' => 'application/json',
-            'HTTP_X_SEBPAY_WEBHOOK_SIGNATURE' => "t={$ts},v1={$v1}",
+            'HTTP_X_SEBPAY_WEBHOOK_SIGNATURE' => "t={$ts},v1=old_rotated_sig,v1={$v1}",
         ], $payload)->assertOk()
             ->assertJsonPath('data.status', Payment::STATUS_APPROVED);
 
